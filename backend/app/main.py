@@ -20,7 +20,9 @@ APP_NAME = "AIERP"
 APP_VERSION = "0.2.0"
 
 
-def _pool_timeout_response(request: Request, exc: PoolTimeoutError) -> JSONResponse:
+async def _pool_timeout_response(
+    request: Request, exc: PoolTimeoutError
+) -> JSONResponse:
     """A request that waited out the pool's checkout deadline.
 
     The pool, not the request, is the bottleneck: the answer is a

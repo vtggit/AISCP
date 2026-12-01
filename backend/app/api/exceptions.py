@@ -2235,7 +2235,10 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
     (null when none reports one), the rows — ordered high before
     medium, then kind order, then item_code and key — and the names
     of the sources that raised: a source that raises is caught and
-    listed while the other sources still answer.
+    listed while the other sources still answer.  Each source's
+    statements run through ``get_cursor()``, which commits its body
+    or rolls it back when it raises, so a statement the database
+    refuses in one source never reaches the sources after it.
     """
     rows: list[ExceptionRow] = []
     sources_failed: list[str] = []
@@ -2507,7 +2510,9 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         # only: it never counts in the response's as_of.
         rows.extend(
             _forecast_rows(
-                _forecast_bias_accuracy(stored_settings), bias_threshold, min_periods
+                _forecast_bias_accuracy(stored_settings),
+                bias_threshold,
+                min_periods,
             )
         )
     except Exception as exc:
@@ -2888,63 +2893,71 @@ def list_exceptions(
     and the ``sources_failed`` it answers without the parameter.
     Nothing is written and no ERP client is called.
     """
-    as_of, rows, sources_failed = _collect()
-    acks = _acked_rows()
-    first_seen = _first_seen_rows()
-    returned: list[ExceptionRow] = []
-    for row in rows:
-        ack = acks.get(row.key)
-        snoozed = (
-            ack is not None
-            and as_of is not None
-            and ack["snooze_until"] is not None
-            and ack["snooze_until"] > as_of
+    with one_connection():
+        # The list's one connection, opened before the first source
+        # runs and outside every source's handler: on a full pool
+        # this is the request's one checkout, so it waits out the
+        # pool's deadline once — and answers the pool's 503 —
+        # instead of every source failing on its own.
+        with get_cursor():
+            pass
+        as_of, rows, sources_failed = _collect()
+        acks = _acked_rows()
+        first_seen = _first_seen_rows()
+        returned: list[ExceptionRow] = []
+        for row in rows:
+            ack = acks.get(row.key)
+            snoozed = (
+                ack is not None
+                and as_of is not None
+                and ack["snooze_until"] is not None
+                and ack["snooze_until"] > as_of
+            )
+            if snoozed and not include_snoozed:
+                continue
+            first_seen_on = first_seen.get(row.key)
+            answered = row.model_copy(
+                update={
+                    "acknowledged": ack is not None,
+                    "acknowledged_by_name": (
+                        ack["acknowledged_by_name"] if ack is not None else None
+                    ),
+                    "acknowledged_at": (
+                        ack["acknowledged_at"].isoformat()
+                        if ack is not None and ack["acknowledged_at"] is not None
+                        else None
+                    ),
+                    "snooze_until": (ack["snooze_until"] if ack is not None else None),
+                    "first_seen_on": first_seen_on,
+                    "new": as_of is not None and first_seen_on == as_of,
+                }
+            )
+            answered._include_proposal = include_proposal
+            returned.append(answered)
+        if include_proposal and returned:
+            decisions = _current_stockout_decisions()
+            by_item_site = (
+                None
+                if decisions is None
+                else {
+                    (decision.get("item_code"), decision.get("site_code")): decision
+                    for decision in decisions
+                }
+            )
+            for row in returned:
+                row.proposal = _row_proposal(row, by_item_site)
+        counts = ExceptionCounts(
+            high=sum(1 for row in returned if row.severity == "high"),
+            medium=sum(1 for row in returned if row.severity == "medium"),
+            acknowledged=sum(1 for row in returned if row.acknowledged),
+            new=sum(1 for row in returned if row.new),
         )
-        if snoozed and not include_snoozed:
-            continue
-        first_seen_on = first_seen.get(row.key)
-        answered = row.model_copy(
-            update={
-                "acknowledged": ack is not None,
-                "acknowledged_by_name": (
-                    ack["acknowledged_by_name"] if ack is not None else None
-                ),
-                "acknowledged_at": (
-                    ack["acknowledged_at"].isoformat()
-                    if ack is not None and ack["acknowledged_at"] is not None
-                    else None
-                ),
-                "snooze_until": (ack["snooze_until"] if ack is not None else None),
-                "first_seen_on": first_seen_on,
-                "new": as_of is not None and first_seen_on == as_of,
-            }
-        )
-        answered._include_proposal = include_proposal
-        returned.append(answered)
-    if include_proposal and returned:
-        decisions = _current_stockout_decisions()
-        by_item_site = (
-            None
-            if decisions is None
-            else {
-                (decision.get("item_code"), decision.get("site_code")): decision
-                for decision in decisions
-            }
-        )
-        for row in returned:
-            row.proposal = _row_proposal(row, by_item_site)
-    counts = ExceptionCounts(
-        high=sum(1 for row in returned if row.severity == "high"),
-        medium=sum(1 for row in returned if row.severity == "medium"),
-        acknowledged=sum(1 for row in returned if row.acknowledged),
-        new=sum(1 for row in returned if row.new),
-    )
-    return {
-        "as_of": as_of,
-        "counts": counts,
-        "rows": returned,
-        "sources_failed": sources_failed,
-    }
+        return {
+            "as_of": as_of,
+            "counts": counts,
+            "rows": returned,
+            "sources_failed": sources_failed,
+        }
 
 
 def capture_exception_first_seen() -> dict:

@@ -542,6 +542,8 @@ code is the authority for details.
   longer disable the app's loggers (#1670).
 - `GET /api/exceptions` now opens one database connection before reading its sources, so a full
   database pool answers the request with one 503 (#1672).
+- The Work queue now drops a late re-read that lands after a decision save or while a form is open,
+  keeping the lists, selection, open form and its typed reason, and the last-load time (#1712).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

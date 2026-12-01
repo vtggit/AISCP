@@ -487,6 +487,8 @@ code is the authority for details.
   insert on one database connection (#1673).
 - The projection setup now groups its supply lines once, so building its reviews no longer scans every
   supply line for every review (#1674).
+- The read cache copies cached read results with fewer copy calls by taking immutable scalar values in
+  dicts, lists, and tuples as they are (#1675).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

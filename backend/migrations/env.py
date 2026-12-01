@@ -33,7 +33,8 @@ db_url = (
 config.set_main_option("sqlalchemy.url", db_url)
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # A migration may run inside another process (the test session's), which must not lose its loggers.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # ---------------------------------------------------------------------------
 # Run migrations

@@ -411,6 +411,9 @@ code is the authority for details.
 - A smoke e2e suite now signs in and opens every screen from the app's view table against the real
   backend, failing if a title is missing, API traffic does not settle, or a page error, failed API
   request, or 5xx response is recorded (#1575).
+- Each log line now carries a request ID, and client-supplied `X-Request-ID` values are kept only when
+  the whole value is 1 to 64 characters of letters, digits, dot, underscore, or hyphen; otherwise a
+  generated ID is used (#1671).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

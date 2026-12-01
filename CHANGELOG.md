@@ -483,6 +483,8 @@ code is the authority for details.
   screen's button in view (#1664).
 - The planner screen's views now use shared helpers for non-empty strings and finite numbers, with no
   change to their behavior (#1668).
+- Creating an override or a demand signal now runs its as-of read, statistical-forecast check, and
+  insert on one database connection (#1673).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

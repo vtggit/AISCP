@@ -49,6 +49,7 @@ day the test runs):
     one per call.
 """
 
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -257,20 +258,6 @@ class _CountingCursor:
         return self._cursor.__exit__(*exc_info)
 
 
-class _CountingConnection:
-    """Wraps the real connection: its cursors record their
-    statements, everything else is delegated."""
-
-    def __init__(self, real):
-        self._real = real
-
-    def cursor(self, *args, **kwargs):
-        return _CountingCursor(self._real.cursor(*args, **kwargs))
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
 def _insert_clash(
     item_code,
     site_code,
@@ -461,14 +448,16 @@ def test_issue995_freeform(monkeypatch, client, admin_token):
     monkeypatch.setattr(
         exceptions, "_erp_code_clashes_repo", CountingClashRepo(real_clashes_repo)
     )
-    # The repository's connections are wrapped so every SQL statement
+    # The repository's cursors are wrapped so every SQL statement
     # it executes is recorded (one list_open must run one statement).
-    real_get_connection = clashes_repo_module.get_connection
-    monkeypatch.setattr(
-        clashes_repo_module,
-        "get_connection",
-        lambda: _CountingConnection(real_get_connection()),
-    )
+    real_get_cursor = clashes_repo_module.get_cursor
+
+    @contextmanager
+    def _counting_get_cursor():
+        with real_get_cursor() as cursor:
+            yield _CountingCursor(cursor)
+
+    monkeypatch.setattr(clashes_repo_module, "get_cursor", _counting_get_cursor)
     # The window anchor: the route's "current UTC time".
     monkeypatch.setattr(exceptions, "_utcnow", lambda: NOW)
 

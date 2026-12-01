@@ -13,7 +13,7 @@ deleted.
 
 import psycopg2.extras
 
-from app.db.connection import get_connection
+from app.db.connection import get_connection, get_cursor
 
 
 class ErpCodeClashPostgresRepository:
@@ -63,26 +63,20 @@ class ErpCodeClashPostgresRepository:
         One statement: the rows whose ``resolved_at`` is still null,
         ordered by ``last_seen_at`` descending (the newest sync that
         still saw the pair first) and then ``id`` (the earlier row
-        first), limited to ``limit`` rows.
+        first), limited to ``limit`` rows.  The read rides
+        ``app.db.connection.get_cursor``, so inside a
+        ``one_connection()`` block it shares the block's one
+        connection instead of checking out its own.
         """
-        conn = get_connection()
-        try:
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT * FROM erp_code_clashes "
-                    "WHERE resolved_at IS NULL "
-                    "ORDER BY last_seen_at DESC, id ASC "
-                    "LIMIT %s",
-                    (limit,),
-                )
-                rows = cur.fetchall()
-            conn.commit()
-            return [dict(row) for row in rows]
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT * FROM erp_code_clashes "
+                "WHERE resolved_at IS NULL "
+                "ORDER BY last_seen_at DESC, id ASC "
+                "LIMIT %s",
+                (limit,),
+            )
+            return [dict(row) for row in cur.fetchall()]
 
     def resolve_unoffered(
         self,

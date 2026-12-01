@@ -64,7 +64,7 @@ import psycopg2
 import psycopg2.extras
 import psycopg2.sql
 
-from app.db.connection import get_connection, get_cursor
+from app.db.connection import _DictRowCursor, get_connection, get_cursor
 from app.db.data_stamp import INPUT_TABLES, data_stamp
 from app.recommend import reorder
 
@@ -303,7 +303,7 @@ def test_issue1463_freeform(monkeypatch, client):
 
     # -- The tables the recommendations read ------------------------------
     recorded: list[str] = []
-    original_execute = psycopg2.extras.RealDictCursor.execute
+    base_execute = psycopg2.extensions.cursor.execute
 
     def recording_execute(self, query, args=None):
         if isinstance(query, psycopg2.sql.Composed):
@@ -314,9 +314,10 @@ def test_issue1463_freeform(monkeypatch, client):
         else:
             text = str(query)
         recorded.append(text)
-        return original_execute(self, query, args)
+        return base_execute(self, query, args)
 
     monkeypatch.setattr(psycopg2.extras.RealDictCursor, "execute", recording_execute)
+    monkeypatch.setattr(_DictRowCursor, "execute", recording_execute)
 
     event_ids = ("issue-1463-event-1", "issue-1463-event-2")
     with get_cursor() as cur:

@@ -110,20 +110,7 @@
 
   // A usable finite number, or NaN: a numeric string ("3", "0") counts
   // as its number; null, blank or non-numeric values never do.
-  function asNumber(value) {
-    if (typeof value === 'number') {
-      return isFinite(value) ? value : NaN;
-    }
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (text === '') {
-        return NaN;
-      }
-      var parsed = Number(text);
-      return isFinite(parsed) ? parsed : NaN;
-    }
-    return NaN;
-  }
+  var asNumber = window.Shared.asNumber;
 
   // A value the screen can show as its own text: a non-empty string,
   // or a finite number through String — a numeric site code is data the

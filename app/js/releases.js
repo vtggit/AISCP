@@ -384,9 +384,7 @@
     return EM_DASH;
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   function ordersOf(data) {
     return data && Array.isArray(data.orders) ? data.orders : [];

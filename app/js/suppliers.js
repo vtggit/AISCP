@@ -402,9 +402,7 @@
     return value.toFixed(1);
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   // A figure without trailing zeros (300 -> "300", 12.5 -> "12.5");
   // an em dash when the server carries no usable figure.

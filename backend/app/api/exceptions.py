@@ -10,8 +10,9 @@ the sop source its newest ``sop_signoffs`` row and the newest
 row of the current review month, once each):
 
 * the DDMRP buffers — the rows of the plan the DDMRP plan route
-  builds, through the very same shared code (``ddmrp_zone_rows`` and
-  ``plan_ddmrp``), not a copy: ``on_hand_status`` "stocked_out" is
+  builds, through the very same shared code
+  (``app.api.ddmrp.ddmrp_plan_as_of``), not a copy:
+  ``on_hand_status`` "stocked_out" is
   kind "buffer_stocked_out" (severity high) and "critical" is kind
   "buffer_critical" (severity medium); the ref is the item/site and
   the detail reads "on hand <n> (<pct>% of top of red)" (the
@@ -511,13 +512,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, PrivateAttr, model_serializer, model_validator
 
 from app.aggregate import projection
-from app.api.ddmrp import _stored_system_settings, ddmrp_zone_rows
+from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
 from app.api.supply_plan import build_supply_plan
 from app.auth.authorization import require_role
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
-from app.ddmrp.plan import plan_ddmrp
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import basis_accuracy, realised_accuracy
 from app.recommend.cross_erp import cross_erp_items
@@ -888,13 +888,15 @@ def _whole_pct(probability: object) -> int | None:
 def _ddmrp_source() -> tuple[date, list[dict]]:
     """The DDMRP source: the plan the DDMRP plan route builds.
 
-    The shared code, not a copy: the very same ``ddmrp_zone_rows``
-    + ``plan_ddmrp`` pair ``GET /api/ddmrp/plan`` calls, so the
-    exception rows are the plan's own rows.  Returns the plan's
-    as-of date and its rows (one read per call).
+    The shared code, not a copy: ``ddmrp_plan_as_of`` with the
+    demand statistics' default as-of date (``app.stats.demand.
+    default_as_of``), so the exception rows are the plan's own
+    rows.  Returns that date and the plan's rows (one read per
+    call).
     """
-    as_of, zone_rows = ddmrp_zone_rows()
-    return as_of, plan_ddmrp(as_of, zone_rows)["rows"]
+    with get_cursor() as cur:
+        as_of = default_as_of(cur)
+    return as_of, ddmrp_plan_as_of(as_of)["rows"]
 
 
 def _ddmrp_rows(as_of: date, plan_rows: list[dict]) -> list[ExceptionRow]:

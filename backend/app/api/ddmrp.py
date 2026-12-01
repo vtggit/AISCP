@@ -182,6 +182,7 @@ from app.auth.authorization import require_role
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor
+from app.db.read_cache import cached_read
 from app.ddmrp.plan import DdmrpPlanResponse, DdmrpPlanRow, plan_ddmrp
 from app.ddmrp.zones import (
     ADU_WINDOW_KEY,
@@ -688,6 +689,19 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
         rows.append(row)
 
     return context["as_of"], rows
+
+
+@cached_read
+def ddmrp_plan_as_of(as_of: date) -> dict:
+    """The DDMRP plan as of one date: ``plan_ddmrp`` over the zone
+    rows of ``ddmrp_zone_rows(as_of)``.
+
+    Inside a ``read_once()`` block the first call builds the plan,
+    and a later call with the same date gets a copy of the first
+    result.
+    """
+    answered_as_of, zone_rows = ddmrp_zone_rows(as_of)
+    return plan_ddmrp(answered_as_of, zone_rows)
 
 
 def _covering_adjustment_factor(

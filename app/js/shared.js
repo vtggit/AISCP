@@ -1,5 +1,6 @@
 // AIERP planner screen — the shared view helpers (issue #1620):
-// Shared.esc, Shared.nonEmptyString and Shared.asNumber.
+// Shared.esc, Shared.nonEmptyString, Shared.asNumber and
+// Shared.isFiniteNumber.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -19,6 +20,11 @@
 // returned as is when it is finite and NaN otherwise; a string is
 // trimmed, an empty result is NaN, otherwise the result is
 // Number(text) when that is finite, else NaN; any other value is NaN.
+//
+// Shared.isFiniteNumber is the "is this value a usable number" test
+// the views share: true only for a value of the number type that is
+// finite — a numeric string ("3"), NaN, Infinity, -Infinity and
+// every non-number are all false.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -54,5 +60,9 @@
       return isFinite(parsed) ? parsed : NaN;
     }
     return NaN;
+  };
+
+  global.Shared.isFiniteNumber = function (value) {
+    return typeof value === 'number' && isFinite(value);
   };
 })(window);

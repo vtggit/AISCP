@@ -128,9 +128,7 @@
 
   var esc = window.Shared.esc;
 
-  function isNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isNumber = window.Shared.isFiniteNumber;
 
   // Lever math: percentages to their wire values, the float artefacts
   // of the division and the addition rounded away (1 - 90/100 must

@@ -495,8 +495,11 @@ def test_issue331_freeform(client, admin_headers, user_headers):
     # envelope, never 500.
     # ------------------------------------------------------------------
 
+    # A date later than today, worked out when the test runs: a fixed
+    # date stops being later than today once that day comes.
+    future = date.today() + timedelta(days=30)
     for body in (
-        {"as_of": "2026-12-01"},  # later than today
+        {"as_of": future.isoformat()},  # later than today
         {"as_of": "not-a-date"},  # malformed
         {"as_of": "2026-02-30"},  # malformed
         {"as_of": "99999999999999999999"},  # huge
@@ -514,7 +517,7 @@ def test_issue331_freeform(client, admin_headers, user_headers):
         )
     )
     # A 422 stored nothing: the date keeps exactly its first snapshot.
-    assert len(_stored_rows(date(2026, 12, 1))) == 0
+    assert len(_stored_rows(future)) == 0
 
     # ------------------------------------------------------------------
     # Identity: the same pass as a non-admin viewer (role "user") —

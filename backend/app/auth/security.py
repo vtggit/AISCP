@@ -300,8 +300,9 @@ def _refetch_jwks_on_rotation() -> dict[str, Any] | None:
     disabled by a non-positive TTL, or failed.  The cached set is
     replaced only after a successful fetch that carries keys; a failed
     or unusable refetch leaves it untouched and still advances the
-    window.  Concurrent callers wait on the in-flight refetch and share
-    its result instead of fetching again.
+    window.  Concurrent callers queue on the lock; one that gets it
+    inside the window rejects without fetching, so a burst makes one
+    fetch.
     """
     global _jwks_prefetched, _last_jwks_refetch
     ttl = auth_config.AUTH_JWKS_CACHE_TTL
@@ -311,17 +312,10 @@ def _refetch_jwks_on_rotation() -> dict[str, Any] | None:
         return None
 
     with _jwks_refetch_lock:
-        arrived = _last_jwks_refetch
-        if (
-            arrived is not None
-            and time.monotonic() - arrived < JWKS_REFETCH_MIN_SECONDS
-        ):
-            if _last_jwks_refetch is arrived:
-                # The window has not elapsed since we arrived: reject
-                # without fetching, as before.
-                return None
-            # A refetch completed while we waited: share its result.
-            return _jwks_cached_for_bucket(ttl)
+        last = _last_jwks_refetch
+        if last is not None and time.monotonic() - last < JWKS_REFETCH_MIN_SECONDS:
+            # Inside the window: reject without fetching, as before.
+            return None
 
         try:
             fresh = _fetch_jwks()

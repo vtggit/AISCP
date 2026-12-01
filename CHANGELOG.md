@@ -473,6 +473,9 @@ code is the authority for details.
 - The database pool's checkout now waits at most `DB_POOL_TIMEOUT` seconds (30 when unset) for a free
   connection, and requests that wait out the pool receive 503 with the detail 'The database is busy;
   try again shortly.' and `Retry-After: 5` (#1651).
+- The sidebar navigation now groups its screens into Triage, Planning, Execution and Governance,
+  scrolls on short windows while the sync status and Sign out stay in view, and keeps the active
+  screen's button in view (#1664).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

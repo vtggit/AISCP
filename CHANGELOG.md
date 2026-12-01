@@ -182,6 +182,8 @@ code is the authority for details.
   class (#1596).
 - The exceptions list now logs a warning when a best-effort read fails, naming the read and the
   exception class without the exception message (#1643).
+- Standing-grant exception rows now separate documents that failed to release from those held back over
+  limits, with high severity when any failed (#1669).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

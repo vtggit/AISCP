@@ -346,9 +346,7 @@
 
   var esc = window.Shared.esc;
 
-  function isNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isNumber = window.Shared.isFiniteNumber;
 
   // A well-formed spend answer: an object (never an array or a
   // bare value) whose months is an array — one entry per month

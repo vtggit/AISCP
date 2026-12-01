@@ -344,9 +344,7 @@
 
   var esc = window.Shared.esc;
 
-  function isNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isNumber = window.Shared.isFiniteNumber;
 
   // A whole figure with separators (273 -> "273"); an em dash when
   // the server carries no usable figure.

@@ -400,9 +400,7 @@
 
   var esc = window.Shared.esc;
 
-  function isNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isNumber = window.Shared.isFiniteNumber;
 
   // A number whose x 100 stays finite: the signals line and the
   // overrides clause read their values scaled by 100 (percentages and

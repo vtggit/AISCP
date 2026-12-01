@@ -176,9 +176,7 @@
 
   var esc = window.Shared.esc;
 
-  function isFiniteNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isFiniteNumber = window.Shared.isFiniteNumber;
 
   var nonEmptyString = window.Shared.nonEmptyString;
 

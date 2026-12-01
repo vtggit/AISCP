@@ -499,9 +499,7 @@
 
   var esc = window.Shared.esc;
 
-  function isNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isNumber = window.Shared.isFiniteNumber;
 
   // A usable finite number, or NaN: a numeric string ("3", "0") counts
   // as its number; null, blank or non-numeric values never do.

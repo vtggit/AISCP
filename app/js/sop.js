@@ -449,9 +449,7 @@
   // not a finite number, and neither is NaN or Infinity. The
   // signoffs-proposals gate and the record line's text require the
   // number type.
-  function isFiniteNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isFiniteNumber = window.Shared.isFiniteNumber;
 
   // Whole units with separators (221273 -> "221,273"); an em dash
   // without a usable figure.

@@ -184,6 +184,8 @@ code is the authority for details.
   exception class without the exception message (#1643).
 - Standing-grant exception rows now separate documents that failed to release from those held back over
   limits, with high severity when any failed (#1669).
+- One exceptions call now builds the DDMRP plan once per date, so its DDMRP source and the supply
+  plan's buffer read answer from one plan build (#1680).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

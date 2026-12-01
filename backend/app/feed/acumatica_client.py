@@ -476,11 +476,17 @@ def _finite_number(value: object, name: str, *, positive: bool) -> float | int:
     """Validate one numeric line field; return it unchanged.
 
     Bools and non-numeric shapes, non-finite values, and — when
-    ``positive`` — values ``<= 0`` raise ``ValueError`` naming the field.
+    ``positive`` — values ``<= 0`` raise ``ValueError`` naming the
+    field; an int beyond the float range is non-finite, not an
+    overflow.
     """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{name} must be a finite number")
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:
+        finite = False
+    if not finite:
         raise ValueError(f"{name} must be a finite number")
     if positive and value <= 0:
         raise ValueError(f"{name} must be a positive finite number")
@@ -1940,14 +1946,7 @@ class AcumaticaClient:
         """
 
         def quantity(name: str) -> float:
-            value = _entity_value(row, name)
-            if value is None:
-                return 0.0
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise AcumaticaError(f"{subject} returned a malformed field {name}")
-            if not math.isfinite(value):
-                raise AcumaticaError(f"{subject} returned a malformed field {name}")
-            return float(value)
+            return _po_number(row, name, subject, default=0.0)
 
         def flag(name: str) -> bool:
             value = _entity_value(row, name)

@@ -50,6 +50,14 @@ def create_app() -> FastAPI:
     ``require_authenticated_user``.  No parameter, flag or second app
     object can mount the API routers without the gate.
     """
+    from app.observability.logging import setup_logging
+    from app.observability.middleware import (
+        RequestIDMiddleware,
+        RequestLoggingMiddleware,
+    )
+
+    setup_logging()
+
     from app.api.abc import router as abc_router
     from app.api.aggregate import router as aggregate_router
     from app.api.auth import router as auth_router
@@ -103,6 +111,10 @@ def create_app() -> FastAPI:
     from app.auth.dependencies import require_authenticated_user
 
     application = FastAPI(title=APP_NAME, version=APP_VERSION)
+    # RequestIDMiddleware is added after RequestLoggingMiddleware so it runs outside it: the request ID is set before the summary line is logged.
+    application.add_middleware(RequestLoggingMiddleware)
+    application.add_middleware(RequestIDMiddleware)
+
     # The standing-grants writes answer 401/403 before any body
     # validation: FastAPI decodes a JSON request body before it
     # resolves the route's dependencies, so a body that is not valid

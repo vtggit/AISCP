@@ -1,7 +1,8 @@
 """Request ID and request logging middleware for AICRM backend.
 
 Every incoming request gets a unique correlation ID that is:
-    - Propagated from the ``X-Request-ID`` header if present
+    - Propagated from the ``X-Request-ID`` header when present and the
+      whole value matches ``[A-Za-z0-9._-]{1,64}``
     - Otherwise generated as a short UUID
     - Attached to the response via the ``X-Request-ID`` header
     - Available to all log lines through the logging context
@@ -14,6 +15,7 @@ This makes it trivial to grep all log lines belonging to a single request.
 """
 
 import logging
+import re
 import time
 import uuid
 
@@ -26,6 +28,12 @@ from app.observability.logging import clear_request_id, set_request_id
 # Header name used for request correlation
 REQUEST_ID_HEADER = "X-Request-ID"
 
+# The only client-supplied X-Request-ID values kept verbatim; anything
+# else is replaced by a generated ID so hostile input (overlong values,
+# spaces, slashes, control characters) never reaches a log line or a
+# response header.
+_SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,8 +41,14 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
     """Assign a request ID to every request and expose it in logs + response."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint):
-        # Propagate or generate a request ID
-        request_id = request.headers.get(REQUEST_ID_HEADER) or _generate_request_id()
+        # Keep the incoming ID only when the whole value is safe; a
+        # value that is not kept is replaced by a generated ID.
+        incoming = request.headers.get(REQUEST_ID_HEADER)
+        request_id = (
+            incoming
+            if incoming is not None and _SAFE_REQUEST_ID.fullmatch(incoming) is not None
+            else _generate_request_id()
+        )
         set_request_id(request_id)
 
         try:

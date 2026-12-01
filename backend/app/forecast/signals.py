@@ -76,6 +76,7 @@ from psycopg2 import errors as pgerrors
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.db.connection import get_connection, get_cursor
+from app.db.pairs import pair_in, pair_params
 from app.forecast.overrides import (
     _has_statistical_forecast,
     _refuse,
@@ -413,8 +414,8 @@ def counted_signals(
         scope = "AND s.item_code = %s AND s.site_code = %s"
         params: list[object] = list(unique_pairs[0])
     else:
-        scope = "AND (s.item_code, s.site_code) IN %s"
-        params = [tuple(unique_pairs)]
+        scope = "AND " + pair_in("s.item_code", "s.site_code")
+        params = list(pair_params(unique_pairs))
     with get_cursor() as cur:
         cur.execute(
             "SELECT s.item_code AS item_code, s.site_code AS site_code, "

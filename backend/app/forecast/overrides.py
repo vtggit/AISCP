@@ -108,6 +108,7 @@ from fastapi import HTTPException
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.db.connection import get_connection, get_cursor
+from app.db.pairs import pair_in, pair_params
 from app.forecast.snapshots import HORIZON_BUCKETS
 from app.stats.demand import BUCKET_DAYS, default_as_of, demand_stats_for_pair
 
@@ -469,8 +470,8 @@ def _counted_overrides(
         scope = "WHERE item_code = %s AND site_code = %s"
         params: list[object] = list(unique_pairs[0])
     else:
-        scope = "WHERE (item_code, site_code) IN %s"
-        params = [tuple(unique_pairs)]
+        scope = "WHERE " + pair_in("item_code", "site_code")
+        params = list(pair_params(unique_pairs))
     with get_cursor() as cur:
         cur.execute(_CURRENT_OVERRIDE_SELECT.format(scope=scope), params)
         rows = cur.fetchall()

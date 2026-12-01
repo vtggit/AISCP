@@ -93,30 +93,58 @@ def _key(func, args: tuple, kwargs: dict) -> tuple:
     )
 
 
+# The exact types ``copy_tree`` returns as they are, the immutable
+# scalars; inside a dict, a list or a tuple copy they are taken
+# without a call of ``copy_tree``.
+_SCALAR_TYPES = frozenset(
+    {
+        type(None),
+        bool,
+        int,
+        float,
+        str,
+        bytes,
+        decimal.Decimal,
+        datetime.date,
+        datetime.datetime,
+        datetime.time,
+        datetime.timedelta,
+    }
+)
+
+
 def copy_tree(value):
     """A copy of the tree a cached read answers.
 
     For the trees the cached reads answer — the read cache and the
     recommendations memo — which hold no shared or cyclic
     references: a value whose type is exactly ``dict`` becomes a new
-    ``dict`` with the same keys, each value copied by ``copy_tree``,
-    one whose type is exactly ``list`` a new ``list`` and one whose
-    type is exactly ``tuple`` a new ``tuple``, each item copied by
-    ``copy_tree``, and one whose type is exactly ``set`` or
-    ``frozenset`` a new one of the same type with the same items.
-    The immutable scalars — ``None``, ``bool``, ``int``, ``float``,
-    ``str``, ``bytes``, ``decimal.Decimal``, ``datetime.date``,
-    ``datetime.datetime``, ``datetime.time`` and
-    ``datetime.timedelta`` — are returned as they are.  Any other
-    value, a subclass of those containers included, is copied with
-    ``copy.deepcopy``.
+    ``dict`` with the same keys, one whose type is exactly ``list``
+    a new ``list`` and one whose type is exactly ``tuple`` a new
+    ``tuple``, in each an item whose exact type is in
+    ``_SCALAR_TYPES`` taken as it is without a call of
+    ``copy_tree``, and every other item copied by ``copy_tree``, and
+    one whose type is exactly ``set`` or ``frozenset`` a new one of
+    the same type with the same items.  The immutable scalars —
+    ``None``, ``bool``, ``int``, ``float``, ``str``, ``bytes``,
+    ``decimal.Decimal``, ``datetime.date``, ``datetime.datetime``,
+    ``datetime.time`` and ``datetime.timedelta`` — are returned as
+    they are.  Any other value, a subclass of those containers
+    included, is copied with ``copy.deepcopy``.
     """
     if type(value) is dict:
-        return {key: copy_tree(item) for key, item in value.items()}
+        return {
+            key: item if type(item) in _SCALAR_TYPES else copy_tree(item)
+            for key, item in value.items()
+        }
     if type(value) is list:
-        return [copy_tree(item) for item in value]
+        return [
+            item if type(item) in _SCALAR_TYPES else copy_tree(item) for item in value
+        ]
     if type(value) is tuple:
-        return tuple(copy_tree(item) for item in value)
+        return tuple(
+            item if type(item) in _SCALAR_TYPES else copy_tree(item) for item in value
+        )
     if type(value) in (set, frozenset):
         return type(value)(copy_tree(item) for item in value)
     if value is None or isinstance(

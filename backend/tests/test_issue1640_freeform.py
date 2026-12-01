@@ -892,11 +892,11 @@ def test_issue1640_freeform(monkeypatch, client) -> None:
     assert len(items) == 1, body["rows"]
     item = items[0]
     assert item["kind"] == "standing_grant_run"
-    assert item["severity"] == "medium"
+    assert item["severity"] == "high"
     assert item["title"] == "Standing grant run needs attention"
     assert item["detail"] == (
         f"The standing grant for the order plan sent 2 document(s) "
-        f"at {day_partial:%Y-%m-%d %H:%M} UTC and held 1 back over its limits."
+        f"at {day_partial:%Y-%m-%d %H:%M} UTC; 1 failed to release."
     )
     assert item["view"] == "#/releases"
     assert item["item_code"] is None

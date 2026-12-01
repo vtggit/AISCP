@@ -247,19 +247,24 @@ percentage part only when the plan reports one);
   hours) hours before the current UTC time (the current time is
   read once per call, through the module's ``_utcnow()``) is one
   idle row, whatever the latest run's outcome: kind
-  "standing_grant_run" (severity "high" for a failed run and for
-  the idle row, else "medium"), the key "standing_grant_run:<run
-  id>" (the idle row's key "standing_grant_run:idle:<grant id>:<
+  "standing_grant_run" (severity "high" for a failed run, for a
+  released run whose ``left_out`` holds a ``release_error`` entry
+  and for the idle row, else "medium"), the key
+  "standing_grant_run:<run id>" (the idle row's key
+  "standing_grant_run:idle:<grant id>:<
   the latest run id under the grant, or 0>"), ``item_code`` and
   ``site_code`` null, title "Standing grant run needs
   attention", the detail "The standing grant for <the order plan,
   for transfers> failed at <time>: <reason>." for a failed run,
   "...sent nothing at <time>: <reason>." for a skipped one,
-  "...sent <documents> document(s) at <time> and held <n> back
-  over its limits." for a held-back one (<n> the number of
-  ``left_out`` entries) and "...has not run since <time>." for the
-  idle row (<time> the run's ``started_at`` or the grant's time,
-  in UTC as ``YYYY-MM-DD HH:MM UTC``), view "#/releases" and
+  "...sent <documents> document(s) at <time>" for a released one,
+  " and held <h> back over its limits" added while <h>, the number
+  of its ``left_out`` entries that are not ``release_error``, is
+  more than zero, "; <f> failed to release" added while <f>, the
+  number of them that are, is more than zero, then the period, and
+  "...has not run since <time>." for the idle row (<time> the
+  run's ``started_at`` or the grant's time, in UTC as
+  ``YYYY-MM-DD HH:MM UTC``), view "#/releases" and
   ``detected_on`` the run's UTC date (the idle row's the grant's
   time plus 26 hours) — neither ever the response's ``as_of``.
 * the demand basis switch — the one call of
@@ -1944,14 +1949,25 @@ def _standing_grant_rows_for(
                     f"{time_text}: {_standing_grant_reason(run_under_grant)}."
                 )
             else:
-                severity = "medium"
+                failed = sum(
+                    1
+                    for entry in left_out
+                    if isinstance(entry, dict)
+                    and entry.get("reason") == "release_error"
+                )
+                held = len(left_out) - failed
+                severity = "high" if failed > 0 else "medium"
                 documents = run_under_grant.get("documents")
                 detail = (
                     f"The standing grant for {name} sent "
                     f"{documents if isinstance(documents, int) else 0} "
-                    f"document(s) at {time_text} and held "
-                    f"{len(left_out)} back over its limits."
+                    f"document(s) at {time_text}"
                 )
+                if held > 0:
+                    detail += f" and held {held} back over its limits"
+                if failed > 0:
+                    detail += f"; {failed} failed to release"
+                detail += "."
             rows.append(
                 ExceptionRow(
                     kind="standing_grant_run",
@@ -2764,8 +2780,10 @@ def list_exceptions(
     grant) is more than ``STANDING_GRANT_IDLE_HOURS`` (26 — one
     daily sync plus two hours) hours before the current UTC time is
     one idle row, whatever the latest run's outcome: kind
-    "standing_grant_run", severity "high" for a failed run and for
-    the idle row, else "medium", ``item_code`` and ``site_code``
+    "standing_grant_run", severity "high" for a failed run, for a
+    released run whose ``left_out`` holds a ``release_error``
+    entry and for the idle row, else "medium", ``item_code`` and
+    ``site_code``
     null, title "Standing grant run needs attention", view
     "#/releases", the key "standing_grant_run:<run id>" (the idle
     row's key "standing_grant_run:idle:<grant id>:<the latest run

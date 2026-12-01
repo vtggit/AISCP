@@ -503,8 +503,6 @@ import contextlib
 import logging
 import math
 import numbers
-from collections.abc import Generator
-from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -2227,33 +2225,6 @@ def _collect() -> tuple[date | None, list[ExceptionRow], list[str]]:
         return _gather_sources()
 
 
-@contextmanager
-def _source_savepoint() -> Generator[None, None, None]:
-    """One source's savepoint on the list's one connection.
-
-    The sources of the list share the list's one connection, so a
-    statement of one source that the database refuses would abort
-    the connection's transaction for the sources after it.  On a
-    failure of the source's body the savepoint is rolled back to
-    before the failure reaches the source's handler, and on a clean
-    body it is released, so the sources after a failed one read as
-    if it had never run.  A source whose own reads committed has
-    released the savepoint with them: the rollback and the release
-    then answer nothing, and the connection stays as the source's
-    reads left it.
-    """
-    with get_cursor() as cur:
-        cur.execute("SAVEPOINT exceptions_source")
-    try:
-        yield
-    except Exception:
-        with contextlib.suppress(Exception), get_cursor() as cur:
-            cur.execute("ROLLBACK TO SAVEPOINT exceptions_source")
-        raise
-    with get_cursor() as cur, contextlib.suppress(Exception):
-        cur.execute("RELEASE SAVEPOINT exceptions_source")
-
-
 def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
     """The sixteen sources of the exceptions list, each read once,
     under ``_collect``'s one ``recommendations_memo``, the one
@@ -2264,11 +2235,10 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
     (null when none reports one), the rows — ordered high before
     medium, then kind order, then item_code and key — and the names
     of the sources that raised: a source that raises is caught and
-    listed while the other sources still answer, each source
-    running under its own savepoint (``_source_savepoint``) so a
-    statement of one source the database refuses rolls back to
-    that source's savepoint and the sources after it read as if it
-    had never run.
+    listed while the other sources still answer.  Each source's
+    statements run through ``get_cursor()``, which commits its body
+    or rolls it back when it raises, so a statement the database
+    refuses in one source never reaches the sources after it.
     """
     rows: list[ExceptionRow] = []
     sources_failed: list[str] = []
@@ -2291,40 +2261,38 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
 
     plan_as_of: date | None = None
     try:
-        with _source_savepoint():
-            plan_as_of, plan_rows = _ddmrp_source()
-            rows.extend(_ddmrp_rows(plan_as_of, plan_rows))
-            # The as-of is reported only when the whole source answered
-            # — a failure of the row mapping fails the source, so its
-            # as-of must not count.
-            reported_as_ofs.append(plan_as_of)
+        plan_as_of, plan_rows = _ddmrp_source()
+        rows.extend(_ddmrp_rows(plan_as_of, plan_rows))
+        # The as-of is reported only when the whole source answered
+        # — a failure of the row mapping fails the source, so its
+        # as-of must not count.
+        reported_as_ofs.append(plan_as_of)
     except Exception as exc:
         sources_failed.append("ddmrp")
         logger.warning("exceptions: source %s failed: %s", "ddmrp", type(exc).__name__)
 
     try:
-        with _source_savepoint():
-            # The stockout ranking shares the DDMRP plan's one
-            # recommendations computation when the plan's resolved as-of
-            # is the ranking's own default (
-            # ``app.stats.demand.default_as_of``): the memo then answers
-            # the ranking from the plan's computation.  The expedite list
-            # below reads the recommendations at the shared default, so
-            # one exceptions call computes them once, while its lateness
-            # still counts from today — its ``days_late`` must read
-            # against today, never against the plan's as-of.
-            with get_cursor() as cur:
-                stockout_as_of = (
-                    plan_as_of
-                    if plan_as_of is not None and plan_as_of == default_as_of(cur)
-                    else None
-                )
-            stockout_source_rows = stockout_ranked(stockout_as_of)
-            rows.extend(_stockout_rows(stockout_source_rows))
-            if stockout_source_rows:
-                reported = _as_date(stockout_source_rows[0].get("as_of"))
-                if reported is not None:
-                    reported_as_ofs.append(reported)
+        # The stockout ranking shares the DDMRP plan's one
+        # recommendations computation when the plan's resolved as-of
+        # is the ranking's own default (
+        # ``app.stats.demand.default_as_of``): the memo then answers
+        # the ranking from the plan's computation.  The expedite list
+        # below reads the recommendations at the shared default, so
+        # one exceptions call computes them once, while its lateness
+        # still counts from today — its ``days_late`` must read
+        # against today, never against the plan's as-of.
+        with get_cursor() as cur:
+            stockout_as_of = (
+                plan_as_of
+                if plan_as_of is not None and plan_as_of == default_as_of(cur)
+                else None
+            )
+        stockout_source_rows = stockout_ranked(stockout_as_of)
+        rows.extend(_stockout_rows(stockout_source_rows))
+        if stockout_source_rows:
+            reported = _as_date(stockout_source_rows[0].get("as_of"))
+            if reported is not None:
+                reported_as_ofs.append(reported)
     except Exception as exc:
         sources_failed.append("stockout")
         logger.warning(
@@ -2332,11 +2300,10 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            expedite_as_of, expedite_rows = _expedite_rows(expedite_list())
-            if expedite_as_of is not None:
-                reported_as_ofs.append(expedite_as_of)
-            rows.extend(expedite_rows)
+        expedite_as_of, expedite_rows = _expedite_rows(expedite_list())
+        if expedite_as_of is not None:
+            reported_as_ofs.append(expedite_as_of)
+        rows.extend(expedite_rows)
     except Exception as exc:
         sources_failed.append("expedite")
         logger.warning(
@@ -2344,30 +2311,29 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The releases' one read of plan_releases, shared by the
-            # failed-release rows and the release-awaiting-approval
-            # rows, alongside the one read of the newest open-purchase
-            # snapshot: a failure of either read fails the source.
-            release_rows = _plan_releases_repo.list_newest()
-            open_lines = _open_purchase_lines_repo.list_latest()
-            approval_days = setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY)
-            rows.extend(
-                _failure_rows(
-                    "release_failed",
-                    release_rows,
-                    "updated_at",
-                    ("error", "aborted"),
-                    _release_detail,
-                )
+        # The releases' one read of plan_releases, shared by the
+        # failed-release rows and the release-awaiting-approval
+        # rows, alongside the one read of the newest open-purchase
+        # snapshot: a failure of either read fails the source.
+        release_rows = _plan_releases_repo.list_newest()
+        open_lines = _open_purchase_lines_repo.list_latest()
+        approval_days = setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY)
+        rows.extend(
+            _failure_rows(
+                "release_failed",
+                release_rows,
+                "updated_at",
+                ("error", "aborted"),
+                _release_detail,
             )
-            rows.extend(
-                _release_awaiting_rows(
-                    release_rows,
-                    projection._feed_order_numbers(open_lines),
-                    approval_days,
-                )
+        )
+        rows.extend(
+            _release_awaiting_rows(
+                release_rows,
+                projection._feed_order_numbers(open_lines),
+                approval_days,
             )
+        )
     except Exception as exc:
         sources_failed.append("releases")
         logger.warning(
@@ -2375,37 +2341,34 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one read of the transfer_releases audit per call:
-            # the newest rows, with a limit large enough that the
-            # 14-day failure window is never truncated by the
-            # pagination, alongside the one read of the in-flight
-            # transfer rows: a failure of either read fails the source.
-            newest_transfer_rows = _transfer_releases_repo.list_newest(
-                limit=_TRANSFERS_READ_LIMIT
+        # The one read of the transfer_releases audit per call:
+        # the newest rows, with a limit large enough that the
+        # 14-day failure window is never truncated by the
+        # pagination, alongside the one read of the in-flight
+        # transfer rows: a failure of either read fails the source.
+        newest_transfer_rows = _transfer_releases_repo.list_newest(
+            limit=_TRANSFERS_READ_LIMIT
+        )
+        # The in-flight rows are read through the repository's
+        # list_in_flight when it has one: a fake of the repository
+        # that predates the read answers no in-flight rows.
+        list_in_flight = getattr(_transfer_releases_repo, "list_in_flight", None)
+        in_flight_transfer_rows = list_in_flight() if callable(list_in_flight) else []
+        rows.extend(
+            _failure_rows(
+                "transfer_failed",
+                newest_transfer_rows,
+                "updated_at",
+                ("error", "aborted"),
+                _transfer_detail,
             )
-            # The in-flight rows are read through the repository's
-            # list_in_flight when it has one: a fake of the repository
-            # that predates the read answers no in-flight rows.
-            list_in_flight = getattr(_transfer_releases_repo, "list_in_flight", None)
-            in_flight_transfer_rows = (
-                list_in_flight() if callable(list_in_flight) else []
+        )
+        rows.extend(
+            _transfer_awaiting_rows(
+                in_flight_transfer_rows,
+                setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY),
             )
-            rows.extend(
-                _failure_rows(
-                    "transfer_failed",
-                    newest_transfer_rows,
-                    "updated_at",
-                    ("error", "aborted"),
-                    _transfer_detail,
-                )
-            )
-            rows.extend(
-                _transfer_awaiting_rows(
-                    in_flight_transfer_rows,
-                    setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY),
-                )
-            )
+        )
     except Exception as exc:
         sources_failed.append("transfers")
         logger.warning(
@@ -2413,47 +2376,42 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            rows.extend(
-                _failure_rows(
-                    "erp_push_failed",
-                    _parameter_writebacks_repo.list(limit=_PUSHS_READ_LIMIT),
-                    "written_at",
-                    ("failed",),
-                    _push_detail,
-                )
+        rows.extend(
+            _failure_rows(
+                "erp_push_failed",
+                _parameter_writebacks_repo.list(limit=_PUSHS_READ_LIMIT),
+                "written_at",
+                ("failed",),
+                _push_detail,
             )
+        )
     except Exception as exc:
         sources_failed.append("pushes")
         logger.warning("exceptions: source %s failed: %s", "pushes", type(exc).__name__)
 
     try:
-        with _source_savepoint():
-            # The two reads of the sop_signoffs audit per call: the
-            # newest stored sign-off of any month and the newest stored
-            # sign-off of the current month (the "YYYY-MM" of the
-            # current server date, the review month GET /api/sop/review
-            # uses): a failure of either read fails the source.
-            current_month = date.today().strftime("%Y-%m")
-            rows.extend(
-                _sop_signoff_due_rows(
-                    _sop_signoffs_repo.list_newest(limit=1),
-                    _sop_signoffs_repo.latest_for_month(current_month),
-                    stored_settings,
-                )
+        # The two reads of the sop_signoffs audit per call: the
+        # newest stored sign-off of any month and the newest stored
+        # sign-off of the current month (the "YYYY-MM" of the
+        # current server date, the review month GET /api/sop/review
+        # uses): a failure of either read fails the source.
+        current_month = date.today().strftime("%Y-%m")
+        rows.extend(
+            _sop_signoff_due_rows(
+                _sop_signoffs_repo.list_newest(limit=1),
+                _sop_signoffs_repo.latest_for_month(current_month),
+                stored_settings,
             )
+        )
     except Exception as exc:
         sources_failed.append("sop")
         logger.warning("exceptions: source %s failed: %s", "sop", type(exc).__name__)
 
     try:
-        with _source_savepoint():
-            # The one read of the open erp_code_clashes rows per call:
-            # the rows whose resolved_at is still null, the most
-            # recently seen first, then by id.
-            rows.extend(
-                _erp_code_clash_rows(_erp_code_clashes_repo.list_open(limit=200))
-            )
+        # The one read of the open erp_code_clashes rows per call:
+        # the rows whose resolved_at is still null, the most
+        # recently seen first, then by id.
+        rows.extend(_erp_code_clash_rows(_erp_code_clashes_repo.list_open(limit=200)))
     except Exception as exc:
         sources_failed.append("clashes")
         logger.warning(
@@ -2461,19 +2419,18 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one read of the erp_source_currencies rows per call:
-            # one row per stored code the source reports in that
-            # differs from the erp.reporting_currency setting, ignoring
-            # case.  The setting comes from the stored system settings
-            # read once per call; a missing stored value falls back to
-            # the registry default.
-            rows.extend(
-                _erp_currency_mismatch_rows(
-                    _erp_source_currencies_repo.list_all(),
-                    _reporting_currency(stored_settings),
-                )
+        # The one read of the erp_source_currencies rows per call:
+        # one row per stored code the source reports in that
+        # differs from the erp.reporting_currency setting, ignoring
+        # case.  The setting comes from the stored system settings
+        # read once per call; a missing stored value falls back to
+        # the registry default.
+        rows.extend(
+            _erp_currency_mismatch_rows(
+                _erp_source_currencies_repo.list_all(),
+                _reporting_currency(stored_settings),
             )
+        )
     except Exception as exc:
         sources_failed.append("currencies")
         logger.warning(
@@ -2481,25 +2438,23 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one read of the stored item mappings per call: the
-            # cross-ERP comparison runs only when at least one mapping
-            # is stored (and then once per call); a failure of the
-            # mapping read or of the comparison fails the source,
-            # listed "across".
-            stored_item_mappings = _erp_code_mappings_repo.list(kind="item")
-            if stored_item_mappings:
-                rows.extend(_cross_erp_opportunity_rows(cross_erp_items()))
+        # The one read of the stored item mappings per call: the
+        # cross-ERP comparison runs only when at least one mapping
+        # is stored (and then once per call); a failure of the
+        # mapping read or of the comparison fails the source,
+        # listed "across".
+        stored_item_mappings = _erp_code_mappings_repo.list(kind="item")
+        if stored_item_mappings:
+            rows.extend(_cross_erp_opportunity_rows(cross_erp_items()))
     except Exception as exc:
         sources_failed.append("across")
         logger.warning("exceptions: source %s failed: %s", "across", type(exc).__name__)
 
     try:
-        with _source_savepoint():
-            # The one call of the supplier risk rating per call: one row
-            # per entry whose risk is "high".  The rating's as-of is the
-            # rows' detected_on only, never the response's as_of.
-            rows.extend(_supplier_risk_high_rows(supplier_risk()))
+        # The one call of the supplier risk rating per call: one row
+        # per entry whose risk is "high".  The rating's as-of is the
+        # rows' detected_on only, never the response's as_of.
+        rows.extend(_supplier_risk_high_rows(supplier_risk()))
     except Exception as exc:
         sources_failed.append("supplier_risk")
         logger.warning(
@@ -2507,13 +2462,12 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one call of the second-source candidates per call:
-            # one row per sole-source item of a high-risk supplier that
-            # no other supplier holds terms for, short of its bridge
-            # stock.  The answer's as-of is the rows' detected_on only,
-            # never the response's as_of.
-            rows.extend(_sole_source_short_rows(second_sources()))
+        # The one call of the second-source candidates per call:
+        # one row per sole-source item of a high-risk supplier that
+        # no other supplier holds terms for, short of its bridge
+        # stock.  The answer's as-of is the rows' detected_on only,
+        # never the response's as_of.
+        rows.extend(_sole_source_short_rows(second_sources()))
     except Exception as exc:
         sources_failed.append("second_sources")
         logger.warning(
@@ -2521,19 +2475,18 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one read of the stored supplier order minimums per
-            # call: the order plan is built (once, for the 7-day
-            # horizon GET /api/supply-plan and the Order plan screen
-            # default to) only when at least one minimum is stored.
-            # A failure of the minimums read or of the plan build
-            # fails the source, listed "order_minimums".  The plan's
-            # as-of is the rows' detected_on only, never the
-            # response's as_of.
-            if _supplier_order_minimum_repo.list():
-                rows.extend(
-                    _order_below_minimum_rows(stored_settings, build_supply_plan(7))
-                )
+        # The one read of the stored supplier order minimums per
+        # call: the order plan is built (once, for the 7-day
+        # horizon GET /api/supply-plan and the Order plan screen
+        # default to) only when at least one minimum is stored.
+        # A failure of the minimums read or of the plan build
+        # fails the source, listed "order_minimums".  The plan's
+        # as-of is the rows' detected_on only, never the
+        # response's as_of.
+        if _supplier_order_minimum_repo.list():
+            rows.extend(
+                _order_below_minimum_rows(stored_settings, build_supply_plan(7))
+            )
     except Exception as exc:
         sources_failed.append("order_minimums")
         logger.warning(
@@ -2541,28 +2494,27 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one read of the stored system settings failed: the
-            # forecast source fails like any other forecast failure.
-            if stored_settings is None:
-                raise RuntimeError("the settings read failed")
-            # The two system settings the forecast-bias filter applies:
-            # a missing or out-of-range stored value falls back to the
-            # registry default.  The measure's own setting (how many of
-            # the latest periods, each forecast one period ahead, it
-            # runs over) is read from these same stored settings inside
-            # _forecast_bias_accuracy.
-            bias_threshold = setting_value(stored_settings, FORECAST_BIAS_THRESHOLD_KEY)
-            min_periods = setting_value(stored_settings, FORECAST_BIAS_MIN_PERIODS_KEY)
-            # The accuracy result's as-of is the row's detected_on
-            # only: it never counts in the response's as_of.
-            rows.extend(
-                _forecast_rows(
-                    _forecast_bias_accuracy(stored_settings),
-                    bias_threshold,
-                    min_periods,
-                )
+        # The one read of the stored system settings failed: the
+        # forecast source fails like any other forecast failure.
+        if stored_settings is None:
+            raise RuntimeError("the settings read failed")
+        # The two system settings the forecast-bias filter applies:
+        # a missing or out-of-range stored value falls back to the
+        # registry default.  The measure's own setting (how many of
+        # the latest periods, each forecast one period ahead, it
+        # runs over) is read from these same stored settings inside
+        # _forecast_bias_accuracy.
+        bias_threshold = setting_value(stored_settings, FORECAST_BIAS_THRESHOLD_KEY)
+        min_periods = setting_value(stored_settings, FORECAST_BIAS_MIN_PERIODS_KEY)
+        # The accuracy result's as-of is the row's detected_on
+        # only: it never counts in the response's as_of.
+        rows.extend(
+            _forecast_rows(
+                _forecast_bias_accuracy(stored_settings),
+                bias_threshold,
+                min_periods,
             )
+        )
     except Exception as exc:
         sources_failed.append("forecast")
         logger.warning(
@@ -2570,15 +2522,14 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The grants in force, once per call for each of the two
-            # processes, and each process's latest standing-grant run:
-            # a failure of either read fails the source, listed
-            # "standing_grants".  The switch comes from the stored
-            # system settings read once per call above and the current
-            # time the idle window runs off is read once per call,
-            # through the module's _utcnow().
-            rows.extend(_standing_grant_run_rows(stored_settings, _utcnow()))
+        # The grants in force, once per call for each of the two
+        # processes, and each process's latest standing-grant run:
+        # a failure of either read fails the source, listed
+        # "standing_grants".  The switch comes from the stored
+        # system settings read once per call above and the current
+        # time the idle window runs off is read once per call,
+        # through the module's _utcnow().
+        rows.extend(_standing_grant_run_rows(stored_settings, _utcnow()))
     except Exception as exc:
         sources_failed.append("standing_grants")
         logger.warning(
@@ -2586,19 +2537,16 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         )
 
     try:
-        with _source_savepoint():
-            # The one call of the basis accuracy per call (the demand
-            # basis one period ahead, the horizon the reorder points
-            # compare): the demand-basis-switch row, when the measure
-            # proposes one.  The effective demand basis and the two
-            # settings come from the stored system settings read once
-            # per call above — a missing or out-of-range stored value
-            # falls back to the registry default, as the other settings
-            # do; while the settings read itself failed the source runs
-            # off the registry defaults rather than failing.
-            rows.extend(
-                _basis_switch_rows(basis_accuracy(bucket_index=1), stored_settings)
-            )
+        # The one call of the basis accuracy per call (the demand
+        # basis one period ahead, the horizon the reorder points
+        # compare): the demand-basis-switch row, when the measure
+        # proposes one.  The effective demand basis and the two
+        # settings come from the stored system settings read once
+        # per call above — a missing or out-of-range stored value
+        # falls back to the registry default, as the other settings
+        # do; while the settings read itself failed the source runs
+        # off the registry defaults rather than failing.
+        rows.extend(_basis_switch_rows(basis_accuracy(bucket_index=1), stored_settings))
     except Exception as exc:
         sources_failed.append("basis")
         logger.warning("exceptions: source %s failed: %s", "basis", type(exc).__name__)

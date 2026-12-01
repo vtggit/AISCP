@@ -524,6 +524,9 @@ code is the authority for details.
   (#1595).
 - An unset or empty AUTH_MODE now fails closed, rejecting every token instead of falling back to
   development mode (#1646).
+- JWT validation now refetches the IdP key set once, at most once per minute, when a token's kid is
+  missing from the cached set, so newly rotated keys are picked up without waiting for the cache to
+  expire (#1667).
 
 ## [0.2.0] - 2026-10-25
 

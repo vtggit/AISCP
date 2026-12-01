@@ -513,6 +513,8 @@ code is the authority for details.
   closed, or canceled (#1637).
 - The Acumatica client now rejects an integer too large to convert to a float as a malformed field
   instead of leaking an overflow (#1652).
+- The pair-scoped readers for demand statistics, counted overrides, counted signals, and open sales and
+  purchase lines now take any number of item-sites (#1665).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

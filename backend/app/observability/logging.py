@@ -45,12 +45,28 @@ def clear_request_id() -> None:
 
 
 class _RequestIDLogRecord(logging.LogRecord):
-    """Log record that carries the current request ID."""
+    """Log record that carries the request ID it was made with.
 
-    @property
-    def request_id(self) -> str:
-        rid = get_request_id()
-        return rid or "-"
+    ``request_id`` is captured from the request context when the record
+    is created — the current request ID, or ``"-"`` outside a request —
+    so the value survives the middleware clearing the context when the
+    request ends, and the record can be read afterwards.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        level: int,
+        fn: str,
+        lno: int,
+        msg: str,
+        args: tuple,
+        exc_info: tuple,
+        func: str = None,
+        sinfo: str = None,
+    ) -> None:
+        super().__init__(name, level, fn, lno, msg, args, exc_info, func, sinfo)
+        self.request_id = get_request_id() or "-"
 
 
 # ---------------------------------------------------------------------------

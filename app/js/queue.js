@@ -1473,6 +1473,19 @@
     if (!state.history || !state.history.length) {
       return '';
     }
+    // The block belongs to the row its read was for: it draws only
+    // while that row is still the selected one, so a history read for
+    // a row the planner has moved on from never paints under another
+    // row — the pane shows nothing until the selected row's own read
+    // lands.
+    if (
+      !state.historyFor ||
+      !state.selected ||
+      state.historyFor.item !== state.selected.item ||
+      state.historyFor.site !== state.selected.site
+    ) {
+      return '';
+    }
     return (
       '<div class="q-history">' +
         '<span class="q-history-title">History</span>' +
@@ -2314,7 +2327,17 @@
         resetTransient();
         render();
         notifyOverview();
-        loadHistory(row.item_code, row.site_code);
+        // The history reload follows the selection, not the decision:
+        // it runs only while the decided row is still the selected
+        // one, so a planner who has moved on keeps that row's own
+        // history.
+        if (
+          state.selected &&
+          state.selected.item === row.item_code &&
+          state.selected.site === row.site_code
+        ) {
+          loadHistory(row.item_code, row.site_code);
+        }
       },
       function (error) {
         state.busy = false;

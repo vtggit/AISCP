@@ -694,6 +694,11 @@ def _projection_setup(
         _feed_order_numbers(open_lines),
     )
     supply_lines = open_lines + in_flight_lines
+    # Group the lines once: a scan per review grew with the item-sites times the lines.
+    lines_by_key: dict[tuple[str, str], list[dict]] = {}
+    for line in supply_lines:
+        line_key = (line["item_code"], line["site_code"])
+        lines_by_key.setdefault(line_key, []).append(line)
 
     groups: dict[str, list[dict]] = {}
     for recommendation in recommendations:
@@ -801,8 +806,7 @@ def _projection_setup(
                     "on_hand": _finite(on_hand_by_key.get(key)),
                     "lines": [
                         (line["promised_on"], _finite(line["open_units"]))
-                        for line in supply_lines
-                        if (line["item_code"], line["site_code"]) == key
+                        for line in lines_by_key.get(key, [])
                     ],
                     "orders": [],
                 }

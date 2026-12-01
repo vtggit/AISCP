@@ -523,6 +523,8 @@ code is the authority for details.
   replaces the history shown for a row that is no longer selected (#1666).
 - Migration logging setup now leaves existing loggers enabled, so migrations run in the test process no
   longer disable the app's loggers (#1670).
+- `GET /api/exceptions` now opens one database connection before reading its sources, so a full
+  database pool answers the request with one 503 (#1672).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

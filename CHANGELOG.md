@@ -466,6 +466,8 @@ code is the authority for details.
 - Standing grant runs now record only the release groups that went out in `documents` and `value`,
   leaving failed release groups in `left_out` as `release_error` so the Exceptions inbox lists the
   standing grant run (#1640).
+- Stockout, excess, planner, empirical adoption, and DDMRP routes now use one shared check that a token
+  subject is at most 255 characters and contains no NUL bytes (#1642).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

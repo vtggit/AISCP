@@ -187,9 +187,7 @@
     return typeof value === 'number' && isFinite(value);
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   function pad2(n) {
     return (n < 10 ? '0' : '') + n;

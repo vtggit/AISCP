@@ -263,9 +263,7 @@
     return typeof value === 'number' && isFinite(value);
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   // Whole units with separators (30 -> "30"); an em dash when the
   // server carries no usable figure.

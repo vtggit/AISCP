@@ -505,20 +505,7 @@
 
   // A usable finite number, or NaN: a numeric string ("3", "0") counts
   // as its number; null, blank or non-numeric values never do.
-  function asNumber(value) {
-    if (typeof value === 'number') {
-      return isFinite(value) ? value : NaN;
-    }
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (text === '') {
-        return NaN;
-      }
-      var parsed = Number(text);
-      return isFinite(parsed) ? parsed : NaN;
-    }
-    return NaN;
-  }
+  var asNumber = window.Shared.asNumber;
 
   // Whole dollars with separators (18720.4 -> "$18,720"); an em dash
   // when the server carries no usable figure.
@@ -567,9 +554,7 @@
     return asNumber(count) === 1 ? 'line' : 'lines';
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   // "item / site", keeping whatever the line carries; an em dash when
   // it carries nothing at all.

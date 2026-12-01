@@ -238,9 +238,7 @@
     return DOLLAR_FORMATTER.format(Math.round(n));
   }
 
-  function nonEmptyString(value) {
-    return typeof value === 'string' && value !== '' ? value : null;
-  }
+  var nonEmptyString = window.Shared.nonEmptyString;
 
   // The Order cell's text: order_nbr " / " line_nbr, an em dash for
   // a missing part. The Order cell, the draft button's accessible

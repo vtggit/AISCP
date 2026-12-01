@@ -521,6 +521,8 @@ code is the authority for details.
   purchase lines now take any number of item-sites (#1665).
 - The Work queue's decision history now follows the selected row, so a saved decision no longer
   replaces the history shown for a row that is no longer selected (#1666).
+- Migration logging setup now leaves existing loggers enabled, so migrations run in the test process no
+  longer disable the app's loggers (#1670).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

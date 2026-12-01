@@ -56,23 +56,35 @@
       <span class="brand-name">AISCP</span>
     </div>
     <nav class="nav" aria-label="Primary">
-      <button type="button" class="nav-btn" data-view="overview">Overview</button>
-      <button type="button" class="nav-btn" data-view="exceptions">Exceptions</button>
-      <button type="button" class="nav-btn" data-view="queue">Work queue</button>
-      <button type="button" class="nav-btn" data-view="demand">Demand</button>
-      <button type="button" class="nav-btn" data-view="scenario">Scenario</button>
-      <button type="button" class="nav-btn" data-view="aggregate">Aggregate</button>
-      <button type="button" class="nav-btn" data-view="sop">S&amp;OP</button>
-      <button type="button" class="nav-btn" data-view="across">Across ERPs</button>
-      <button type="button" class="nav-btn" data-view="orders">Order plan</button>
-      <button type="button" class="nav-btn" data-view="releases">Releases</button>
-      <button type="button" class="nav-btn" data-view="suppliers">Suppliers</button>
-      <button type="button" class="nav-btn" data-view="expedite">Expedite</button>
-      <button type="button" class="nav-btn" data-view="writeback">Push to ERP</button>
-      <button type="button" class="nav-btn" data-view="buffers">Buffers</button>
-      <button type="button" class="nav-btn" data-view="log">Decision log</button>
-      <button type="button" class="nav-btn" data-view="settings">Settings</button>
-      <button type="button" class="nav-btn" data-view="guidance">Guidance</button>
+      <div class="nav-group" role="group" aria-labelledby="nav-group-triage">
+        <p class="nav-group-label" id="nav-group-triage">Triage</p>
+        <button type="button" class="nav-btn" data-view="overview">Overview</button>
+        <button type="button" class="nav-btn" data-view="exceptions">Exceptions</button>
+        <button type="button" class="nav-btn" data-view="queue">Work queue</button>
+      </div>
+      <div class="nav-group" role="group" aria-labelledby="nav-group-planning">
+        <p class="nav-group-label" id="nav-group-planning">Planning</p>
+        <button type="button" class="nav-btn" data-view="demand">Demand</button>
+        <button type="button" class="nav-btn" data-view="scenario">Scenario</button>
+        <button type="button" class="nav-btn" data-view="aggregate">Aggregate</button>
+        <button type="button" class="nav-btn" data-view="sop">S&amp;OP</button>
+      </div>
+      <div class="nav-group" role="group" aria-labelledby="nav-group-execution">
+        <p class="nav-group-label" id="nav-group-execution">Execution</p>
+        <button type="button" class="nav-btn" data-view="across">Across ERPs</button>
+        <button type="button" class="nav-btn" data-view="orders">Order plan</button>
+        <button type="button" class="nav-btn" data-view="releases">Releases</button>
+        <button type="button" class="nav-btn" data-view="suppliers">Suppliers</button>
+        <button type="button" class="nav-btn" data-view="expedite">Expedite</button>
+        <button type="button" class="nav-btn" data-view="writeback">Push to ERP</button>
+        <button type="button" class="nav-btn" data-view="buffers">Buffers</button>
+      </div>
+      <div class="nav-group" role="group" aria-labelledby="nav-group-governance">
+        <p class="nav-group-label" id="nav-group-governance">Governance</p>
+        <button type="button" class="nav-btn" data-view="log">Decision log</button>
+        <button type="button" class="nav-btn" data-view="settings">Settings</button>
+        <button type="button" class="nav-btn" data-view="guidance">Guidance</button>
+      </div>
     </nav>
     <div class="sidebar-foot">
       <p class="feed-status">Checking sync…</p>

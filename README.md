@@ -433,6 +433,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - An OData v4 feed for Excel and other machine consumers (see "API surface").
 - Settings at system (admin) and personal scope, with every change on an append-only trail
   (`backend/app/settings/registry.py`).
+- A database connection pool checkout waits at most `DB_POOL_TIMEOUT` seconds (30 when unset) for a free
+  connection; a request that waits it out answers 503 with `Retry-After: 5` (`backend/app/db/connection.py`,
+  `backend/app/main.py`).
 
 ## Where the data comes from
 

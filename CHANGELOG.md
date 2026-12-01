@@ -468,6 +468,9 @@ code is the authority for details.
   standing grant run (#1640).
 - Stockout, excess, planner, empirical adoption, and DDMRP routes now use one shared check that a token
   subject is at most 255 characters and contains no NUL bytes (#1642).
+- The database pool's checkout now waits at most `DB_POOL_TIMEOUT` seconds (30 when unset) for a free
+  connection, and requests that wait out the pool receive 503 with the detail 'The database is busy;
+  try again shortly.' and `Retry-After: 5` (#1651).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

@@ -508,6 +508,8 @@ code is the authority for details.
   the request that would have taken it gets a working connection instead (#1613).
 - Recommendations no longer count a release as on-order supply when its ERP status is completed,
   closed, or canceled (#1637).
+- The Acumatica client now rejects an integer too large to convert to a float as a malformed field
+  instead of leaking an overflow (#1652).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

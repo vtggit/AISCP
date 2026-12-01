@@ -300,6 +300,7 @@
     erpSourcesList: [], // [{ code, label }] the filter's sources, answer order
     erpFilter: 'all', // 'all' (All ERPs) or one listed source code
     erpSourcesSeq: 0, // bumped on every load and reset; kills stale answers
+    decisionSeq: 0, // bumped on every decision save; a re-read that lands after a bump is dropped
   };
 
   var rootEl = null;
@@ -1690,6 +1691,7 @@
     // re-read of an already-ready queue keeps the tab and the chip the
     // planner left pressed.
     var firstLoad = !state.ready;
+    var decisionSeq = state.decisionSeq;
     state.loading = true;
     state.loadError = null;
     render();
@@ -1753,6 +1755,11 @@
     ];
     Promise.all(calls).then(
       function (results) {
+        if (!firstLoad && (decisionSeq !== state.decisionSeq || state.busy || state.mode !== 'none')) {
+          // A decision saved, or a form opened, while the re-read was out makes its answer stale: drop it, leave the lists, the selection, the open form and loadedAt untouched, so a later stale activation re-reads.
+          state.loading = false;
+          return;
+        }
         // issue #1600: a list is full when its answer as received is
         // an array of exactly 1,000 entries — counted before asRows
         // drops anything, and re-decided on every load.
@@ -2333,6 +2340,7 @@
     state.busy = true;
     state.postError = null;
     render();
+    state.decisionSeq += 1;
     global.Api.request(meta.decisionsPath, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2612,6 +2620,7 @@
     state.draftPo = { supplier: '', qty: '', price: '', busy: false, resultHtml: '' };
     state.draftPoFor = null;
     state.draftPoSeq += 1;
+    state.decisionSeq = 0;
     state.erpSources = null;
     state.erpSourceByItemSite = {};
     state.erpSourcesList = [];

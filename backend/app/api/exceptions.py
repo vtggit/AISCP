@@ -2543,7 +2543,10 @@ def _acked_rows() -> dict[str, dict]:
     """
     try:
         rows = _exception_acks_repo.list()
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "exceptions: best-effort read %s failed: %s", "acks", type(exc).__name__
+        )
         return {}
     return {row["key"]: row for row in rows}
 
@@ -2556,7 +2559,12 @@ def _first_seen_rows() -> dict[str, date]:
     """
     try:
         return _exception_first_seen_repo.list()
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "exceptions: best-effort read %s failed: %s",
+            "first_seen",
+            type(exc).__name__,
+        )
         return {}
 
 
@@ -2595,7 +2603,12 @@ def _current_stockout_decisions() -> list[dict] | None:
     """
     try:
         return _stockout_decisions_repo.current_all()
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "exceptions: best-effort read %s failed: %s",
+            "stockout_decisions",
+            type(exc).__name__,
+        )
         return None
 
 
@@ -2691,7 +2704,12 @@ def _ack_proposal(row: ExceptionRow) -> dict | None:
         if proposal is None:
             return None
         return proposal.model_dump(mode="json")
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "exceptions: best-effort read %s failed: %s",
+            "proposal",
+            type(exc).__name__,
+        )
         return None
 
 

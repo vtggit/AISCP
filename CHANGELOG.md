@@ -180,6 +180,8 @@ code is the authority for details.
   screen labels its rows "Demand basis to review" (#1401).
 - The Exceptions inbox now logs a warning when a source fails, naming the source and the exception
   class (#1596).
+- The exceptions list now logs a warning when a best-effort read fails, naming the read and the
+  exception class without the exception message (#1643).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

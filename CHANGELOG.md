@@ -476,6 +476,8 @@ code is the authority for details.
 - The sidebar navigation now groups its screens into Triage, Planning, Execution and Governance,
   scrolls on short windows while the sync status and Sign out stay in view, and keeps the active
   screen's button in view (#1664).
+- The planner screen's views now use shared helpers for non-empty strings and finite numbers, with no
+  change to their behavior (#1668).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

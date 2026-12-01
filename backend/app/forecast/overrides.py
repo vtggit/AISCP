@@ -107,7 +107,7 @@ from fastapi import HTTPException
 
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
-from app.db.connection import get_connection, get_cursor
+from app.db.connection import get_connection, get_cursor, one_connection
 from app.db.pairs import pair_in, pair_params
 from app.forecast.snapshots import HORIZON_BUCKETS
 from app.stats.demand import BUCKET_DAYS, default_as_of, demand_stats_for_pair
@@ -266,9 +266,8 @@ def create_override(
     stored_quantity = _validate_quantity(quantity)
     _validate_subject(user)
 
-    conn = get_connection()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+    with one_connection():
+        with get_cursor() as cur:
             as_of = default_as_of(cur)
         period_start, period_end = _period_boundaries(as_of, period_start)
         if not _has_statistical_forecast(item_code, site_code):
@@ -276,7 +275,7 @@ def create_override(
                 422,
                 "The item site has no statistical forecast to override.",
             )
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with get_cursor() as cur:
             cur.execute(
                 "INSERT INTO forecast_overrides "
                 "(item_code, site_code, period_start, period_end, kind, "
@@ -295,15 +294,9 @@ def create_override(
                 ),
             )
             row = cur.fetchone()
-        conn.commit()
         # The new row has the highest id of its period: it is the
         # current row of the period it overrides [rule: OVR-2].
         return _row(row, applies=True)
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 
 def withdraw_override(

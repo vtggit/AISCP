@@ -485,6 +485,8 @@ code is the authority for details.
   change to their behavior (#1668).
 - Creating an override or a demand signal now runs its as-of read, statistical-forecast check, and
   insert on one database connection (#1673).
+- The projection setup now groups its supply lines once, so building its reviews no longer scans every
+  supply line for every review (#1674).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

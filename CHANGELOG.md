@@ -494,6 +494,7 @@ code is the authority for details.
   supply line for every review (#1674).
 - The read cache copies cached read results with fewer copy calls by taking immutable scalar values in
   dicts, lists, and tuples as they are (#1675).
+- The planner views now share one finite-number helper instead of carrying their own copies (#1692).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

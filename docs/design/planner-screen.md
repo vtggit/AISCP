@@ -26,14 +26,19 @@ wants to see the value of the decisions taken.
 
 - A fixed-height layout (`height: 100vh`, never taller) with two columns: a dark sidebar, 232 px
   wide, and the main area.
-- **Sidebar**, top to bottom: the AISCP mark and name; the navigation buttons Overview, Work queue
-  (with a count of rows still to decide), Decision log and Settings; and at the bottom, the ERP feed status
-  ("Synced today 07:30 UTC") and the signed-in user.
+- **Sidebar**, top to bottom: the AISCP mark and name; the navigation, in four labelled groups:
+  Triage (Overview, Exceptions, Work queue), Planning (Demand, Scenario, Aggregate, S&OP),
+  Execution (Across ERPs, Order plan, Releases, Suppliers, Expedite, Push to ERP, Buffers) and
+  Governance (Decision log, Settings, Guidance); and at the bottom, the ERP feed status
+  ("Synced today 07:30 UTC"), the signed-in user and Sign out. In a window too short for the
+  whole list, the navigation scrolls, the bottom stays in view, and the current screen's button
+  is scrolled into view.
 - **Main area header**: the page title, a one-line subtitle, and on the right the as-of date and
   service level.
 - Below the header, each page fills the remaining height. Only designated panes scroll.
-- At widths of 900 px and below, the sidebar becomes a top bar and the list and detail panes
-  stack. That is the only time the page scrolls.
+- At widths of 900 px and below, the sidebar becomes a top bar, with the group labels hidden and
+  the buttons wrapping, and the list and detail panes stack. That is the only time the page
+  scrolls.
 - **Narrow screens (900 px and below)**: every multi-column grid becomes one column, including
   the Overview's value tiles and list cards and any figure tiles. Nothing may clip a figure,
   overflow its box, or scroll the page sideways. Each screen's proof checks this at 390×844.

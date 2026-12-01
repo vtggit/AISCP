@@ -180,6 +180,8 @@ code is the authority for details.
   screen labels its rows "Demand basis to review" (#1401).
 - The Exceptions inbox now logs a warning when a source fails, naming the source and the exception
   class (#1596).
+- The exceptions list now logs a warning when a best-effort read fails, naming the read and the
+  exception class without the exception message (#1643).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -466,6 +468,11 @@ code is the authority for details.
 - Standing grant runs now record only the release groups that went out in `documents` and `value`,
   leaving failed release groups in `left_out` as `release_error` so the Exceptions inbox lists the
   standing grant run (#1640).
+- Stockout, excess, planner, empirical adoption, and DDMRP routes now use one shared check that a token
+  subject is at most 255 characters and contains no NUL bytes (#1642).
+- The database pool's checkout now waits at most `DB_POOL_TIMEOUT` seconds (30 when unset) for a free
+  connection, and requests that wait out the pool receive 503 with the detail 'The database is busy;
+  try again shortly.' and `Retry-After: 5` (#1651).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now
@@ -501,6 +508,8 @@ code is the authority for details.
   the request that would have taken it gets a working connection instead (#1613).
 - Recommendations no longer count a release as on-order supply when its ERP status is completed,
   closed, or canceled (#1637).
+- The Acumatica client now rejects an integer too large to convert to a float as a malformed field
+  instead of leaking an overflow (#1652).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

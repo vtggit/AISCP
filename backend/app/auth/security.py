@@ -17,6 +17,7 @@
 
 import hmac
 import logging
+import threading
 import time
 from functools import lru_cache
 from typing import Any
@@ -199,6 +200,26 @@ def _validate_token_dev(token: str) -> AuthUser | None:
 # ---------------------------------------------------------------------------
 
 
+# Minimum spacing (seconds) between JWKS rotation refetches, measured per
+# process: an unknown kid triggers at most one refetch per window, so a
+# flapping IdP cannot produce a fetch per request.
+JWKS_REFETCH_MIN_SECONDS = 60
+
+# time.monotonic() reading of the last rotation refetch (None before the
+# first).  Read and written under ``_jwks_refetch_lock`` only.
+_last_jwks_refetch: float | None = None
+
+# One critical section covers the window check, the fetch and the cache
+# replacement, so concurrent unknown-kid requests coalesce into a single
+# fetch (single-flight).
+_jwks_refetch_lock = threading.Lock()
+
+# The set fetched by the last successful rotation refetch, consumed by
+# the next bucket miss so the cache is repopulated from it without a
+# second fetch.
+_jwks_prefetched: dict[str, Any] | None = None
+
+
 def _fetch_jwks() -> dict[str, Any]:
     """
     Fetch the JWKS document from the IdP.
@@ -214,8 +235,14 @@ def _fetch_jwks() -> dict[str, Any]:
 
 # Cache JWKS for AUTH_JWKS_CACHE_TTL seconds.  The cache is keyed on a
 # time-bucket so it automatically expires and refreshes.
+# A bucket miss first consumes a set left behind by a rotation refetch,
+# so the refetch's fetch is the only one that happens.
 @lru_cache(maxsize=1)
 def _cached_jwks(_bucket: int) -> dict[str, Any]:
+    global _jwks_prefetched
+    if _jwks_prefetched is not None:
+        fresh, _jwks_prefetched = _jwks_prefetched, None
+        return fresh
     return _fetch_jwks()
 
 
@@ -236,6 +263,86 @@ def _get_jwks() -> dict[str, Any]:
         # Cache was invalidated — fetch fresh
         _cached_jwks.cache_clear()
         return _cached_jwks(bucket)
+
+
+def _jwks_usable(jwks: Any) -> bool:
+    """True when *jwks* is a JWKS document with a non-empty key list."""
+    if not isinstance(jwks, dict):
+        return False
+    keys = jwks.get("keys")
+    return isinstance(keys, list) and len(keys) > 0
+
+
+def _jwks_has_kid(jwks: dict[str, Any], kid: str) -> bool:
+    """True when some key entry of *jwks* carries the given kid."""
+    for key_entry in jwks.get("keys", []):
+        if isinstance(key_entry, dict) and key_entry.get("kid") == kid:
+            return True
+    return False
+
+
+def _jwks_cached_for_bucket(ttl: int) -> dict[str, Any] | None:
+    """Return the cached set for the current bucket, or None on a miss."""
+    try:
+        return _cached_jwks(int(time.time()) // ttl)
+    except Exception:
+        return None
+
+
+def _refetch_jwks_on_rotation() -> dict[str, Any] | None:
+    """
+    Fetch the IdP key set again because the token's kid is missing from
+    the cached set — the IdP may have rotated keys since the cache was
+    filled.
+
+    Returns the set to look up the kid in, or None when the refetch is
+    rate-limited (one per ``JWKS_REFETCH_MIN_SECONDS`` in the process),
+    disabled by a non-positive TTL, or failed.  The cached set is
+    replaced only after a successful fetch that carries keys; a failed
+    or unusable refetch leaves it untouched and still advances the
+    window.  Concurrent callers wait on the in-flight refetch and share
+    its result instead of fetching again.
+    """
+    global _jwks_prefetched, _last_jwks_refetch
+    ttl = auth_config.AUTH_JWKS_CACHE_TTL
+    if ttl <= 0:
+        # Every lookup already fetches a fresh set; a refetch would be a
+        # duplicate of what the caller just did.
+        return None
+
+    with _jwks_refetch_lock:
+        arrived = _last_jwks_refetch
+        if (
+            arrived is not None
+            and time.monotonic() - arrived < JWKS_REFETCH_MIN_SECONDS
+        ):
+            if _last_jwks_refetch is arrived:
+                # The window has not elapsed since we arrived: reject
+                # without fetching, as before.
+                return None
+            # A refetch completed while we waited: share its result.
+            return _jwks_cached_for_bucket(ttl)
+
+        try:
+            fresh = _fetch_jwks()
+        except Exception as exc:
+            # Fail closed like the first fetch: log and reject.  The
+            # window still advances, so a failing IdP cannot trigger a
+            # fetch per request; the cached set stays untouched.
+            _last_jwks_refetch = time.monotonic()
+            logger.error("auth: JWKS refetch failed — %s%s", exc, _req())
+            return None
+        _last_jwks_refetch = time.monotonic()
+        if not _jwks_usable(fresh):
+            logger.error("auth: JWKS refetch returned no usable key set%s", _req())
+            return None
+
+        # Replace the cached set only now, after the fetch succeeded and
+        # carries keys: clear the bucket cache and repopulate it for the
+        # current bucket from the set just fetched.
+        _jwks_prefetched = fresh
+        _cached_jwks.cache_clear()
+        return _jwks_cached_for_bucket(ttl)
 
 
 def _get_verification_key(jwks: dict[str, Any], header: dict[str, Any]) -> str | None:
@@ -404,7 +511,10 @@ def _validate_token_jwt(raw_token: str) -> AuthUser | None:
 
     Steps:
     1. Unsign the JWT header to get ``kid``
-    2. Fetch JWKS (cached) and locate the matching key
+    2. Fetch JWKS (cached) and locate the matching key — when the
+       header's ``kid`` is absent from the cached set, refetch once
+       (rate-limited to one per ``JWKS_REFETCH_MIN_SECONDS``) and look
+       again
     3. Verify signature, issuer, audience, and expiry
     4. Normalise roles and groups from claims
     5. Return ``AuthUser`` — or ``None`` on any failure (fail closed)
@@ -417,11 +527,20 @@ def _validate_token_jwt(raw_token: str) -> AuthUser | None:
         jwks = _get_jwks()
         key = _get_verification_key(jwks, header)
         if key is None:
-            logger.warning(
-                "auth: JWT signature verification failed — no matching key in JWKS%s",
-                _req(),
-            )
-            return None
+            kid = header.get("kid")
+            if kid and not _jwks_has_kid(jwks, kid):
+                # The kid names a key the cached set does not carry: the
+                # IdP may have rotated.  Fetch the set once more
+                # (rate-limited) and look again before rejecting.
+                fresh = _refetch_jwks_on_rotation()
+                if fresh is not None:
+                    key = _get_verification_key(fresh, header)
+            if key is None:
+                logger.warning(
+                    "auth: JWT signature verification failed — no matching key in JWKS%s",
+                    _req(),
+                )
+                return None
 
         # Step 3 — decode and verify
         payload: dict[str, Any] = jwt.decode(

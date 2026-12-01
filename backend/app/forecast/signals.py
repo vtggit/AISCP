@@ -75,7 +75,7 @@ from psycopg2 import errors as pgerrors
 
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
-from app.db.connection import get_connection, get_cursor
+from app.db.connection import get_connection, get_cursor, one_connection
 from app.db.pairs import pair_in, pair_params
 from app.forecast.overrides import (
     _has_statistical_forecast,
@@ -172,9 +172,8 @@ def create_signal(
     trimmed_reason = _validate_reason(reason, what="demand signal")
     _validate_subject(user)
 
-    conn = get_connection()
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+    with one_connection():
+        with get_cursor() as cur:
             as_of = default_as_of(cur)
         if start_date <= as_of:
             raise _refuse(
@@ -193,7 +192,7 @@ def create_signal(
                 422,
                 "The item site has no statistical forecast to signal.",
             )
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+        with get_cursor() as cur:
             cur.execute(
                 "INSERT INTO demand_signals "
                 "(kind, item_code, site_code, start_date, end_date, "
@@ -213,13 +212,7 @@ def create_signal(
                 ),
             )
             row = cur.fetchone()
-        conn.commit()
         return _row(row, withdrawn=False)
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 
 def withdraw_signal(

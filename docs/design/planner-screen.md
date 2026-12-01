@@ -118,7 +118,7 @@ one-sentence description; only registered settings can be stored.
 | Setting | Scope | Default | Effect |
 |---|---|---|---|
 | `decisions.require_action_choice` | System | on | Accept on an excess or stockout row stays disabled until an action is chosen (operator decision, 2026-10-09). |
-| `queue.default_filter` | Personal | To decide | The filter the Work queue opens with. |
+| `queue.default_filter` | Personal | To decide | The filter the Work queue opens with on a fresh load; a stale re-read keeps the current chip. |
 
 ## Status badges
 

@@ -85,6 +85,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `excess_decisions.py`, `stockout_decisions.py`).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
   decision reloads history only while the decided row is still selected (`app/js/queue.js`).
+- The Work queue re-reads its lists when it is shown again at least five minutes after its last successful
+  load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
+  starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
+  screen (`app/js/queue.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -481,7 +485,9 @@ views are:
   admin.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
-  downloads, and the Odoo draft purchase order action.
+  downloads, and the Odoo draft purchase order action. A queue whose lists are more than
+  five minutes old re-reads them when it is shown again, unless a load, save, or decision
+  form is active.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.

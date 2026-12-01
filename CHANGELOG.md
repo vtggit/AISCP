@@ -88,6 +88,9 @@ code is the authority for details.
   matches the confirmed item, supplier and quantity, and otherwise answers 409 naming the draft (#1632).
 - The Scenario summary card now names both dollar figures, showing Safety-stock investment and Pipeline
   (on order) as currency values (#1635).
+- The Work queue now re-reads its lists when it is shown again after five minutes, replacing them with
+  the new lists while keeping the tab, filter chip and selection, and leaving the old lists in place if
+  the read fails (#1687).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

@@ -261,9 +261,14 @@
 
   var DEFAULT_SNOOZE_DAYS = 14;
 
+  // A queue whose lists loaded more than this long ago re-reads them
+  // when it is shown again.
+  var REFRESH_AFTER_MS = 300000;
+
   var state = {
     ready: false,
     loading: false,
+    loadedAt: null, // Date.now() of the last successful load; null before the first one and after reset()
     loadError: null,
     isAdmin: false,
     kind: 'drift',
@@ -1681,6 +1686,10 @@
     if (state.loading) {
       return;
     }
+    // The first load opens the queue on the stored default filter; a
+    // re-read of an already-ready queue keeps the tab and the chip the
+    // planner left pressed.
+    var firstLoad = !state.ready;
     state.loading = true;
     state.loadError = null;
     render();
@@ -1759,18 +1768,27 @@
         };
         state.loading = false;
         state.ready = true;
-        // queue.default_filter: the chip the queue opens with. The chips
-        // are absent while the skeleton shows, so no chip can have been
-        // pressed yet — the stored value wins on a fresh load.
-        state.filter = state.defaultFilter;
+        state.loadedAt = Date.now();
+        if (firstLoad) {
+          // queue.default_filter: the chip the queue opens with. The
+          // chips are absent while the skeleton shows, so no chip can
+          // have been pressed yet — the stored value wins on a fresh
+          // load. A re-read never resets the chip.
+          state.filter = state.defaultFilter;
+        }
         recomputeList();
         resolveSelection();
       },
       function (error) {
         state.loading = false;
-        state.loadError =
-          error && error.message ? error.message : 'the server could not be reached';
-        render();
+        if (firstLoad) {
+          state.loadError =
+            error && error.message ? error.message : 'the server could not be reached';
+          render();
+        }
+        // A failed re-read leaves the lists on screen as they are, with
+        // no error: loadedAt stays stale, so a later stale activation
+        // tries again.
       }
     );
   }
@@ -2550,6 +2568,15 @@
     applyUrl();
     if (state.ready) {
       resolveSelection();
+      // Stale lists re-read when the queue is shown — the queue may have moved while the planner was elsewhere, but a fresh read never starts under a load, a save, or an open form.
+      if (
+        !state.loading &&
+        !state.busy &&
+        state.mode === 'none' &&
+        Date.now() - state.loadedAt >= REFRESH_AFTER_MS
+      ) {
+        startLoad();
+      }
     } else if (!state.loading) {
       startLoad();
     }
@@ -2558,6 +2585,7 @@
   function reset() {
     state.ready = false;
     state.loading = false;
+    state.loadedAt = null;
     state.loadError = null;
     state.isAdmin = false;
     state.kind = 'drift';

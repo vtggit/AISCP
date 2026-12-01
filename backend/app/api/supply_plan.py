@@ -57,10 +57,9 @@ true) plans a designated item-site from its DDMRP buffer's order
 signal instead of its reorder point: with the setting on (the stored
 value, else the default), ``build_supply_plan`` reads the DDMRP plan
 once per call through the module's ``_buffer_rows`` —
-``app.api.ddmrp.ddmrp_zone_rows`` with the plan's as-of, then
-``app.ddmrp.plan.plan_ddmrp`` with the as-of the zone rows answer and
-those rows, answering ``{(item_code, site_code): row}`` for every row
-of that plan's ``rows`` — and a raised read builds the plan exactly
+``app.api.ddmrp.ddmrp_plan_as_of`` with the plan's as-of, answering
+``{(item_code, site_code): row}`` for every row of that plan's
+``rows`` — and a raised read builds the plan exactly
 as with the setting off, the way a raised risk read does.  A
 designated item-site is one in those rows; when the plan's input has
 a recommendation for it with status "ok", the item-site is planned by
@@ -274,12 +273,11 @@ from app.api.aggregate import (
     release_groups,
     require_any_authenticated_user,
 )
-from app.api.ddmrp import _stored_system_settings, ddmrp_zone_rows
+from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
 from app.api.erp_mappings import require_admin
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
-from app.ddmrp.plan import plan_ddmrp
 from app.ddmrp.zones import setting_value
 from app.feed.acumatica_client import (
     AcumaticaAuthError,
@@ -814,14 +812,12 @@ def _buffer_rows(as_of: date) -> dict | None:
     """The DDMRP plan of one plan build, keyed by (``item_code``,
     ``site_code``) — the buffer read the
     ``supply_plan.plan_buffers_by_signal`` setting turns on, read once
-    per call: ``ddmrp_zone_rows`` with the plan's as-of, then
-    ``plan_ddmrp`` with the as-of the zone rows answer and those rows,
+    per call through ``ddmrp_plan_as_of`` with the plan's as-of,
     answering for every row of that plan's ``rows``.  A raised read
     answers None — the plan is then built exactly as with the setting
     off, the way a raised risk read does, never a failure."""
     try:
-        answered_as_of, zone_rows = ddmrp_zone_rows(as_of)
-        plan = plan_ddmrp(answered_as_of, zone_rows)
+        plan = ddmrp_plan_as_of(as_of)
     except Exception:
         return None
     return {(row["item_code"], row["site_code"]): row for row in plan["rows"]}

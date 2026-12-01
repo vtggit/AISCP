@@ -83,6 +83,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Accept, dismiss (with a reason) or snooze each drift, excess and stockout row; decisions
   are append-only history (`backend/app/api/planner_decisions.py`,
   `excess_decisions.py`, `stockout_decisions.py`).
+- The Work queue's History block follows the selected row and never shows another row's history; a saved
+  decision reloads history only while the decided row is still selected (`app/js/queue.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind

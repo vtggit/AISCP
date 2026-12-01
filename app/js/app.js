@@ -96,6 +96,18 @@
     return '#/' + (viewFromHash() || DEFAULT_VIEW);
   }
 
+  // The nav scrolls inside the sidebar: keep the active button in view.
+  function revealCurrentButton() {
+    var app = document.getElementById('app');
+    if (app.hidden) {
+      return;
+    }
+    var current = document.querySelector('.nav-btn[aria-current="page"]');
+    if (current) {
+      current.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function setView(view) {
     var meta = VIEWS[view] || VIEWS[DEFAULT_VIEW];
 
@@ -115,6 +127,8 @@
         buttons[j].removeAttribute('aria-current');
       }
     }
+
+    revealCurrentButton();
 
     document.getElementById('page-title').textContent = meta.title;
     document.getElementById('page-subtitle').textContent = meta.subtitle;
@@ -205,6 +219,13 @@
     global.window.addEventListener('hashchange', function () {
       setView(viewFromHash() || DEFAULT_VIEW);
     });
+
+    // Sign-in shows #app after the first setView ran while it was hidden.
+    var appEl = document.getElementById('app');
+    var appObserver = new MutationObserver(function () {
+      revealCurrentButton();
+    });
+    appObserver.observe(appEl, { attributes: true, attributeFilter: ['hidden'] });
 
     document.getElementById('signout-button').addEventListener('click', function () {
       if (global.Overview) {

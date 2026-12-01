@@ -729,6 +729,44 @@ def one_connection():
             conn.close()
 
 
+class _DictRowCursor(psycopg2.extensions.cursor):
+    """The cursor ``get_cursor()`` opens: rows are plain dicts.
+
+    ``fetchone``, ``fetchmany``, ``fetchall`` and iteration each
+    answer their rows as plain dicts keyed by the column names of
+    ``description`` in column order — a repeated column name keeps
+    the last column's value, as ``RealDictRow`` does — so a reader
+    of ``get_cursor()`` gets ``dict`` rows and no ``RealDictRow``
+    object is created for any row it reads.
+    """
+
+    def _column_names(self) -> list[str]:
+        return [column.name for column in self.description]
+
+    def _dicts(self, rows) -> list[dict]:
+        if not rows:
+            return []
+        names = self._column_names()
+        return [dict(zip(names, row)) for row in rows]
+
+    def fetchone(self) -> dict | None:
+        row = super().fetchone()
+        if row is None:
+            return None
+        return dict(zip(self._column_names(), row))
+
+    def fetchmany(self, size: int | None = None) -> list[dict]:
+        if size is None:
+            return self._dicts(super().fetchmany())
+        return self._dicts(super().fetchmany(size))
+
+    def fetchall(self) -> list[dict]:
+        return self._dicts(super().fetchall())
+
+    def __iter__(self):
+        return iter(self._dicts(super().fetchall()))
+
+
 @contextmanager
 def get_cursor():
     """Context manager that yields a server-side cursor and auto-commits or rolls back.
@@ -759,7 +797,7 @@ def get_cursor():
         conn = _pool.checkout() if _pool_active() else get_connection()
         cur = None
         try:
-            cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+            cur = conn.cursor(cursor_factory=_DictRowCursor)
             yield cur
             conn.commit()
         except Exception:
@@ -779,7 +817,7 @@ def get_cursor():
         _block_connection.set(conn)
     cur = None
     try:
-        cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur = conn.cursor(cursor_factory=_DictRowCursor)
         yield cur
         conn.commit()
     except Exception:

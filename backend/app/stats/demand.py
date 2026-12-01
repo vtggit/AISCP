@@ -38,6 +38,7 @@ import statistics
 from datetime import date, timedelta
 
 from app.db.connection import get_cursor
+from app.db.pairs import pair_in, pair_params
 from app.db.read_cache import cached_read
 
 BUCKET_DAYS = 30
@@ -252,13 +253,13 @@ def _normalized_pairs(pairs: tuple | None) -> tuple | None:
 
 def _pair_filter(pairs: tuple | None) -> tuple[str, tuple]:
     """The pair predicate shared by the two reads: empty when the
-    caller passed ``None`` (every pair), else
-    ``(item_code, site_code) IN %s`` binding the normalized pair set
-    — the same predicate on the window's daily totals and on the
-    first-seen dates."""
+    caller passed ``None`` (every pair), else the pair-set predicate
+    over ``(item_code, site_code)`` binding the normalized pair set
+    as its two text-array binds — the same predicate on the window's
+    daily totals and on the first-seen dates."""
     if pairs is None:
         return "", ()
-    return "(item_code, site_code) IN %s", (pairs,)
+    return pair_in("item_code", "site_code"), pair_params(pairs)
 
 
 @cached_read

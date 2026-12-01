@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.db.connection import get_connection, get_cursor
+from app.db.pairs import pair_in, pair_params
 
 # The newest sync of each source system: the inner subquery computes
 # the greatest as_of per source system over every row of the table,
@@ -24,7 +25,7 @@ _LATEST_SQL = (
 # given (item_code, site_code) pairs, applied after the newest-sync
 # selection, so a pair whose rows are all in an older sync of its
 # source system gets none.
-_PAIRS_SQL = " AND (latest.item_code, latest.site_code) IN %s"
+_PAIRS_SQL = " AND " + pair_in("latest.item_code", "latest.site_code")
 _ORDER_SQL = " ORDER BY latest.item_code, latest.site_code, " "latest.business_key"
 
 
@@ -135,7 +136,7 @@ class OpenSalesLinePostgresRepository:
             if not pair_tuples:
                 return []
             sql = _LATEST_SQL + _PAIRS_SQL + _ORDER_SQL
-            params = (pair_tuples,)
+            params = pair_params(pair_tuples)
         with get_cursor() as cur:
             cur.execute(sql, params)
             return [_row_to_dict(r) for r in cur.fetchall()]

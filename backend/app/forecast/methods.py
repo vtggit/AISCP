@@ -159,6 +159,11 @@ def explain_mean(history, h) -> dict:
     """Arithmetic representation for ``forecast_mean``."""
     values = validate_history(history, "mean")
     horizon = validate_horizon(h, "mean")
+    return _explain_mean(values, horizon)
+
+
+def _explain_mean(values, horizon) -> dict:
+    """Mean arithmetic on already-validated values and horizon."""
     window = values[-MEAN_WINDOW:]
     mean = sum(window) / len(window)
     result = [max(0.0, mean)] * horizon
@@ -182,6 +187,11 @@ def explain_ses(history, h, alpha) -> dict:
     values = validate_history(history, "ses")
     horizon = validate_horizon(h, "ses")
     alpha = _smoothing_param("alpha", alpha, "ses")
+    return _explain_ses(values, horizon, alpha)
+
+
+def _explain_ses(values, horizon, alpha) -> dict:
+    """Ses arithmetic on already-validated values, horizon and alpha."""
     level = values[0]
     for quantity in values[1:]:
         level = alpha * quantity + (1.0 - alpha) * level
@@ -209,6 +219,11 @@ def explain_damped_trend(history, h, alpha, beta, phi: float = 0.9) -> dict:
     alpha = _smoothing_param("alpha", alpha, "damped_trend")
     beta = _smoothing_param("beta", beta, "damped_trend")
     phi = _phi(phi, "damped_trend")
+    return _explain_damped_trend(values, horizon, alpha, beta, phi)
+
+
+def _explain_damped_trend(values, horizon, alpha, beta, phi) -> dict:
+    """Damped-trend arithmetic on already-validated inputs."""
     level, trend = values[0], values[1] - values[0]
     for quantity in values[2:]:
         previous_level, previous_trend = level, trend
@@ -247,6 +262,11 @@ def explain_seasonal(history, h, season: int = SEASON) -> dict:
     season = _season(season, "seasonal")
     values = validate_history(history, "seasonal", min_buckets=2 * season)
     horizon = validate_horizon(h, "seasonal")
+    return _explain_seasonal(values, horizon, season)
+
+
+def _explain_seasonal(values, horizon, season) -> dict:
+    """Seasonal arithmetic on already-validated values, horizon and season."""
     n = len(values)
     seasons_used = min(MAX_SEASONS, n // season)
     used = values[-seasons_used * season :]
@@ -293,6 +313,11 @@ def explain_sba(history, h, alpha: float = 0.1) -> dict:
     values = validate_history(history, "sba")
     horizon = validate_horizon(h, "sba")
     alpha = _smoothing_param("alpha", alpha, "sba")
+    return _explain_sba(values, horizon, alpha)
+
+
+def _explain_sba(values, horizon, alpha) -> dict:
+    """Sba arithmetic on already-validated values, horizon and alpha."""
     non_zero = [(i, q) for i, q in enumerate(values) if q != 0]
     if not non_zero:
         return _representation(

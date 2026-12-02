@@ -33,6 +33,7 @@ above).
 
 from __future__ import annotations
 
+import datetime as _dt
 import math
 import statistics
 from datetime import date, timedelta
@@ -79,6 +80,33 @@ def resolve_as_of(today: date, latest_occurred_on: date | None) -> date:
     return min(today, latest_occurred_on)
 
 
+def bucket_quantities_of(
+    daily_totals: dict[date, float],
+    window_start: date,
+    window_end: date,
+    n_buckets: int,
+) -> list[float]:
+    """The held day totals of the window summed into 30-day buckets.
+
+    Bucket ``k`` holds the sum of the days falling ``30k`` to
+    ``30k + 29`` days before ``window_end``; a day the mapping does
+    not hold counts as zero and is never looked up. Only the held
+    keys that are dates (not datetimes) inside the window are
+    visited, in date order oldest first, so each bucket accumulates
+    its days in the order a day-by-day walk over the window would.
+    """
+    quantities = [0.0] * n_buckets
+    for day in sorted(
+        day
+        for day in daily_totals
+        if isinstance(day, _dt.date)
+        and not isinstance(day, _dt.datetime)
+        and window_start <= day <= window_end
+    ):
+        quantities[(window_end - day).days // BUCKET_DAYS] += float(daily_totals[day])
+    return quantities
+
+
 def compute_demand_stats(
     daily_totals: dict[date, float],
     as_of: date,
@@ -115,12 +143,9 @@ def compute_demand_stats(
     window_end = as_of
     window_start = _shift_back(as_of, BUCKET_DAYS * (n_buckets - 1) + BUCKET_DAYS - 1)
 
-    bucket_quantities: list[float] = [0.0] * n_buckets
-    for offset in range((window_end - window_start).days + 1):
-        day = window_start + timedelta(days=offset)
-        bucket_quantities[(window_end - day).days // BUCKET_DAYS] += float(
-            daily_totals.get(day, 0.0)
-        )
+    bucket_quantities = bucket_quantities_of(
+        daily_totals, window_start, window_end, n_buckets
+    )
 
     total_quantity = sum(bucket_quantities)
     nonzero_quantities = [quantity for quantity in bucket_quantities if quantity != 0.0]

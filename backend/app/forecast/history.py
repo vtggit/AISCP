@@ -27,11 +27,16 @@ the same complete-bucket rule.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 from app.db.connection import get_cursor
 from app.db.read_cache import cached_read
-from app.stats.demand import BUCKET_DAYS, _shift_back, resolve_as_of
+from app.stats.demand import (
+    BUCKET_DAYS,
+    _shift_back,
+    bucket_quantities_of,
+    resolve_as_of,
+)
 
 HISTORY_N_BUCKETS = 36
 HISTORY_WINDOW_DAYS = BUCKET_DAYS * HISTORY_N_BUCKETS
@@ -83,12 +88,9 @@ def _buckets_for(
     n_buckets = max(1, n_buckets)
     window_start = _shift_back(as_of, BUCKET_DAYS * (n_buckets - 1) + BUCKET_DAYS - 1)
 
-    bucket_quantities: list[float] = [0.0] * n_buckets
-    for offset in range((as_of - window_start).days + 1):
-        day = window_start + timedelta(days=offset)
-        bucket_quantities[(as_of - day).days // BUCKET_DAYS] += float(
-            daily_totals.get(day, 0.0)
-        )
+    bucket_quantities = bucket_quantities_of(
+        daily_totals, window_start, as_of, n_buckets
+    )
 
     buckets: list[dict] = []
     for position in range(n_buckets):

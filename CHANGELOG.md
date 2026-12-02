@@ -505,6 +505,8 @@ code is the authority for details.
   demand, not every day in the window (#1721).
 - Forecast backtests now validate the history once instead of revalidating it for each candidate method
   (#1722).
+- The latest-sync reads of open purchase lines and open sales lines now pick each source system's
+  newest sync with a grouped join instead of a window function (#1731).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

@@ -792,9 +792,7 @@
 
   // A finite number: the bounds a number row validates against (and
   // shows) and the value it saves must both be finite to be usable.
-  function finiteNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var finiteNumber = window.Shared.isFiniteNumber;
 
   /* ------------------------------- render ------------------------------ */
 
@@ -2209,9 +2207,7 @@
   }
 
   // A finite number: the summary's dollar figures and the row's deltas.
-  function isPlainNumber(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isPlainNumber = window.Shared.isFiniteNumber;
 
   // A well-formed item-site row as served: the three identifying
   // strings, the unit cost and the ERP reorder point null or a finite

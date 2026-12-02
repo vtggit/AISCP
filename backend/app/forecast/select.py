@@ -152,10 +152,10 @@ def choose_forecast(history, demand_class: str, horizon: int = 12) -> dict | Non
             f"unknown demand_class {demand_class!r}; "
             f"expected one of {', '.join(DEMAND_CLASSES)}"
         )
-    values = methods.validate_history(history, "choose_forecast")
-    methods.validate_horizon(horizon, "choose_forecast")
     if demand_class == "no_demand":
         return None
+    values = methods.validate_history(history, "choose_forecast")
+    methods.validate_horizon(horizon, "choose_forecast")
     n = len(values)
     if n < MEAN_MIN_BUCKETS:
         rep = methods._explain_mean(values, horizon)

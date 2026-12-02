@@ -9,16 +9,13 @@ choose_forecast validates its inputs once at the start and scores every
 backtest candidate through the unvalidated method cores, so each case's
 call makes exactly one validate_history call, while a direct
 methods.explain_ses([1.0, 2.0, 3.0], 2, 0.3) still makes one.
-The no_demand path returns no forecast, but only after the same
-history and horizon validation: a valid no_demand call makes exactly
-one validate_history call, while an empty history or a horizon below 1
-raises ValueError.
+The no_demand path returns None before any validation, exactly as it
+did before this change: it makes no validate_history call, even for an
+empty history or a horizon below 1.
 """
 
 import json
 from pathlib import Path
-
-import pytest
 
 from app.forecast import methods
 from app.forecast.select import choose_forecast
@@ -51,11 +48,10 @@ def test_issue1722_freeform(monkeypatch):
     methods.explain_ses([1.0, 2.0, 3.0], 2, 0.3)
     assert calls == ["ses"]
 
-    # no_demand gets no forecast, but not before its inputs validate.
+    # no_demand gets no forecast and, as before this change, validates
+    # nothing first.
     calls.clear()
     assert choose_forecast([1.0], "no_demand", 12) is None
-    assert calls == ["choose_forecast"]
-    with pytest.raises(ValueError):
-        choose_forecast([], "no_demand", 12)
-    with pytest.raises(ValueError):
-        choose_forecast([1.0], "no_demand", 0)
+    assert choose_forecast([], "no_demand", 12) is None
+    assert choose_forecast([1.0], "no_demand", 0) is None
+    assert calls == []

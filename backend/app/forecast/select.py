@@ -23,13 +23,6 @@ when no backtest ran).
 from __future__ import annotations
 
 from app.forecast import methods
-from app.forecast.methods import (
-    explain_damped_trend,
-    explain_mean,
-    explain_sba,
-    explain_seasonal,
-    explain_ses,
-)
 
 DEMAND_CLASSES = ("no_demand", "smooth", "erratic", "intermittent", "lumpy")
 MEAN_MIN_BUCKETS = 12
@@ -50,17 +43,26 @@ _MIN_PREFIX_BUCKETS = {
 }
 
 
-def _run(method: str, params: dict, history: list[float], horizon: int) -> dict:
-    """The arithmetic representation for one method on one history."""
+def _run(method: str, params: dict, values: list[float], horizon: int) -> dict:
+    """The arithmetic representation for one method on one history.
+
+    Only ever called with ``choose_forecast``'s validated history (or a
+    prefix of it) and its validated horizon, so it runs each method's
+    unvalidated core, passing the parameters the explainers would have
+    taken: phi 0.9 for the damped trend, season ``methods.SEASON`` and
+    SBA alpha 0.1.
+    """
     if method == "mean":
-        return explain_mean(history, horizon)
+        return methods._explain_mean(values, horizon)
     if method == "ses":
-        return explain_ses(history, horizon, params["alpha"])
+        return methods._explain_ses(values, horizon, float(params["alpha"]))
     if method == "damped_trend":
-        return explain_damped_trend(history, horizon, params["alpha"], params["beta"])
+        return methods._explain_damped_trend(
+            values, horizon, float(params["alpha"]), float(params["beta"]), 0.9
+        )
     if method == "seasonal":
-        return explain_seasonal(history, horizon)
-    return explain_sba(history, horizon)
+        return methods._explain_seasonal(values, horizon, methods.SEASON)
+    return methods._explain_sba(values, horizon, 0.1)
 
 
 def _candidates(demand_class: str, n_buckets: int) -> list[tuple[str, dict]]:
@@ -156,7 +158,7 @@ def choose_forecast(history, demand_class: str, horizon: int = 12) -> dict | Non
     methods.validate_horizon(horizon, "choose_forecast")
     n = len(values)
     if n < MEAN_MIN_BUCKETS:
-        rep = explain_mean(values, horizon)
+        rep = methods._explain_mean(values, horizon)
         return _result("mean", {}, rep, n, None)
 
     actuals = values[n - BACKTEST_BUCKETS :]

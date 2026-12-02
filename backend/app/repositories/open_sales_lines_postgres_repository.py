@@ -6,18 +6,23 @@ from uuid import uuid4
 from app.db.connection import get_connection, get_cursor
 from app.db.pairs import pair_in, pair_params
 
-# The newest sync of each source system: the inner subquery computes
-# the greatest as_of per source system over every row of the table,
-# and the outer query keeps the rows on that sync.
+# The newest sync of each source system: the inner select joins every
+# row to its source system's greatest as_of, computed over every row
+# of the table; IS NOT DISTINCT FROM keeps the null source system in
+# its own group, and the outer query keeps the rows on that sync.
 _LATEST_SQL = (
     "SELECT latest.id, latest.business_key, latest.item_code, "
     "latest.site_code, latest.order_type, latest.open_units, "
     "latest.ship_on, latest.as_of, latest.source_system, "
     "latest.synced_at "
     "FROM ( "
-    "SELECT p.*, MAX(p.as_of) OVER (PARTITION BY p.source_system) "
-    "AS source_max_as_of "
+    "SELECT p.*, newest.source_max_as_of "
     "FROM open_sales_lines AS p "
+    "JOIN ( "
+    "SELECT source_system, MAX(as_of) AS source_max_as_of "
+    "FROM open_sales_lines GROUP BY source_system "
+    ") AS newest "
+    "ON newest.source_system IS NOT DISTINCT FROM p.source_system "
     ") AS latest "
     "WHERE latest.as_of = latest.source_max_as_of"
 )

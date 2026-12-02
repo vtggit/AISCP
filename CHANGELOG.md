@@ -501,6 +501,8 @@ code is the authority for details.
   own copies (#1719).
 - The second-source read now finds similar candidates from one prefix-grouped scan of the terms rows,
   so it does less work without changing the candidates (#1720).
+- Demand statistics and forecast history now compute bucket totals by visiting only the days that have
+  demand, not every day in the window (#1721).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

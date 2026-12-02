@@ -503,6 +503,8 @@ code is the authority for details.
   so it does less work without changing the candidates (#1720).
 - Demand statistics and forecast history now compute bucket totals by visiting only the days that have
   demand, not every day in the window (#1721).
+- Forecast backtests now validate the history once instead of revalidating it for each candidate method
+  (#1722).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

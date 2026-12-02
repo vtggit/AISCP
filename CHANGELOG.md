@@ -497,6 +497,8 @@ code is the authority for details.
 - The planner views now share one finite-number helper instead of carrying their own copies (#1692).
 - Rows read through `get_cursor()` are now plain `dict` objects keyed by column name, with repeated
   column names keeping the later column's value and no `RealDictRow` created (#1703).
+- The Log, Overview, Queue and Settings views now use the shared finite-number check instead of their
+  own copies (#1719).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

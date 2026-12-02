@@ -499,6 +499,8 @@ code is the authority for details.
   column names keeping the later column's value and no `RealDictRow` created (#1703).
 - The Log, Overview, Queue and Settings views now use the shared finite-number check instead of their
   own copies (#1719).
+- The second-source read now finds similar candidates from one prefix-grouped scan of the terms rows,
+  so it does less work without changing the candidates (#1720).
 
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now

@@ -286,14 +286,31 @@ def _item_lead_time_by_item(recommendations: list | None) -> dict:
     return lead_times
 
 
+def _suppliers_by_prefix(rows_by_item: dict, prefix_length: int) -> dict:
+    """The read's item codes grouped by their first ``prefix_length``
+    characters: prefix to supplier code to the set of that prefix's
+    item codes the supplier holds a terms row for.  An item code that
+    is not a string, or is shorter than the prefix, is in no group,
+    and the map is empty when ``prefix_length`` is 0 or less."""
+    if prefix_length <= 0:
+        return {}
+    groups: dict = {}
+    for item_code, suppliers_of_code in rows_by_item.items():
+        if not isinstance(item_code, str) or len(item_code) < prefix_length:
+            continue
+        group = groups.setdefault(item_code[:prefix_length], {})
+        for supplier_code in suppliers_of_code:
+            group.setdefault(supplier_code, set()).add(item_code)
+    return groups
+
+
 def _similar_candidates(
     item_code: str,
     own_code,
     prefix_length: int,
-    rows_by_item: dict,
+    suppliers_by_prefix: dict,
     risk_by_code: dict,
     supplier_name_by_code: dict,
-    similar_items_by_item: dict,
     terms_codes: set,
 ) -> list:
     """The entry's similar candidates: the suppliers with at least one
@@ -304,25 +321,19 @@ def _similar_candidates(
     ``risk`` ``low``, then ``medium``, then ``high``, then null, then
     ``similar_items`` descending, then ``supplier_code``.
 
-    ``similar_items_by_item`` caches the per-item scan of the read.
+    ``suppliers_by_prefix`` is the read's one scan, grouped by
+    prefix and built once per call.
     """
     if prefix_length <= 0 or len(item_code) < prefix_length:
         return []
-    prefix = item_code[:prefix_length]
-    if item_code not in similar_items_by_item:
-        items_by_supplier: dict = {}
-        for other_code, suppliers_of_code in rows_by_item.items():
-            if (
-                not isinstance(other_code, str)
-                or other_code == item_code
-                or not other_code.startswith(prefix)
-            ):
-                continue
-            for supplier_code in suppliers_of_code:
-                items_by_supplier.setdefault(supplier_code, set()).add(other_code)
-        similar_items_by_item[item_code] = items_by_supplier
+    group = suppliers_by_prefix.get(item_code[:prefix_length], {})
     similar = []
-    for supplier_code, codes in similar_items_by_item[item_code].items():
+    for supplier_code, codes in group.items():
+        # The entry's own item is no similar item of its own; a
+        # supplier holding nothing but it is no candidate.
+        similar_items = len(codes) - (1 if item_code in codes else 0)
+        if similar_items == 0:
+            continue
         if supplier_code == own_code or supplier_code in terms_codes:
             continue
         risk_entry_of_code = risk_by_code.get(supplier_code)
@@ -345,7 +356,7 @@ def _similar_candidates(
                 "min_order_qty": None,
                 "risk": risk,
                 "basis": "similar",
-                "similar_items": len(codes),
+                "similar_items": similar_items,
             }
         )
     # low, medium, high, then null; the similar items descending;
@@ -409,10 +420,6 @@ def second_sources() -> dict:
             continue
         description_by_code[code] = item.get("description")
 
-    # The similar candidates' scan of that one read, cached per item
-    # code.
-    similar_items_by_item: dict = {}
-
     # The terms rows per item, per supplier, from that one read: a row
     # without an item code or a supplier code is no candidate row.
     rows_by_item: dict = {}
@@ -422,6 +429,10 @@ def second_sources() -> dict:
         if item_code is None or supplier_code is None:
             continue
         rows_by_item.setdefault(item_code, {}).setdefault(supplier_code, []).append(row)
+
+    # The similar candidates' scan of that one read, grouped once by
+    # the item codes' first prefix_length characters.
+    suppliers_by_prefix = _suppliers_by_prefix(rows_by_item, prefix_length)
 
     entries = []
     for risk_entry in risk_answer.get("suppliers") or []:
@@ -478,10 +489,9 @@ def second_sources() -> dict:
                     item_code,
                     own_code,
                     prefix_length,
-                    rows_by_item,
+                    suppliers_by_prefix,
                     risk_by_code,
                     supplier_name_by_code,
-                    similar_items_by_item,
                     {c["supplier_code"] for c in candidates},
                 )
             )

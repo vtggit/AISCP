@@ -318,9 +318,7 @@
     return typeof description === 'string' && description !== '' ? description : null;
   }
 
-  function isMoney(value) {
-    return typeof value === 'number' && isFinite(value);
-  }
+  var isMoney = window.Shared.isFiniteNumber;
 
   // Whole dollars with thousands separators: 18720.4 -> "$18,720".
   // null/undefined (the only "without money" values) renders as an em dash.

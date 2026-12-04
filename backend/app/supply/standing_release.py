@@ -169,6 +169,7 @@ from app.feed.status import FEED_TABLES
 from app.repositories.erp_standing_grants_postgres_repository import (
     ErpStandingGrantPostgresRepository,
 )
+from app.repositories.settings_postgres_repository import stored_system_settings
 from app.repositories.standing_grant_runs_postgres_repository import (
     StandingGrantRunPostgresRepository,
     acquire_grant_run_lock,
@@ -203,13 +204,7 @@ def _as_aware_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def _stored_system_settings() -> dict:
-    """The stored values of every system setting, in one query."""
-    with get_cursor() as cur:
-        cur.execute(
-            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
-        )
-        return {row["key"]: row["value"] for row in cur.fetchall()}
+_stored_system_settings = stored_system_settings
 
 
 def _switch_on(stored: dict) -> bool:

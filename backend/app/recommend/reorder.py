@@ -282,6 +282,7 @@ from app.repositories.open_purchase_lines_postgres_repository import (
 )
 from app.repositories.settings_postgres_repository import (
     SettingsPostgresRepository,
+    stored_system_settings,
 )
 from app.repositories.transfer_releases_postgres_repository import (
     TransferReleasePostgresRepository,
@@ -506,18 +507,7 @@ SERVICE_TARGET_CYCLE = "cycle"
 SERVICE_TARGET_FILL_RATE = "fill_rate"
 
 
-def _stored_system_settings() -> dict:
-    """The stored values of every system setting, in one query.
-
-    One settings-table read per call, whatever the number of settings
-    the call uses — the same fixed statement budget the call had while
-    ``active_demand_basis`` read its one setting alone.
-    """
-    with get_cursor() as cur:
-        cur.execute(
-            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
-        )
-        return {row["key"]: row["value"] for row in cur.fetchall()}
+_stored_system_settings = stored_system_settings
 
 
 def _setting_value(stored: dict, key: str) -> float | None:

@@ -91,6 +91,8 @@ code is the authority for details.
 - The Work queue now re-reads its lists when it is shown again after five minutes, replacing them with
   the new lists while keeping the tab, filter chip and selection, and leaving the old lists in place if
   the read fails (#1687).
+- The Work queue now keeps the list and detail panes' scroll and the keyboard focus when it re-renders
+  the same list or selected row, starting other lists and rows at their top (#1735).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -554,6 +556,8 @@ code is the authority for details.
   database pool answers the request with one 503 (#1672).
 - The Work queue now drops a late re-read that lands after a decision save or while a form is open,
   keeping the lists, selection, open form and its typed reason, and the last-load time (#1712).
+- The Settings screen now keeps the text typed into a number row and restores keyboard focus to the
+  same control when the view re-renders, without focusing a control that is now disabled (#1734).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

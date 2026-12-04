@@ -50,6 +50,43 @@
     return 'Request failed (' + status + ').';
   }
 
+  // How long a call may take before it is abandoned, its body
+  // included: five minutes for a request, ten for a download. Both sit
+  // far above the slowest answer a live server gives, so the limit
+  // only ever ends a call that would otherwise hang forever — and it
+  // uses the page's own timers, which the caller clears at every
+  // ending so a finished call leaves no timer behind.
+  var REQUEST_TIMEOUT_MS = 300000;
+  var DOWNLOAD_TIMEOUT_MS = 600000;
+
+  function timeoutError() {
+    var error = new Error('The server took too long to answer. Please try again.');
+    error.timeout = true;
+    return error;
+  }
+
+  // The page's own timer that abandons a call that has not finished,
+  // its body included, within limitMs: at the limit it aborts the
+  // fetch and flags the outcome, so the promise rejects with the
+  // timeout error instead of staying open.
+  function startTimeout(limitMs) {
+    var controller = new global.AbortController();
+    var timedOut = false;
+    var timer = global.setTimeout(function () {
+      timedOut = true;
+      controller.abort();
+    }, limitMs);
+    return {
+      signal: controller.signal,
+      clear: function () {
+        global.clearTimeout(timer);
+      },
+      timedOut: function () {
+        return timedOut;
+      },
+    };
+  }
+
   async function request(path, options) {
     options = options || {};
     var headers = {};
@@ -64,20 +101,28 @@
       headers['Authorization'] = 'Bearer ' + token;
     }
 
+    var watchdog = startTimeout(REQUEST_TIMEOUT_MS);
+
     var response;
     try {
       response = await global.fetch(path, {
         method: options.method || 'GET',
         headers: headers,
         body: options.body,
+        signal: watchdog.signal,
       });
     } catch (networkError) {
+      watchdog.clear();
+      if (watchdog.timedOut()) {
+        throw timeoutError();
+      }
       var offline = new Error('The server could not be reached. Please try again.');
       offline.network = true;
       throw offline;
     }
 
     if (response.status === 401) {
+      watchdog.clear();
       setToken(null);
       if (onUnauthorized) {
         onUnauthorized('unauthorized');
@@ -91,8 +136,13 @@
     try {
       payload = await response.json();
     } catch (parseError) {
+      if (watchdog.timedOut()) {
+        watchdog.clear();
+        throw timeoutError();
+      }
       // A non-JSON body: fine on success (empty body), informative below.
     }
+    watchdog.clear();
 
     if (!response.ok) {
       var apiError = new Error(errorMessage(payload, response.status));
@@ -120,19 +170,27 @@
       headers['Authorization'] = 'Bearer ' + token;
     }
 
+    var watchdog = startTimeout(DOWNLOAD_TIMEOUT_MS);
+
     var response;
     try {
       response = await global.fetch(path, {
         method: 'GET',
         headers: headers,
+        signal: watchdog.signal,
       });
     } catch (networkError) {
+      watchdog.clear();
+      if (watchdog.timedOut()) {
+        throw timeoutError();
+      }
       var offline = new Error('The server could not be reached. Please try again.');
       offline.network = true;
       throw offline;
     }
 
     if (response.status === 401) {
+      watchdog.clear();
       setToken(null);
       if (onUnauthorized) {
         onUnauthorized('unauthorized');
@@ -147,14 +205,32 @@
       try {
         payload = await response.json();
       } catch (parseError) {
+        if (watchdog.timedOut()) {
+          watchdog.clear();
+          throw timeoutError();
+        }
         // A non-JSON body: the status below is what matters.
       }
+      watchdog.clear();
       var apiError = new Error(errorMessage(payload, response.status));
       apiError.status = response.status;
       throw apiError;
     }
 
-    var blob = await response.blob();
+    var blob;
+    try {
+      blob = await response.blob();
+    } catch (readError) {
+      // A body read that fails ends the call whether or not the
+      // limit fired, so the watchdog is cleared before the read
+      // error reaches the caller.
+      watchdog.clear();
+      if (watchdog.timedOut()) {
+        throw timeoutError();
+      }
+      throw readError;
+    }
+    watchdog.clear();
     var url = URL.createObjectURL(blob);
     var anchor = document.createElement('a');
     anchor.href = url;

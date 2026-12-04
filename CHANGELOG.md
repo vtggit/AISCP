@@ -528,6 +528,8 @@ code is the authority for details.
 - The planner screens now use shared whole-number and whole-dollar formatters (#1759).
 - The Acumatica, Odoo, and AIDW feed clients now share configuration helpers for required environment
   variables, CA-bundle paths, request timeouts, and CA-bundle readability checks (#1762).
+- The backend now shares its two finite-number coercions, replacing the duplicated local copies in its
+  API, feed, supply, and recommendation modules (#1771).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

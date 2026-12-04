@@ -82,8 +82,10 @@ route's dependencies, so without the
 ``standing_grants_validation_guard`` registered on the app such a
 body would answer 422 before the 401/403 could run; the guard
 re-runs the admin check on the two write paths and answers the 401
-or 403 instead, passing every other request (and a signed-in admin
-on these paths) through to the default 422 handler.
+or 403 instead, passing every other request (and a signed-in admin on
+these paths) through to the 422 renderer
+(``validation_error_response``), which answers the 422 exactly as
+the default handler would.
 """
 
 import json
@@ -101,10 +103,7 @@ from fastapi import (
     Request,
     Response,
 )
-from fastapi.exception_handlers import (
-    http_exception_handler,
-    request_validation_exception_handler,
-)
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 
 from app.api.erp_mappings import (
@@ -112,6 +111,7 @@ from app.api.erp_mappings import (
     require_any_authenticated_user,
 )
 from app.api.supplier_order_minimums import _reject_unstoreable_body
+from app.api.validation import validation_error_response
 from app.auth.dependencies import require_authenticated_user
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor
@@ -157,11 +157,12 @@ async def standing_grants_validation_guard(
     is one of the two writes and, when the caller is not signed in or
     is a signed-in non-admin, answers with that 401 or 403 instead
     of the 422.  Every other request, and a signed-in admin on these
-    paths, passes through to the default handler, which answers the
-    422 exactly as before.
+    paths, passes through to the 422 renderer
+    (``validation_error_response``), which answers the 422 exactly
+    as the default handler would.
     """
     if request.method != "POST" or _WRITE_PATH.fullmatch(request.url.path) is None:
-        return await request_validation_exception_handler(request, exc)
+        return await validation_error_response(request, exc)
     try:
         require_admin(
             current_user=require_authenticated_user(
@@ -170,7 +171,7 @@ async def standing_grants_validation_guard(
         )
     except HTTPException as auth_error:
         return await http_exception_handler(request, auth_error)
-    return await request_validation_exception_handler(request, exc)
+    return await validation_error_response(request, exc)
 
 
 @router.get("", response_model=list[ErpStandingGrantOut])

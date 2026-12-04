@@ -789,6 +789,27 @@
     return !!active && active.getAttribute('data-view') === 'queue';
   }
 
+  // What the last full render put on screen: the list the list pane
+  // shows, keyed by the three things that slice it (tab, decision
+  // filter, ERP filter), and the row the detail pane shows, keyed by
+  // its item and site. A re-render carries a pane's scroll forward
+  // only when the pane's new content is the one already on screen —
+  // compared against these, because the action that re-renders has
+  // moved the state by the time render runs. Null before the first
+  // full render and after reset(); the loading and error panes never
+  // touch them.
+  var onScreenList = null;
+  var onScreenRow = null;
+
+  function listKey() {
+    return state.kind + '\u0000' + state.filter + '\u0000' + state.erpFilter;
+  }
+
+  function detailKey() {
+    var row = selectedRow();
+    return row ? row.item_code + '\u0000' + row.site_code : '';
+  }
+
   function render() {
     if (!rootEl) {
       return;
@@ -797,6 +818,13 @@
       rootEl.innerHTML = renderLoadingOrError();
       return;
     }
+    var focus = captureFocus();
+    var oldList = rootEl.querySelector('.q-list-body');
+    var oldDetail = rootEl.querySelector('.q-detail');
+    // The old panes are detached by the rebuild below, and a detached
+    // element's scroll reads as 0 — capture it before the swap.
+    var oldListTop = oldList ? oldList.scrollTop : 0;
+    var oldDetailTop = oldDetail ? oldDetail.scrollTop : 0;
     var meta = kindMeta(state.kind);
     rootEl.innerHTML =
       '<div class="q-bar">' +
@@ -820,6 +848,116 @@
           renderDetail() +
         '</aside>' +
       '</div>';
+    var list = rootEl.querySelector('.q-list-body');
+    if (list) {
+      if (oldList && onScreenList !== null && onScreenList === listKey()) {
+        list.scrollTop = oldListTop;
+      }
+      onScreenList = listKey();
+    }
+    var detail = rootEl.querySelector('.q-detail');
+    if (detail) {
+      var rowKey = detailKey();
+      if (oldDetail && onScreenRow !== null && onScreenRow === rowKey) {
+        detail.scrollTop = oldDetailTop;
+      }
+      onScreenRow = rowKey;
+    }
+    restoreFocus(focus);
+  }
+
+  // The control holding the keyboard focus inside the view, by the
+  // name that survives a rebuild: its id, or the data attributes that
+  // name it (data-kind, data-filter, data-action, or a row's
+  // data-item and data-site), or the ERP filter's select. Null when
+  // the focus is on the document or on an un-named control.
+  function captureFocus() {
+    var active = document.activeElement;
+    if (!active || !rootEl || !rootEl.contains(active) || !active.hasAttribute) {
+      return null;
+    }
+    if (active.id) {
+      return { id: active.id };
+    }
+    if (active.hasAttribute('data-kind')) {
+      return {
+        name: 'data-kind',
+        value: active.getAttribute('data-kind'),
+        name2: null,
+        value2: null,
+      };
+    }
+    if (active.hasAttribute('data-filter')) {
+      return {
+        name: 'data-filter',
+        value: active.getAttribute('data-filter'),
+        name2: null,
+        value2: null,
+      };
+    }
+    if (active.hasAttribute('data-action')) {
+      return {
+        name: 'data-action',
+        value: active.getAttribute('data-action'),
+        name2: null,
+        value2: null,
+      };
+    }
+    if (active.hasAttribute('data-item') && active.hasAttribute('data-site')) {
+      return {
+        name: 'data-item',
+        value: active.getAttribute('data-item'),
+        name2: 'data-site',
+        value2: active.getAttribute('data-site'),
+      };
+    }
+    if (
+      active.hasAttribute('data-testid') &&
+      active.getAttribute('data-testid') === 'queue-erp-filter'
+    ) {
+      return { erp: true };
+    }
+    return null;
+  }
+
+  // After a rebuild, put the focus back on the control it was on —
+  // found by the same name, and left alone when the control is gone
+  // or now disabled. preventScroll keeps the pane scrolls the rebuild
+  // just placed.
+  function restoreFocus(focus) {
+    if (!focus || !rootEl) {
+      return;
+    }
+    var node = null;
+    if (focus.id) {
+      node = document.getElementById(focus.id);
+      if (node && !rootEl.contains(node)) {
+        node = null;
+      }
+    } else if (focus.erp) {
+      node = rootEl.querySelector('select[data-testid="queue-erp-filter"]');
+    } else {
+      node = findNamedControl(focus);
+    }
+    if (node && !node.disabled) {
+      node.focus({ preventScroll: true });
+    }
+  }
+
+  // The rebuilt control a data attribute named, walked by attribute
+  // so a hostile item or site code can never break a selector.
+  function findNamedControl(focus) {
+    var nodes = rootEl.querySelectorAll('[' + focus.name + ']');
+    for (var i = 0; i < nodes.length; i++) {
+      if (
+        nodes[i].getAttribute(focus.name) !== focus.value ||
+        (focus.name2 !== null && nodes[i].getAttribute(focus.name2) !== focus.value2)
+      ) {
+        continue;
+      }
+      return nodes[i];
+    }
+    return null;
   }
 
   function renderTabs() {
@@ -2624,6 +2762,8 @@
     state.erpSourcesList = [];
     state.erpFilter = 'all';
     state.erpSourcesSeq += 1;
+    onScreenList = null;
+    onScreenRow = null;
     if (rootEl) {
       rootEl.innerHTML = '';
     }

@@ -5,9 +5,9 @@ requires an authenticated user through
 ``app.auth.dependencies.require_authenticated_user`` (applied once at
 router level, so the module-level ``app`` — the object
 ``uvicorn app.main:app`` serves — IS the protected app).  The gate
-extracts and validates the Bearer token itself and never accepts the
-synthetic anonymous principal that ``get_current_user`` returns when
-``AUTH_ENABLED`` is false.
+extracts and validates the Bearer token itself and never accepts a
+synthetic anonymous principal, whatever the value of
+``AUTH_ENABLED``.
 
 Every assertion below runs against ``app.main.app`` itself.
 """
@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app import main as app_main
+from app.auth import config as auth_config
 from app.auth import dependencies as auth_dependencies
 from tests import conftest as tests_conftest
 
@@ -133,9 +134,10 @@ def test_issue66_freeform(client, monkeypatch):
         ), f"gate duplicated onto a source route: {getattr(route, 'path', '?')}"
 
     # -- AC-10/AC-11: the gate fails closed with AUTH_ENABLED false ---------
-    # Patched exactly where app.auth.dependencies reads the flag.
-    monkeypatch.setattr(auth_dependencies, "AUTH_ENABLED", False)
-    assert auth_dependencies.AUTH_ENABLED is False
+    # Patched at the flag's source, app.auth.config: the gate itself
+    # reads no flag.
+    monkeypatch.setattr(auth_config, "AUTH_ENABLED", False)
+    assert auth_config.AUTH_ENABLED is False
 
     with _unauth_client() as unauth:
         # No header at all: the synthetic anonymous principal is NOT accepted.

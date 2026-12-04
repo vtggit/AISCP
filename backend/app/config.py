@@ -15,7 +15,3 @@ DB_PORT = int(os.getenv("DB_PORT", "5432"))
 DB_NAME = os.getenv("DB_NAME", "aierp")
 DB_USER = os.getenv("DB_USER", "aierp")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "aierp")
-
-CORS_ORIGINS = [
-    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
-]

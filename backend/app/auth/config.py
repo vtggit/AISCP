@@ -39,9 +39,6 @@ AUTH_ALGORITHMS: list[str] = [
     a.strip() for a in _AUTH_ALGORITHMS_RAW.split(",") if a.strip()
 ]
 
-# For backward compatibility — single-algorithm env var still works.
-AUTH_ALGORITHM: str = AUTH_ALGORITHMS[0] if AUTH_ALGORITHMS else "RS256"
-
 # ---------------------------------------------------------------------------
 # JWKS caching
 #

@@ -611,7 +611,7 @@ are committed.
   `ODOO_TIMEOUT_SECONDS`, `ODOO_ALLOW_INSECURE`, `ODOO_ALLOW_WRITES`.
 - **Calculation:** `AIERP_SERVICE_LEVEL`, `AIERP_ORDER_COST`, `AIERP_HOLDING_RATE`,
   `EXCESS_COVER_MONTHS`.
-- **Other:** `CORS_ORIGINS`, `LOG_LEVEL`, `LOG_FORMAT`, `AIERP_RECOMMENDATIONS_CACHE`.
+- **Other:** `LOG_LEVEL`, `LOG_FORMAT`, `AIERP_RECOMMENDATIONS_CACHE`.
 
 Database migrations live in `backend/migrations/versions/` (Alembic).
 

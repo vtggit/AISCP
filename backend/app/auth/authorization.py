@@ -64,29 +64,3 @@ def require_role(required_role: str):
         return current_user
 
     return _check
-
-
-def require_any_role(required_roles: list[str]):
-    """
-    Return a FastAPI dependency that enforces the caller holds
-    at least one of *required_roles*.
-    """
-
-    def _check(
-        current_user: AuthUser = Depends(require_authenticated_user),
-    ) -> AuthUser:
-        if not any(role in current_user.roles for role in required_roles):
-            logger.warning(
-                "authz: forbidden — user %s lacks any of %s (has %s)%s",
-                current_user.sub,
-                required_roles,
-                current_user.roles,
-                _req(),
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"One of the following roles is required: {', '.join(required_roles)}.",
-            )
-        return current_user
-
-    return _check

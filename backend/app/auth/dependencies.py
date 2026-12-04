@@ -7,7 +7,6 @@ import logging
 
 from fastapi import Header, HTTPException, status
 
-from app.auth.config import AUTH_ENABLED
 from app.auth.models import AuthUser
 from app.auth.security import validate_token
 from app.observability.logging import get_request_id
@@ -36,34 +35,6 @@ def _extract_bearer_token(authorization: str | None = None) -> str | None:
     return None
 
 
-def get_current_user(
-    authorization: str | None = Header(default=None),
-) -> AuthUser | None:
-    """
-    Optional authentication dependency.
-
-    Returns the ``AuthUser`` when a valid token is present, or ``None``
-    when no token is supplied.  Useful for routes that *can* work
-    anonymously but want to know who the caller is when authenticated.
-    """
-    if not AUTH_ENABLED:
-        # Auth disabled — return a synthetic "anonymous" user
-        return AuthUser(
-            sub="anonymous",
-            username="anonymous",
-            roles=[],
-            groups=[],
-            raw_claims={"mode": "auth-disabled"},
-        )
-
-    token = _extract_bearer_token(authorization)
-    if not token:
-        return None
-
-    user = validate_token(token)
-    return user
-
-
 def _unauthorized() -> HTTPException:
     """The single 401 response body used by the mandatory auth gate."""
     return HTTPException(
@@ -81,9 +52,7 @@ def require_authenticated_user(
 
     Extracts the Bearer token from the ``Authorization`` header itself
     and validates it with ``app.auth.security.validate_token``.  It
-    deliberately does NOT build on ``get_current_user``: that dependency
-    hands out a synthetic "anonymous" principal when ``AUTH_ENABLED`` is
-    false, and this gate must never accept it.  Whatever the value of
+    never hands out an anonymous principal: whatever the value of
     ``AUTH_ENABLED``, a missing header, a malformed header (anything but
     ``Bearer <token>``), or a token that ``validate_token`` rejects
     results in 401 with the ``WWW-Authenticate: Bearer`` header before

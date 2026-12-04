@@ -122,7 +122,9 @@ def create_app() -> FastAPI:
     # resolves the route's dependencies, so a body that is not valid
     # JSON would otherwise answer 422 before the admin check runs.
     # The guard re-runs the admin check on the two write paths and
-    # passes every other request to the default 422 handler.
+    # passes every other request to the 422 renderer
+    # (validation_error_response), which answers the 422 exactly as
+    # the default handler would.
     application.add_exception_handler(
         RequestValidationError, standing_grants_validation_guard
     )

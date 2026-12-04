@@ -9,8 +9,11 @@ and images) carries `Cache-Control: no-cache`, sent for every status via
 AC-2: this test proves that from `app/nginx.conf` itself. It finds each
 `location` block by matching its braces (not by line position) and checks
 that `location /` holds the no-cache header, that `location /api/` has no
-`Cache-Control` header of its own, and that every other directive of each
-block is exactly the one listed below from the base branch.
+`Cache-Control` header of its own and holds exactly its base-branch
+directives, and that the server block and `location /` still hold every
+directive listed below from the base branch, in order.  A later change may
+add directives of its own to those two blocks (issue #1747 adds the
+security headers); it may not change or drop these.
 
 The config is read by a small tokenizer, so a comment can never look like a
 block or a brace, a quoted string keeps its braces, and plain, exact,
@@ -232,19 +235,32 @@ def _sets_cache_control(directive):
     )
 
 
+def _keeps_in_order(found, base):
+    """Whether every directive of ``base`` is still in ``found``, verbatim
+    and in the same order; directives a later change added around them
+    are allowed."""
+    position = 0
+    for directive in base:
+        try:
+            position = found.index(directive, position) + 1
+        except ValueError:
+            return False
+    return True
+
+
 def test_issue363_freeform():
     text = NGINX_CONF.read_text(encoding="utf-8")
 
-    # The server-level directives — including the request-body ceiling — are
-    # the base branch ones, unchanged.
+    # The server-level directives of the base branch — the request-body
+    # ceiling among them — are all still there, unchanged and in order.
     server_found = _server_blocks(text)
     assert [header for header, _ in server_found] == [
         "server"
     ], f"expected exactly one server block, found: {server_found!r}"
     server_directives = server_found[0][1]
-    assert server_directives == BASE_SERVER_DIRECTIVES, (
-        "server block changed from the base branch: "
-        f"{server_directives!r} != {BASE_SERVER_DIRECTIVES!r}"
+    assert _keeps_in_order(server_directives, BASE_SERVER_DIRECTIVES), (
+        "a server-level directive of the base branch changed or went: "
+        f"{server_directives!r} does not keep {BASE_SERVER_DIRECTIVES!r}"
     )
 
     locations = _location_blocks(text)
@@ -262,14 +278,11 @@ def test_issue363_freeform():
         NO_CACHE_HEADER in root_directives
     ), f"location / must hold {NO_CACHE_HEADER!r}, found: {root_directives!r}"
 
-    # Every other directive of `location /` is the base branch one: the
+    # The base branch directives of `location /` are still there: the
     # try_files fallback, unchanged.
-    root_rest = [
-        directive for directive in root_directives if directive != NO_CACHE_HEADER
-    ]
-    assert root_rest == BASE_LOCATION_DIRECTIVES["/"], (
-        "location / directives other than the no-cache header changed from "
-        f"the base branch: {root_rest!r} != {BASE_LOCATION_DIRECTIVES['/']!r}"
+    assert _keeps_in_order(root_directives, BASE_LOCATION_DIRECTIVES["/"]), (
+        "a location / directive of the base branch changed or went: "
+        f"{root_directives!r} does not keep {BASE_LOCATION_DIRECTIVES['/']!r}"
     )
 
     # AC-1: the API proxy is unchanged — no Cache-Control header of its own,

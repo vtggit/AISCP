@@ -64,3 +64,15 @@ def require_role(required_role: str):
         return current_user
 
     return _check
+
+
+def require_any_authenticated_user(
+    current_user: AuthUser = Depends(require_authenticated_user),
+) -> AuthUser:
+    """Any signed-in user, whatever their role.
+
+    Answers 401 without a valid Bearer token even when the router is
+    mounted without the app's include-time gate, and passes the
+    authenticated user through unchanged.
+    """
+    return current_user

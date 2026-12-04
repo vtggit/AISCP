@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.repositories.settings_postgres_repository import (
@@ -54,21 +54,6 @@ class SettingValueBody(BaseModel):
     """The body of PUT /api/settings/{key}."""
 
     value: Any
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The settings routes' own authentication dependency.
-
-    The settings routes are open to any signed-in user (the admin-role
-    check for a system setting happens in the handler, where it can
-    also tell system and user settings apart): the dependency answers
-    401 without a valid Bearer token even when the router is mounted
-    without the app's include-time gate, and passes the authenticated
-    user through unchanged.
-    """
-    return current_user
 
 
 def _entry(setting: Setting, stored: dict | None, editable: bool) -> dict:

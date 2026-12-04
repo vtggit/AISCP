@@ -25,6 +25,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.dependencies import require_authenticated_user
 from app.auth.models import AuthUser
 from app.models.erp_code_mappings import ErpMappingIn, ErpMappingOut
@@ -36,21 +37,6 @@ from app.repositories.erp_code_mappings_postgres_repository import (
 router = APIRouter(prefix="/api/erp-mappings", tags=["erp-mappings"])
 
 _repo = ErpCodeMappingPostgresRepository()
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The erp-mappings routes' own authentication dependency.
-
-    The erp-mappings routes are open to any signed-in user (the
-    admin-role check for PUT and DELETE happens in the handler, where it
-    can tell the read-only GET apart, as in the settings routes): the
-    dependency answers 401 without a valid Bearer token even when the
-    router is mounted without the app's include-time gate, and passes
-    the authenticated user through unchanged.
-    """
-    return current_user
 
 
 def require_admin(

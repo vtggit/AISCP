@@ -136,7 +136,7 @@ from app.api.planner_decisions import decision_acceptance
 from app.api.purchase_budgets import _record_count
 from app.api.sop import signoff_proposals
 from app.api.stockout_decisions import stockout_proposal_counts
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor
 from app.supply.release_readback import line_unchanged, release_unchanged
@@ -289,19 +289,6 @@ def transfer_release_counts() -> dict:
         )
         row = cur.fetchone()
     return {"released": row["released"], "automatic": row["automatic"]}
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The scorecard route's own authentication dependency.
-
-    ``GET /api/work/scorecard`` is open to any authenticated user:
-    the dependency answers 401 without a valid Bearer token even when
-    the router is mounted without the app's include-time gate, and
-    passes the authenticated user through unchanged.
-    """
-    return current_user
 
 
 class ScorecardProcess(BaseModel):

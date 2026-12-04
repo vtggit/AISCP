@@ -521,6 +521,8 @@ code is the authority for details.
   summary, ERP mappings, parameter write-back, planner decisions, replenishment actions, settings and
   work routers (#1750).
 - The drift, excess and stockout list routes now use one shared row enrichment (#1755).
+- The planner, excess, and stockout decision endpoints now validate their request bodies with one
+  shared set of business rules (#1751).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

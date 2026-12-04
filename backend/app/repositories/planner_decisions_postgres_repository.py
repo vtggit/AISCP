@@ -12,10 +12,13 @@ from datetime import date
 import psycopg2.extras
 
 from app.db.connection import get_connection, get_cursor
+from app.repositories.decision_reads import DecisionReads
 
 
-class PlannerDecisionPostgresRepository:
+class PlannerDecisionPostgresRepository(DecisionReads):
     """PostgreSQL repository for the planner_decisions table."""
+
+    table = "planner_decisions"
 
     def insert(
         self,
@@ -75,25 +78,6 @@ class PlannerDecisionPostgresRepository:
             raise
         finally:
             conn.close()
-
-    def history(
-        self, item_code: str, site_code: str, limit: int, offset: int
-    ) -> list[dict]:
-        """Every decision of one item-site, newest first.
-
-        Ordered by decided_at DESC with id DESC as the tiebreaker, so
-        rows decided in the same instant still come back in a stable
-        order (the later-inserted id sorts first).
-        """
-        with get_cursor() as cur:
-            cur.execute(
-                "SELECT * FROM planner_decisions "
-                "WHERE item_code = %s AND site_code = %s "
-                "ORDER BY decided_at DESC, id DESC "
-                "LIMIT %s OFFSET %s",
-                (item_code, site_code, limit, offset),
-            )
-            return [dict(row) for row in cur.fetchall()]
 
     def decision_summary(self) -> dict:
         """Aggregate the current decision of every item-site in one query.
@@ -189,46 +173,5 @@ class PlannerDecisionPostgresRepository:
                 "LEFT JOIN item_sites AS sites "
                 "  ON sites.item_code = d.item_code "
                 " AND sites.site_code = d.site_code"
-            )
-            return [dict(row) for row in cur.fetchall()]
-
-    def current(self, limit: int, offset: int) -> list[dict]:
-        """The current decision of every item-site that has one.
-
-        The current decision is the latest row per (item_code,
-        site_code) by decided_at, id breaking ties; the result is
-        ordered by decided_at DESC with id DESC as the tiebreaker.
-        """
-        with get_cursor() as cur:
-            cur.execute(
-                "SELECT d.* FROM planner_decisions AS d "
-                "JOIN (SELECT DISTINCT ON (item_code, site_code) id "
-                "      FROM planner_decisions "
-                "      ORDER BY item_code, site_code, decided_at DESC, id DESC) "
-                "      AS latest ON latest.id = d.id "
-                "ORDER BY d.decided_at DESC, d.id DESC "
-                "LIMIT %s OFFSET %s",
-                (limit, offset),
-            )
-            return [dict(row) for row in cur.fetchall()]
-
-    def current_all(self) -> list[dict]:
-        """The current decision of every item-site that has one, unbounded.
-
-        The same latest-row-per-(item_code, site_code) selection as
-        ``current`` (latest by decided_at, id breaking ties), but without
-        LIMIT/OFFSET: callers that must see every current decision in a
-        single query (the drift-row decision enrichment) must not be
-        limited to one page of results, or an item-site whose current
-        decision sits past the first page would be reported as undecided.
-        """
-        with get_cursor() as cur:
-            cur.execute(
-                "SELECT d.* FROM planner_decisions AS d "
-                "JOIN (SELECT DISTINCT ON (item_code, site_code) id "
-                "      FROM planner_decisions "
-                "      ORDER BY item_code, site_code, decided_at DESC, id DESC) "
-                "      AS latest ON latest.id = d.id "
-                "ORDER BY d.decided_at DESC, d.id DESC"
             )
             return [dict(row) for row in cur.fetchall()]

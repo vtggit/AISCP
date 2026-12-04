@@ -514,6 +514,7 @@ code is the authority for details.
 - The planning modules now share one read of the stored system settings (#1745).
 - API requests now time out after five minutes and downloads after ten minutes, with a message that the
   server took too long to answer (#1737).
+- The planner, excess, and stockout decision queues now share one history filter (#1746).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -4,7 +4,11 @@ An inventory item mirrors the ERP's stock item: AIERP reads it, never owns it.
 The ERP remains authoritative for identity, description, and unit of measure.
 """
 
-from pydantic import BaseModel
+from typing import Self
+
+from pydantic import BaseModel, model_validator
+
+_NUL = chr(0)
 
 
 class InventoryItemCreate(BaseModel):
@@ -15,6 +19,18 @@ class InventoryItemCreate(BaseModel):
     uom: str | None = None
     source_system: str | None = None
 
+    @model_validator(mode="after")
+    def _check_business_rules(self) -> Self:
+        for value in (
+            self.item_code,
+            self.description,
+            self.uom,
+            self.source_system,
+        ):
+            if value is not None and _NUL in value:
+                raise ValueError("must not contain NUL bytes")
+        return self
+
 
 class InventoryItemUpdate(BaseModel):
     """Payload for updating an inventory item; every field optional."""
@@ -23,6 +39,18 @@ class InventoryItemUpdate(BaseModel):
     description: str | None = None
     uom: str | None = None
     source_system: str | None = None
+
+    @model_validator(mode="after")
+    def _check_business_rules(self) -> Self:
+        for value in (
+            self.item_code,
+            self.description,
+            self.uom,
+            self.source_system,
+        ):
+            if value is not None and _NUL in value:
+                raise ValueError("must not contain NUL bytes")
+        return self
 
 
 class InventoryItemResponse(BaseModel):

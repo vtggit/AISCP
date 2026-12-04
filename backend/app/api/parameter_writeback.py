@@ -130,8 +130,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 import app.feed.acumatica_client as _acumatica_client_module
 import app.feed.odoo_client as _odoo_client_module
 from app.api.ddmrp import ddmrp_zone_rows
-from app.auth.authorization import require_role
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor
@@ -369,20 +368,6 @@ def history_filters(
     except ValidationError as exc:
         raise RequestValidationError(exc.errors()) from exc
     return item_code, site_code, limit, offset
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The preview route's own authentication dependency.
-
-    ``GET /api/parameter-writeback/preview`` is open to any
-    authenticated user: the dependency answers 401 without a valid
-    Bearer token even when the router is mounted without the app's
-    include-time gate, and passes the authenticated user through
-    unchanged.
-    """
-    return current_user
 
 
 def _proposed_max_qty(

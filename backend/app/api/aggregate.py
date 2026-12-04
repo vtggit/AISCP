@@ -126,7 +126,7 @@ from app.aggregate.release import (
 )
 from app.aggregate.spend import spend_against_budget
 from app.api.erp_mappings import require_admin
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.feed.acumatica_client import (
     AcumaticaAuthError,
@@ -143,20 +143,6 @@ from app.repositories.plan_releases_postgres_repository import (
 
 router = APIRouter(prefix="/api/aggregate", tags=["aggregate"])
 _repo = PlanReleasePostgresRepository()
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The release routes' own authentication dependency.
-
-    The router is mounted with the app's include-time gate, so the
-    route itself must not re-declare the gate (it would apply twice);
-    this wrapper — the same pattern the replenishment and
-    purchase-budgets routes use — takes the authenticated user the
-    gate has already resolved and passes it through unchanged.
-    """
-    return current_user
 
 
 class ProjectionGroupKey(BaseModel):

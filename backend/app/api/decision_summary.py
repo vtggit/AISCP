@@ -32,8 +32,7 @@ Bearer token) and never changes data.
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.auth.dependencies import require_authenticated_user
-from app.auth.models import AuthUser
+from app.auth.authorization import require_any_authenticated_user
 from app.recommend.excess import excess_ranked
 from app.recommend.reorder import recommendations_memo
 from app.recommend.stockout import stockout_ranked
@@ -95,19 +94,6 @@ class DecisionSummaryResponse(BaseModel):
     excess: KindSummary
     stockout: KindSummary
     total: KindSummary
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The summary route's own authentication dependency.
-
-    ``GET /api/decisions/summary`` is open to any authenticated user:
-    the dependency answers 401 without a valid Bearer token even when
-    the router is mounted without the app's include-time gate, and
-    passes the authenticated user through unchanged.
-    """
-    return current_user
 
 
 def _money_bucket(rows: list[dict], money_field: str) -> dict:

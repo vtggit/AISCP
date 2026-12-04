@@ -104,6 +104,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
 
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.dependencies import require_authenticated_user
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
@@ -131,21 +132,6 @@ router = APIRouter(prefix="/api/replenishment/actions", tags=["replenishment"])
 
 _actions_repo = DraftPoActionPostgresRepository()
 _mappings_repo = ErpCodeMappingPostgresRepository()
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The replenishment routes' own authentication dependency.
-
-    The routes take the authenticated user through this wrapper —
-    exactly as ``planner_decisions.py`` does — so the app's
-    include-time gate stays the single applied gate: the wrapper
-    answers 401 without a valid Bearer token even when the router
-    is mounted without the gate, and passes the authenticated user
-    through unchanged.
-    """
-    return current_user
 
 
 # Per-(target item code, target site code) serialization for confirms,

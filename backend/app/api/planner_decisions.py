@@ -20,8 +20,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.api.decision_filters import decision_filters
 from app.api.validation import require_storable_subject
-from app.auth.authorization import require_role
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.recommend.drift import drift_ranked
@@ -92,20 +91,6 @@ class DecisionBody(BaseModel):
                     f"snooze_until must be at most {_MAX_SNOOZE_DAYS} days after today"
                 )
         return self
-
-
-def require_any_authenticated_user(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The summary route's own authentication dependency.
-
-    ``GET /api/drift/decisions/summary`` is open to any
-    authenticated user: the dependency answers 401 without a valid
-    Bearer token even when the router is mounted without the
-    app's include-time gate, and passes the authenticated user
-    through unchanged.
-    """
-    return current_user
 
 
 @router.post(

@@ -155,12 +155,7 @@
 
   // Whole units with thousands separators (10460.7 -> "10,461");
   // a missing or non-numeric value renders as an em dash.
-  function units(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var units = window.Shared.wholeNumber;
 
   // A signed whole-unit figure: 12345 -> "+12,345", -678 -> "-678",
   // 0 -> "0"; a missing or non-numeric value renders as an em dash.
@@ -182,12 +177,7 @@
   // A plain count (the up/down/unchanged figures), thousands
   // separators for very large portfolios; non-numeric renders as an
   // em dash.
-  function count(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var count = window.Shared.wholeNumber;
 
   function leverValue(testId) {
     var el = rootEl ? rootEl.querySelector('[data-testid="' + testId + '"]') : null;

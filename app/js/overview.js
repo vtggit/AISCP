@@ -290,12 +290,7 @@
 
   // Whole dollars with thousands separators: 18720 -> "$18,720".
   // null/undefined (the only "without money" values) renders as an em dash.
-  function moneyLabel(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return '$' + Math.round(value).toLocaleString('en-US');
-  }
+  var moneyLabel = window.Shared.moneyLabel;
 
   function countLabel(value) {
     if (!isMoney(value)) {
@@ -324,12 +319,7 @@
   // separators (1465.42 -> "1,465") and one decimal for days
   // (12.94 -> "12.9"). Money keeps its whole-dollar format (moneyLabel).
   // Every tier renders null/undefined as an em dash.
-  function unitCount(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var unitCount = window.Shared.wholeNumber;
 
   function coverValue(value) {
     if (!isMoney(value)) {

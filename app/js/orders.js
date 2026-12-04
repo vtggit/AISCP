@@ -518,15 +518,7 @@
   }
 
   // Whole units (12 -> "12"); an em dash without a usable figure.
-  function wholeNumber(value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var wholeNumber = window.Shared.parsedWholeNumber;
 
   // Dollars and cents with separators (2500 -> "$2,500.00"); an
   // em dash when the server carries no usable figure.

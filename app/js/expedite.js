@@ -213,15 +213,7 @@
 
   // A whole figure with separators (647 -> "647"); an em dash when
   // the server carries no usable figure.
-  function wholeNumber(value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var wholeNumber = window.Shared.parsedWholeNumber;
 
   // Whole dollars with separators (1941.0 -> "$1,941"); an em dash
   // when the value is null or unusable.

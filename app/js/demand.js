@@ -424,12 +424,7 @@
 
   // Whole units with thousands separators (10460.7 -> "10,461");
   // null/undefined renders as an em dash.
-  function units(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var units = window.Shared.wholeNumber;
 
   // The single boundary every quantity the view displays passes
   // through: thousands separators, at most 2 decimal places, trailing

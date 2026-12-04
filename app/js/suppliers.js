@@ -378,15 +378,7 @@
 
   // A whole figure with separators (5 -> "5"); an em dash when the
   // server carries no usable figure.
-  function wholeNumber(value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var wholeNumber = window.Shared.parsedWholeNumber;
 
   // A figure with exactly one decimal place (4 -> "4.0"); an em dash
   // when the server carries no usable figure.

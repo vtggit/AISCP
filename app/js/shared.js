@@ -1,6 +1,7 @@
 // AIERP planner screen — the shared view helpers (issue #1620):
-// Shared.esc, Shared.nonEmptyString, Shared.asNumber and
-// Shared.isFiniteNumber.
+// Shared.esc, Shared.nonEmptyString, Shared.asNumber,
+// Shared.isFiniteNumber, Shared.wholeNumber,
+// Shared.parsedWholeNumber and Shared.moneyLabel.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -25,6 +26,22 @@
 // the views share: true only for a value of the number type that is
 // finite — a numeric string ("3"), NaN, Infinity, -Infinity and
 // every non-number are all false.
+//
+// Shared.wholeNumber is the whole-figure formatter the views share:
+// a finite number becomes Math.round(value) with en-US thousands
+// separators (10460.7 -> "10,461"); any other value — a numeric
+// string included — renders as an em dash.
+//
+// Shared.parsedWholeNumber is that formatter for figures the server
+// may carry as text: the empty string is NaN and every other string
+// is Number(value) first; the result — or a value that is not a
+// string — then formats exactly like Shared.wholeNumber ("12"
+// -> "12", " 7 " -> "7", "" -> an em dash).
+//
+// Shared.moneyLabel is the whole-dollar formatter the views share:
+// a finite number becomes '$' + Math.round(value) with en-US
+// thousands separators (18720.4 -> "$18,720"); any other value
+// renders as an em dash.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -64,5 +81,26 @@
 
   global.Shared.isFiniteNumber = function (value) {
     return typeof value === 'number' && isFinite(value);
+  };
+
+  global.Shared.wholeNumber = function (value) {
+    if (typeof value !== 'number' || !isFinite(value)) {
+      return '\u2014';
+    }
+    return Math.round(value).toLocaleString('en-US');
+  };
+
+  global.Shared.parsedWholeNumber = function (value) {
+    if (typeof value === 'string') {
+      value = value === '' ? NaN : Number(value);
+    }
+    return global.Shared.wholeNumber(value);
+  };
+
+  global.Shared.moneyLabel = function (value) {
+    if (typeof value !== 'number' || !isFinite(value)) {
+      return '\u2014';
+    }
+    return '$' + Math.round(value).toLocaleString('en-US');
   };
 })(window);

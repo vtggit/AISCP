@@ -403,12 +403,7 @@
 
   // Whole numbers with thousands separators (10460.7 -> "10,461");
   // a missing or non-numeric value renders as an em dash.
-  function wholeNumber(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var wholeNumber = window.Shared.wholeNumber;
 
   // Whole dollars with thousands separators (10460.7 -> "$10,461").
   function wholeDollars(value) {

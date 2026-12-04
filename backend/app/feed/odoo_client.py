@@ -84,6 +84,7 @@ import httpx
 
 from app.feed import erp_env
 from app.feed.switches import env_switch
+from app.numeric import finite_number as _finite_float
 
 __all__ = [
     "OdooAuthError",
@@ -361,23 +362,6 @@ def _ref_id(value: object) -> int | None:
     if isinstance(value, int) and value > 0:
         return value
     return None
-
-
-def _finite_float(value: object) -> float | None:
-    """Return a numeric value as a finite float, else None.
-
-    Bools are not numbers here; non-numeric shapes (strings, refs,
-    missing values) and non-finite values yield None, as do integers
-    too large to convert to a float.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    try:
-        if not math.isfinite(value):
-            return None
-        return float(value)
-    except OverflowError:
-        return None
 
 
 def _draft_po_line_matches(

@@ -34,20 +34,7 @@ from __future__ import annotations
 import math
 from decimal import ROUND_HALF_UP, Decimal
 
-
-def _number(value) -> float | None:
-    """A finite real number as a float, else None.
-
-    None, bools, non-numeric values and non-finite numbers are not
-    numbers — stored data the route cannot hold is skipped, never a 500.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float, Decimal)):
-        number = float(value)
-    else:
-        return None
-    return number if math.isfinite(number) else None
+from app.numeric import finite_number as _number
 
 
 def _whole_units(value: float) -> int:

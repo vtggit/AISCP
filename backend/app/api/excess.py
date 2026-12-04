@@ -1,6 +1,5 @@
 """Read-only API for excess and dead stock per item and site."""
 
-import math
 from datetime import date
 from typing import Literal
 
@@ -10,6 +9,7 @@ from pydantic import BaseModel, PrivateAttr, model_serializer, model_validator
 from app.api import queue_rows
 from app.api.excess_decisions import ExcessDecision
 from app.db.connection import get_cursor
+from app.numeric import parsed_finite_number as _finite_number
 from app.recommend.excess import excess_ranked
 from app.recommend.export import excess_csv
 from app.repositories.excess_decisions_postgres_repository import (
@@ -192,20 +192,6 @@ def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
 
 
 _item_descriptions = queue_rows.item_descriptions
-
-
-def _finite_number(value) -> float | None:
-    """The value as a finite float, or None when it is null, not
-    numeric, or not a finite number (NaN or infinite)."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return None
-    if math.isnan(result) or math.isinf(result):
-        return None
-    return result
 
 
 def _write_number(value: float) -> str:

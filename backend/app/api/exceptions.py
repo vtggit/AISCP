@@ -520,6 +520,7 @@ from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import basis_accuracy, realised_accuracy
+from app.numeric import finite_number as _finite_number
 from app.recommend.cross_erp import cross_erp_items
 from app.recommend.expedite import expedite_list
 from app.recommend.reorder import recommendations_memo
@@ -1647,19 +1648,6 @@ def _supplier_risk_high_rows(answer: dict) -> list[ExceptionRow]:
             )
         )
     return rows
-
-
-def _finite_number(value: object) -> float | None:
-    """A usable number as a finite float — an int, float or
-    Decimal, never a bool, never non-finite — None for anything
-    else."""
-    if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 def _whole_text(value: object) -> str:

@@ -162,6 +162,7 @@ from app.forecast.overrides import (
     withdraw_override,
 )
 from app.forecast.snapshots import capture_snapshot, list_snapshots
+from app.numeric import finite_number as _finite
 from app.repositories.forecast_override_proposals_postgres_repository import (
     ForecastOverrideProposalPostgresRepository,
 )
@@ -1206,14 +1207,6 @@ def _as_date(value: object) -> date | None:
         except ValueError:
             return None
     return None
-
-
-def _finite(value: object) -> float | None:
-    """The finite number behind a stored quantity, or None."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    number = float(value)
-    return number if math.isfinite(number) else None
 
 
 def _proposed_period(proposal: object, period_start: date) -> dict | None:

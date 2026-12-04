@@ -19,9 +19,9 @@ a ``"B"``, otherwise a ``"C"``.
 
 from __future__ import annotations
 
-import math
 from datetime import date
 
+from app.numeric import parsed_finite_number
 from app.recommend.reorder import recommendations_for_all
 
 A_SHARE = 0.80
@@ -35,15 +35,8 @@ def _positive_finite_number(value: object) -> float | None:
     strings that do not parse) never raise — they simply are not a
     positive number.
     """
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(number) or number <= 0:
-        return None
-    return number
+    number = parsed_finite_number(value)
+    return number if number is not None and number > 0 else None
 
 
 def _annual_value(recommendation: dict) -> float | None:

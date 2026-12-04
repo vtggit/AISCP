@@ -134,7 +134,8 @@ _decision_hides_row = queue_rows.decision_hides_row
 def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
     """Attach each row's current decision (one query per request).
 
-    Returns ``(row, hidden)`` pairs: the row dict gains ``decision``
+    ``queue_rows.enriched_rows`` attaches the decisions: it returns
+    ``(row, hidden)`` pairs in which the row dict gains ``decision``
     (every stored column, or null) and ``decision_lapsed``, and
     ``hidden`` says whether the default list leaves the row out.  The
     current decisions are read once for the whole request, never one
@@ -142,29 +143,9 @@ def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
     when it sits past the first page of
     ``GET /api/drift/decisions``.
     """
-    current = {
-        (decision["item_code"], decision["site_code"]): decision
-        for decision in _repo.current_all()
-    }
-    pairs: list[tuple[dict, bool]] = []
-    for row in rows:
-        decision = current.get((row["item_code"], row["site_code"]))
-        lapsed = _decision_lapsed(row, decision) if decision is not None else False
-        pairs.append(
-            (
-                {
-                    **row,
-                    "decision": (
-                        PlannerDecision.model_validate(decision)
-                        if decision is not None
-                        else None
-                    ),
-                    "decision_lapsed": lapsed,
-                },
-                _decision_hides_row(decision, lapsed),
-            )
-        )
-    return pairs
+    return queue_rows.enriched_rows(
+        rows, _repo.current_all(), PlannerDecision, _decision_lapsed
+    )
 
 
 _item_descriptions = queue_rows.item_descriptions

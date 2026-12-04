@@ -1,13 +1,60 @@
 """Row helpers shared by the excess, drift and stockout list routes:
-whether a row's current decision leaves the row out of the default
-list, and the item descriptions read once per request.
+the rows enriched with their current decisions, whether a row's
+current decision leaves the row out of the default list, and the item
+descriptions read once per request.
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
+
+from pydantic import BaseModel
 
 from app.repositories.inventory_items_postgres_repository import (
     InventoryItemPostgresRepository,
 )
+
+
+def enriched_rows(
+    rows: list[dict],
+    current_decisions: list[dict],
+    decision_model: type[BaseModel],
+    decision_lapsed: Callable[[dict, dict], bool],
+) -> list[tuple[dict, bool]]:
+    """Attach each row's current decision to the row.
+
+    Returns ``(row, hidden)`` pairs in the rows' order: the row dict
+    gains ``decision`` (the row's current decision from
+    ``current_decisions``, matched to the row by ``item_code`` and
+    ``site_code``, validated by ``decision_model`` — or null when the
+    item-site has none) and ``decision_lapsed``, and ``hidden`` says
+    whether the default list leaves the row out.  A row with a
+    decision gets ``decision_lapsed`` from
+    ``decision_lapsed(row, decision)``; a row without one is false and
+    never asks.
+    """
+    current = {
+        (decision["item_code"], decision["site_code"]): decision
+        for decision in current_decisions
+    }
+    pairs: list[tuple[dict, bool]] = []
+    for row in rows:
+        decision = current.get((row["item_code"], row["site_code"]))
+        lapsed = decision_lapsed(row, decision) if decision is not None else False
+        pairs.append(
+            (
+                {
+                    **row,
+                    "decision": (
+                        decision_model.model_validate(decision)
+                        if decision is not None
+                        else None
+                    ),
+                    "decision_lapsed": lapsed,
+                },
+                decision_hides_row(decision, lapsed),
+            )
+        )
+    return pairs
 
 
 def decision_hides_row(decision: dict | None, lapsed: bool) -> bool:

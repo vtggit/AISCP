@@ -204,6 +204,7 @@ from app.repositories.ddmrp_buffers_postgres_repository import (
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
 )
+from app.repositories.settings_postgres_repository import stored_system_settings
 from app.repositories.supplier_terms_postgres_repository import (
     SupplierTermsPostgresRepository,
 )
@@ -434,13 +435,7 @@ class DdmrpZoneResponse(BaseModel):
     rows: list[DdmrpZoneRow]
 
 
-def _stored_system_settings() -> dict:
-    """The stored values of every system setting, in one query."""
-    with get_cursor() as cur:
-        cur.execute(
-            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
-        )
-        return {row["key"]: row["value"] for row in cur.fetchall()}
+_stored_system_settings = stored_system_settings
 
 
 def _ddmrp_stat_context(as_of: date | None = None, pairs: tuple | None = None) -> dict:

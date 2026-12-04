@@ -17,6 +17,15 @@ import psycopg2.extras
 from app.db.connection import get_connection, get_cursor
 
 
+def stored_system_settings() -> dict:
+    """The stored values of every system setting, in one query."""
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
+        )
+        return {row["key"]: row["value"] for row in cur.fetchall()}
+
+
 class SettingsPostgresRepository:
     """PostgreSQL repository for the settings tables."""
 

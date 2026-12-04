@@ -120,13 +120,13 @@ from datetime import date
 
 from app.aggregate.projection import _bucket_months, aggregate_projection
 from app.aggregate.spend import _spend_view
-from app.db.connection import get_cursor
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import realised_accuracy
 from app.recommend.reorder import recommendations_memo
 from app.repositories.scenarios_postgres_repository import (
     ScenarioPostgresRepository,
 )
+from app.repositories.settings_postgres_repository import stored_system_settings
 from app.repositories.sop_signoffs_postgres_repository import (
     SopSignoffsPostgresRepository,
 )
@@ -253,13 +253,7 @@ _PROPOSAL_VALUE_FIELDS = (
 )
 
 
-def _stored_system_settings() -> dict:
-    """The stored values of every system setting, in one query."""
-    with get_cursor() as cur:
-        cur.execute(
-            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
-        )
-        return {row["key"]: row["value"] for row in cur.fetchall()}
+_stored_system_settings = stored_system_settings
 
 
 def _relative_change(delta: float, current: float) -> float:

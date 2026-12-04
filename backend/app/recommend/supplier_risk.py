@@ -68,6 +68,7 @@ from app.recommend.supplier_performance import (
     _suppliers_by_code,
     supplier_performance,
 )
+from app.repositories.settings_postgres_repository import stored_system_settings
 from app.repositories.suppliers_postgres_repository import (
     SupplierPostgresRepository,
 )
@@ -87,13 +88,7 @@ RISK_RANK = {"high": 0, "medium": 1, "low": 2}
 _suppliers_repo = SupplierPostgresRepository()
 
 
-def _stored_system_settings() -> dict:
-    """The stored values of every system setting, in one query."""
-    with get_cursor() as cur:
-        cur.execute(
-            "SELECT key, value FROM settings " "WHERE scope = 'system' AND owner = ''"
-        )
-        return {row["key"]: row["value"] for row in cur.fetchall()}
+_stored_system_settings = stored_system_settings
 
 
 def _number_setting(stored: dict, key: str) -> float:

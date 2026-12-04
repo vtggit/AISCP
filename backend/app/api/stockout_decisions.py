@@ -15,9 +15,9 @@ from typing import Literal, Self
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, model_validator
 
+from app.api.decision_filters import decision_filters
 from app.api.validation import require_storable_subject
 from app.auth.authorization import require_role
 from app.auth.display_name import display_name
@@ -104,39 +104,6 @@ class StockoutDecisionBody(BaseModel):
                     f"snooze_until must be at most {_MAX_SNOOZE_DAYS} days after today"
                 )
         return self
-
-
-class _FilterPair(BaseModel):
-    """Both codes together or neither; one without the other is a
-    validation error (raised in FastAPI's HTTPValidationError envelope
-    by the dependency below)."""
-
-    item_code: str | None = None
-    site_code: str | None = None
-
-    @model_validator(mode="after")
-    def _check_pair(self) -> Self:
-        if (self.item_code is None) != (self.site_code is None):
-            raise ValueError("item_code and site_code must be given together")
-        return self
-
-
-def decision_filters(
-    item_code: str | None = Query(default=None, max_length=64),
-    site_code: str | None = Query(default=None, max_length=64),
-) -> tuple[str | None, str | None]:
-    """The query filters of GET /api/stockout/decisions.
-
-    Both codes together select one item-site's history; neither selects
-    the current decision of every item-site that has one.  Giving only
-    one of the two answers 422 in FastAPI's HTTPValidationError
-    envelope.
-    """
-    try:
-        _FilterPair(item_code=item_code, site_code=site_code)
-    except ValidationError as exc:
-        raise RequestValidationError(exc.errors()) from exc
-    return item_code, site_code
 
 
 @router.post(

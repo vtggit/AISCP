@@ -322,24 +322,14 @@
 
   // Whole dollars with thousands separators: 18720.4 -> "$18,720".
   // null/undefined (the only "without money" values) renders as an em dash.
-  function moneyLabel(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return '$' + Math.round(value).toLocaleString('en-US');
-  }
+  var moneyLabel = window.Shared.moneyLabel;
 
   // Planner quantity precision tiers: whole units with en-US thousands
   // separators (10460.72 -> "10,461"), one decimal for days and months
   // of cover (12.94 -> "12.9") and two decimals for the service factor
   // k (1.987 -> "1.99"). Money keeps its whole-dollar format
   // (moneyLabel). Every tier renders null/undefined as an em dash.
-  function unitCount(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return Math.round(value).toLocaleString('en-US');
-  }
+  var unitCount = window.Shared.wholeNumber;
 
   function coverValue(value) {
     if (!isMoney(value)) {

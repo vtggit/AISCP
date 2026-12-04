@@ -100,14 +100,7 @@
 
   // Whole dollars with thousands separators: 18720 -> "$18,720".
   // null/undefined (the only "without money" values) renders as an em dash.
-  // Copied from app/js/overview.js so the log formats money exactly the
-  // way the Overview does.
-  function moneyLabel(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return '$' + Math.round(value).toLocaleString('en-US');
-  }
+  var moneyLabel = window.Shared.moneyLabel;
 
   // "2026-09-18 09:00 UTC" from an API timestamp; the raw text when it
   // does not carry a parseable date.

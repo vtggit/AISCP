@@ -265,17 +265,7 @@
 
   // Whole units with separators (30 -> "30"); an em dash when the
   // server carries no usable figure.
-  function wholeNumber(value) {
-    var n;
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    n = value;
-    if (!isFiniteNumber(n)) {
-      return EM_DASH;
-    }
-    return Math.round(n).toLocaleString('en-US');
-  }
+  var wholeNumber = window.Shared.parsedWholeNumber;
 
   // "<planning_priority_pct>%" with one decimal (16 -> "16.0%"), an em
   // dash when the server carries no figure (top of green is 0).

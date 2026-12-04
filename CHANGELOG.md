@@ -517,6 +517,9 @@ code is the authority for details.
 - The planner, excess, and stockout decision queues now share one history filter (#1746).
 - The planner, excess and stockout decision repositories now share their history and current reads
   (#1748).
+- The authentication dependency for any signed-in user is now shared by the aggregate, decision
+  summary, ERP mappings, parameter write-back, planner decisions, replenishment actions, settings and
+  work routers (#1750).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

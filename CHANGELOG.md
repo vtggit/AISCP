@@ -148,6 +148,8 @@ code is the authority for details.
   notes for released units not yet in the feed and for transfers added or taken (#1630).
 - DDMRP plan rows now qualify a demand spike on the day's total of open sales-order lines, not line by
   line, with the day's whole total counted when it is at least 50% of the buffer's top of red (#1631).
+- The in-flight release read now selects only the stored plan-release rows that can be in flight
+  (#1758).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

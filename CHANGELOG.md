@@ -510,6 +510,10 @@ code is the authority for details.
 - The latest-sync reads of open purchase lines and open sales lines now pick each source system's
   newest sync with a grouped join instead of a window function (#1731).
 
+### Removed
+- The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
+  require_any_role dependency are removed (#1736).
+
 ### Fixed
 - Release tracking counted a promised date that was only the ERP's default as lateness; it now
   judges lateness by the expected date, as Expedite does (#643).

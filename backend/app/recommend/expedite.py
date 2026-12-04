@@ -79,6 +79,7 @@ import math
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.numeric import parsed_finite_number as _finite_float
 from app.recommend.reorder import recommendations_for_all
 from app.recommend.stockout import _STALE_WINDOW_DAYS, _floor_days
 from app.recommend.supplier_performance import supplier_performance
@@ -116,20 +117,6 @@ def _as_date(value):
 def _today() -> date:
     """The server's current date; tests substitute a fixed date here."""
     return date.today()
-
-
-def _finite_float(value):
-    """The value as a finite float, or None when it is not a real
-    number."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return None
-    if math.isnan(result) or math.isinf(result):
-        return None
-    return result
 
 
 def _whole_days_half_up(days: float) -> int:

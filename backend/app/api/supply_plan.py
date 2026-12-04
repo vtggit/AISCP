@@ -285,6 +285,7 @@ from app.feed.acumatica_client import (
     AcumaticaError,
     AcumaticaWritesDisabledError,
 )
+from app.numeric import finite_number as _number
 from app.recommend.excess import excess_ranked
 from app.recommend.reorder import (
     _holding_rate_for,
@@ -656,21 +657,6 @@ _BASIS_LABELS = {
     "eoq": "EOQ",
     "assumed_30_days": "assumed 30 days",
 }
-
-
-def _number(value) -> float | None:
-    """A finite real number as a float, else None.
-
-    None, bools, non-numeric values and non-finite numbers are not
-    numbers — stored data the route cannot hold is skipped, never a 500.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float, Decimal)):
-        number = float(value)
-    else:
-        return None
-    return number if math.isfinite(number) else None
 
 
 def _format_number(value: float | None) -> str:

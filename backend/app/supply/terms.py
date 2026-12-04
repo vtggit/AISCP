@@ -25,25 +25,9 @@ source system.
 from __future__ import annotations
 
 import math
-from decimal import Decimal
 
+from app.numeric import finite_number as _number
 from app.units import ceil_units
-
-
-def _number(value) -> float | None:
-    """A finite real number as a float, else None.
-
-    None, bools, non-numeric values and non-finite floats are not
-    numbers — a term the caller cannot hold simply stands for no term,
-    never an error.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float, Decimal)):
-        number = float(value)
-    else:
-        return None
-    return number if math.isfinite(number) else None
 
 
 def fit_to_terms(raw_quantity, terms) -> dict:

@@ -21,6 +21,7 @@ import os
 from datetime import date, timedelta
 
 from app.db.connection import get_cursor
+from app.numeric import parsed_finite_number as _as_float
 from app.recommend.reorder import recommendations_for_all
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
@@ -58,19 +59,6 @@ def cover_months_from_env() -> int:
     zero, negative or fractional) falls back to 12.
     """
     return _coerce_cover_months(os.environ.get(EXCESS_COVER_MONTHS_ENV))
-
-
-def _as_float(value):
-    """The value as a finite float, or None when it is not a real number."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return None
-    if math.isnan(result) or math.isinf(result):
-        return None
-    return result
 
 
 def _window_start(as_of: date, cover_months: int) -> date:

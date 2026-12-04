@@ -24,6 +24,7 @@ from __future__ import annotations
 import math
 import os
 
+from app.numeric import parsed_finite_number
 from app.units import ceil_units
 
 DEFAULT_ORDER_COST = 50.0
@@ -46,15 +47,8 @@ def _positive_finite_number(value: object) -> float | None:
     bytes smuggled in as strings) never raise — they simply are not a
     positive number.
     """
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(number) or number <= 0:
-        return None
-    return number
+    number = parsed_finite_number(value)
+    return number if number is not None and number > 0 else None
 
 
 def order_cost_from_env() -> float:

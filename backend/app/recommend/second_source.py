@@ -99,6 +99,7 @@ from __future__ import annotations
 import math
 import numbers
 
+from app.numeric import finite_number as _number
 from app.recommend.reorder import recommendations_for_all
 from app.recommend.supplier_risk import supplier_risk
 from app.repositories.inventory_items_postgres_repository import (
@@ -154,18 +155,6 @@ def _chosen_row(rows: list) -> dict:
             row.get("source_system") or "",
         ),
     )
-
-
-def _number(value: object) -> float | None:
-    """A usable number as a finite float — an int, float or Decimal,
-    never a bool, never non-finite — None for anything else."""
-    if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
 
 
 def _whole_text(value: object) -> str:

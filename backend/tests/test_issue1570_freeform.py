@@ -284,8 +284,19 @@ def test_issue1570_freeform(client, monkeypatch) -> None:
     # process holds are counted from the database side.  Its own
     # connection is opened with the original factory, before the
     # counting wrapper is bound, so it is not one of the counted.
+    # It counts only the client backends the burst opens: a database
+    # worker on the test database (autovacuum, say) and a backend that
+    # was already connected, such as a busy one an earlier test left
+    # behind, are not the pool's.
     sampler_conn = real_connect(**get_connection_params())
     sampler_conn.autocommit = True
+    with sampler_conn.cursor() as cur:
+        cur.execute(
+            "SELECT pid FROM pg_stat_activity "
+            "WHERE datname = %s AND pid <> pg_backend_pid()",
+            (dbname,),
+        )
+        connected_before = [row[0] for row in cur.fetchall()]
     max_seen = [0]
     stop = threading.Event()
 
@@ -294,8 +305,10 @@ def test_issue1570_freeform(client, monkeypatch) -> None:
             while not stop.is_set():
                 cur.execute(
                     "SELECT count(*) AS n FROM pg_stat_activity "
-                    "WHERE datname = %s AND pid <> pg_backend_pid()",
-                    (dbname,),
+                    "WHERE datname = %s AND pid <> pg_backend_pid() "
+                    "AND backend_type = 'client backend' "
+                    "AND NOT (pid = ANY(%s::int[]))",
+                    (dbname, connected_before),
                 )
                 seen = cur.fetchone()[0]
                 if seen > max_seen[0]:

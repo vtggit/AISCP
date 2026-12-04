@@ -512,6 +512,8 @@ code is the authority for details.
 - The Work queue's drift, excess and dead stock, and stockout risk lists now use the same item
   descriptions and snooze rule, with snoozes judged against the server's UTC date (#1738).
 - The planning modules now share one read of the stored system settings (#1745).
+- API requests now time out after five minutes and downloads after ten minutes, with a message that the
+  server took too long to answer (#1737).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

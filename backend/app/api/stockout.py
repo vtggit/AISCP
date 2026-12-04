@@ -1,13 +1,14 @@
 """Read-only API for stockout risk per item and site."""
 
 from contextlib import nullcontext
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, PrivateAttr, model_serializer, model_validator
 
+from app.api import queue_rows
 from app.api.stockout_decisions import StockoutDecision
 from app.api.supply_plan import build_supply_plan, build_transfer_suggestions
 from app.db.connection import get_cursor
@@ -15,9 +16,6 @@ from app.recommend.expedite import expedite_list
 from app.recommend.export import stockout_csv
 from app.recommend.reorder import recommendations_memo
 from app.recommend.stockout import stockout_ranked
-from app.repositories.inventory_items_postgres_repository import (
-    InventoryItemPostgresRepository,
-)
 from app.repositories.settings_postgres_repository import SettingsPostgresRepository
 from app.repositories.stockout_decisions_postgres_repository import (
     StockoutDecisionPostgresRepository,
@@ -188,21 +186,7 @@ def _decision_lapsed(row: dict, decision: dict) -> bool:
     return Decimal(str(row["p_stockout"])) - stored_p_stockout >= _LAPSE_THRESHOLD
 
 
-def _decision_hides_row(decision: dict | None, lapsed: bool) -> bool:
-    """Whether the default list (``include_decided`` false) leaves the
-    row out.  Only a not-yet-lapsed dismissal and a snooze whose
-    ``snooze_until`` is after today (the server's UTC date) hide their
-    row; accepted, lapsed, undecided, and snoozed-until-today-or-earlier
-    rows stay listed."""
-    if decision is None:
-        return False
-    kind = decision["decision"]
-    if kind == "dismissed":
-        return not lapsed
-    if kind == "snoozed":
-        snooze_until = decision["snooze_until"]
-        return snooze_until is not None and snooze_until > datetime.now(UTC).date()
-    return False
+_decision_hides_row = queue_rows.decision_hides_row
 
 
 def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
@@ -241,17 +225,7 @@ def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
     return pairs
 
 
-def _item_descriptions() -> dict[str, str | None]:
-    """One inventory_items read per request, keyed by item_code.
-
-    The value is the item's stored description (null when it is
-    null), so a row's item missing from the read model looks up to
-    null rather than failing the request.
-    """
-    return {
-        item["item_code"]: item.get("description")
-        for item in InventoryItemPostgresRepository().list_all()
-    }
+_item_descriptions = queue_rows.item_descriptions
 
 
 def _remedy_order() -> tuple[str, ...]:

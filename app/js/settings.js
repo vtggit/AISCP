@@ -407,6 +407,16 @@
 // request and shows "Enter a number between <min> and <max>." under
 // the row; a valid one goes through the same change path (a PUT of
 // {"value": <number>}) as a switch or a choice.
+// Text typed in a number row's input is kept by the row's key while
+// the row is being edited: a re-render shows that text in the input
+// instead of the stored value, and a save (the Save button or an
+// Enter in the input), a reset of the row or the view's reset ends
+// the edit; a value the row refuses without a request keeps the
+// typed text with its row error. When a re-render runs while one of
+// the view's controls has the keyboard focus, the same control has it
+// afterwards — an element with an id by its id, a number row's input
+// by the row's key — and a control that is now disabled is not
+// focused.
 //
 // Every value from the API is inserted as text (textContent), never as
 // HTML. The view scrolls inside the page, never the page.
@@ -562,6 +572,7 @@
     entries: [], // the GET /api/settings rows, as served
     updating: {}, // key: true while its PUT or DELETE is in flight
     errors: {}, // key: the message of the last failed change
+    drafts: {}, // key: the text a number row's input keeps while it is edited
     mappings: newMappingsState(), // the ERP code mappings card's state
     budgets: newBudgetsState(), // the purchasing budget card's state
     impact: newImpactState(), // the intermittent-impact card's state
@@ -800,10 +811,12 @@
     if (!rootEl) {
       return;
     }
+    var focused = focusedControl();
     rootEl.textContent = '';
     // A failed settings-list read keeps its own error card, as before.
     if (state.error) {
       rootEl.appendChild(renderError());
+      restoreFocus(focused);
       return;
     }
     var wrap = el('div', 'settings');
@@ -845,6 +858,45 @@
     var basisCard = renderBasisCard();
     if (basisCard) {
       rootEl.appendChild(basisCard);
+    }
+    restoreFocus(focused);
+  }
+
+  // The focused control of the view, as the re-render must find it
+  // again: an element with an id is kept by its id, a number row's
+  // input by the row's key; nothing else is restored.
+  function focusedControl() {
+    var active = document.activeElement;
+    if (!active || !rootEl || !rootEl.contains(active)) {
+      return null;
+    }
+    if (active.id) {
+      return { id: active.id };
+    }
+    var form = active.closest ? active.closest('form.settings-number') : null;
+    if (form && form.getAttribute('data-key')) {
+      return { key: form.getAttribute('data-key') };
+    }
+    return null;
+  }
+
+  // The re-render's focus restore: the focused control has the focus
+  // afterwards — an element with an id by its id, a number row's input
+  // by the row's key; a control that is now disabled is not focused.
+  function restoreFocus(focused) {
+    if (!focused || !rootEl) {
+      return;
+    }
+    var target = null;
+    if (focused.id) {
+      target = rootEl.querySelector('[id="' + focused.id + '"]');
+    } else {
+      target = rootEl.querySelector(
+        'form.settings-number[data-key="' + focused.key + '"] .settings-number-input'
+      );
+    }
+    if (target && !target.disabled) {
+      target.focus();
     }
   }
 
@@ -949,7 +1001,8 @@
   }
 
   // The number control: a form holding a number input (step "any",
-  // the entry's min and max as attributes, the current value, the
+  // the entry's min and max as attributes, the current value — or the
+  // typed text kept by the row's key while the row is edited —, the
   // description as aria-label), a Save button and the allowed range.
   // The form carries no per-row listener of its own: the delegated
   // submit listener (boot) validates the value and sends it through
@@ -970,7 +1023,8 @@
     if (finiteNumber(entry.max)) {
       input.setAttribute('max', text(entry.max));
     }
-    input.value = text(entry.value);
+    var draft = state.drafts[entry.key];
+    input.value = draft !== undefined ? draft : text(entry.value);
     input.setAttribute('aria-label', text(entry.description));
     input.disabled = disabled;
     form.appendChild(input);
@@ -3764,11 +3818,12 @@
     return 'Enter a number.';
   }
 
-  // A change PUTs the new value; a reset DELETEs the key. Both replace
-  // the row from the response — the previous entry stays in state while
-  // the request is in flight, so a failed change or reset ends with the
-  // previous value restored and the control and its Reset enabled again
-  // (unless the entry was not editable before) and the message inline.
+  // A change PUTs the new value; a reset DELETEs the key. Both drop
+  // the number row's typed text and replace the row from the response
+  // — the previous entry stays in state while the request is in
+  // flight, so a failed change or reset ends with the previous value
+  // restored and the control and its Reset enabled again (unless the
+  // entry was not editable before) and the message inline.
   function changeValue(key, newValue) {
     if (state.updating[key] || !entryByKey(key)) {
       return;
@@ -3787,6 +3842,7 @@
     if (state.updating[key] || !entryByKey(key)) {
       return;
     }
+    delete state.drafts[key];
     state.updating[key] = true;
     state.errors[key] = null;
     render();
@@ -3909,6 +3965,7 @@
     state.entries = [];
     state.updating = {};
     state.errors = {};
+    state.drafts = {};
     state.mappings = newMappingsState();
     state.budgets = newBudgetsState();
     state.impact = newImpactState();
@@ -4020,7 +4077,20 @@
 
     rootEl.addEventListener('input', function (event) {
       var target = event.target;
-      if (!target || !target.id) {
+      if (!target) {
+        return;
+      }
+      // A number row's input has no id: the typed text is kept by the
+      // row's key, not by the input.
+      var numberForm =
+        target.classList && target.classList.contains('settings-number-input')
+          ? target.closest('form.settings-number')
+          : null;
+      if (numberForm && numberForm.getAttribute('data-key')) {
+        state.drafts[numberForm.getAttribute('data-key')] = target.value;
+        return;
+      }
+      if (!target.id) {
         return;
       }
       var draft = state.mappings.draft;
@@ -4045,8 +4115,9 @@
     // The number rows' forms submit here, never through a per-row
     // listener: a Save click and an Enter in the input both fire the
     // form's submit, so both take the same path — a refused value
-    // shows the row error without a request, a valid one goes to
-    // changeValue exactly like a switch or a choice.
+    // shows the row error without a request (the typed text stays), a
+    // valid one drops the typed text and goes to changeValue exactly
+    // like a switch or a choice.
     rootEl.addEventListener('submit', function (event) {
       var target = event.target;
       if (!target || !target.classList || !target.classList.contains('settings-number')) {
@@ -4065,6 +4136,7 @@
         render();
         return;
       }
+      delete state.drafts[key];
       changeValue(key, value);
     });
 

@@ -194,6 +194,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from app.feed import erp_env
 from app.feed.switches import TRUE_VALUES, env_switch
 
 logger = logging.getLogger(__name__)
@@ -309,10 +310,7 @@ class _AcumaticaConfig:
 
 
 def _require_env(name: str) -> str:
-    value = os.environ.get(name)
-    if value is None or not value.strip():
-        raise AcumaticaConfigError(f"{name} must be set to a non-blank value")
-    return value
+    return erp_env.require_env(name, AcumaticaConfigError)
 
 
 def _is_truthy_env(name: str) -> bool:
@@ -377,11 +375,7 @@ def _endpoint_version() -> str:
 
 
 def _ca_bundle_path() -> str | None:
-    raw = os.environ.get(CA_BUNDLE_VAR)
-    if raw is None:
-        return None
-    trimmed = raw.strip()
-    return trimmed or None
+    return erp_env.ca_bundle_path(CA_BUNDLE_VAR)
 
 
 def _request_timeout() -> float:
@@ -391,28 +385,13 @@ def _request_timeout() -> float:
     or ``12.5``) wins; unset, blank, zero, negative, non-numeric, or
     non-finite values fall back to the 30-second default.
     """
-    raw = os.environ.get(TIMEOUT_VAR)
-    if raw is None:
-        return _REQUEST_TIMEOUT
-    try:
-        value = float(raw.strip())
-    except ValueError:
-        return _REQUEST_TIMEOUT
-    if not math.isfinite(value) or value <= 0:
-        return _REQUEST_TIMEOUT
-    return value
+    return erp_env.request_timeout(TIMEOUT_VAR, _REQUEST_TIMEOUT)
 
 
 def _ensure_ca_bundle_readable(ca_bundle: str | None) -> None:
-    if ca_bundle is None:
-        return
-    try:
-        with open(ca_bundle, "rb"):
-            pass
-    except OSError:
-        raise AcumaticaConfigError(
-            f"{CA_BUNDLE_VAR} names a file that does not exist or cannot be read"
-        ) from None
+    return erp_env.ensure_ca_bundle_readable(
+        ca_bundle, CA_BUNDLE_VAR, AcumaticaConfigError
+    )
 
 
 def _build_client(ca_bundle: str | None, timeout: float) -> httpx.Client:

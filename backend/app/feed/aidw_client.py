@@ -25,8 +25,6 @@ port is refused so the API key never reaches another host, and no error
 message contains the API key or a response body.
 """
 
-import math
-import os
 import re
 import ssl
 import unicodedata
@@ -35,6 +33,8 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 import httpx
+
+from app.feed import erp_env
 
 __all__ = ["AidwFeedConfigError", "AidwFeedError", "iter_entities"]
 
@@ -98,10 +98,7 @@ def _validate_filter(query_filter: object) -> None:
 
 
 def _require_env(name: str) -> str:
-    value = os.environ.get(name)
-    if value is None or not value.strip():
-        raise AidwFeedConfigError(f"{name} must be set to a non-blank value")
-    return value
+    return erp_env.require_env(name, AidwFeedConfigError)
 
 
 def _validate_base_url(base_url: str) -> str:
@@ -128,11 +125,7 @@ def _validate_base_url(base_url: str) -> str:
 
 
 def _ca_bundle_path() -> str | None:
-    raw = os.environ.get(CA_BUNDLE_VAR)
-    if raw is None:
-        return None
-    trimmed = raw.strip()
-    return trimmed or None
+    return erp_env.ca_bundle_path(CA_BUNDLE_VAR)
 
 
 def _request_timeout() -> float:
@@ -142,28 +135,13 @@ def _request_timeout() -> float:
     or ``12.5``) wins; unset, blank, zero, negative, non-numeric, or
     non-finite values fall back to the 30-second default.
     """
-    raw = os.environ.get(FEED_TIMEOUT_VAR)
-    if raw is None:
-        return _REQUEST_TIMEOUT
-    try:
-        value = float(raw.strip())
-    except ValueError:
-        return _REQUEST_TIMEOUT
-    if not math.isfinite(value) or value <= 0:
-        return _REQUEST_TIMEOUT
-    return value
+    return erp_env.request_timeout(FEED_TIMEOUT_VAR, _REQUEST_TIMEOUT)
 
 
 def _ensure_ca_bundle_readable(ca_bundle: str | None) -> None:
-    if ca_bundle is None:
-        return
-    try:
-        with open(ca_bundle, "rb"):
-            pass
-    except OSError:
-        raise AidwFeedConfigError(
-            f"{CA_BUNDLE_VAR} names a file that does not exist or cannot be read"
-        ) from None
+    return erp_env.ensure_ca_bundle_readable(
+        ca_bundle, CA_BUNDLE_VAR, AidwFeedConfigError
+    )
 
 
 def _build_client(ca_bundle: str | None, timeout: float) -> httpx.Client:

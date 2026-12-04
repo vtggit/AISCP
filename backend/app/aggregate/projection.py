@@ -22,16 +22,16 @@ item-site without a unit cost contributes zero and is counted in
 
 The in-flight releases join the supply: one ``plan_releases`` read
 (through the module-level ``_in_flight_release_lines``, on its own
-connection) lists the
-stored release rows, and a row is in-flight when its ``outcome`` is
-"created" or "exists", its ``erp_status`` is null or none of
-``FINAL_ERP_STATUSES`` (a finished or canceled release is not in
-flight), its ``order_nbr`` is non-null and no row of
-the newest ``open_purchase_lines`` snapshot carries that order number
-(the ``business_key``'s second ``:``-separated part) — a released
-order the feed already picked up is counted from the feed only, never
-twice.  Each line of an in-flight row (``item_code``, ``quantity``,
-``unit_cost``, at the row's ``site_code``) is on-order supply for
+connection) lists the rows that can be in flight — the stored rows
+whose ``outcome`` is "created" or "exists", whose ``erp_status`` is
+null or none of ``FINAL_ERP_STATUSES`` (a finished or canceled
+release is not in flight) and whose ``order_nbr`` is non-null — and a
+row is in-flight when no row of the newest ``open_purchase_lines``
+snapshot carries that order number (the ``business_key``'s second
+``:``-separated part) — a released order the feed already picked up
+is counted from the feed only, never twice.  Each line of an
+in-flight row (``item_code``, ``quantity``, ``unit_cost``, at the
+row's ``site_code``) is on-order supply for
 that item-site: it arrives on the first day of the row's ``month``
 (the projection's start date when that day is earlier), is valued at
 ``quantity x unit_cost`` and from there behaves exactly like an open
@@ -286,6 +286,22 @@ _IN_FLIGHT_OUTCOMES = ("created", "exists")
 # on-order supply.
 FINAL_ERP_STATUSES = ("Completed", "Closed", "Canceled")
 
+
+class _ArrayTuple(tuple):
+    """A tuple that psycopg2 quotes as a PostgreSQL array.
+
+    psycopg2 binds a bare tuple as a row value, which the
+    in-flight read's ``ANY`` and ``ALL`` operators reject; the read's
+    two parameters are the module's outcome and status tuples, so it
+    passes them through this subclass.
+    """
+
+
+psycopg2.extensions.register_adapter(
+    _ArrayTuple,
+    lambda values: psycopg2.extensions.adapt(list(values)),
+)
+
 # A release row's month: the "YYYY-MM" of a real calendar month.
 _RELEASE_MONTH_RE = re.compile(r"([0-9]{4})-([0-9]{2})")
 
@@ -407,9 +423,11 @@ def _in_flight_supply_lines(
 
 
 def _in_flight_release_lines(as_of: date | None) -> list[dict]:
-    """The one read behind the in-flight release supply: every stored
-    plan-release row (newest first, ``created_at DESC, id DESC``),
-    whatever its outcome.
+    """The one read behind the in-flight release supply: the stored
+    plan-release rows that can be in flight (newest first,
+    ``created_at DESC, id DESC``) — the ones whose ``outcome`` is
+    "created" or "exists", whose ``erp_status`` is null or none of
+    ``FINAL_ERP_STATUSES`` and whose ``order_nbr`` is non-null.
 
     The setup turns the in-flight rows — the ones
     ``_in_flight_supply_lines`` keeps — into on-order supply lines
@@ -434,7 +452,14 @@ def _in_flight_release_lines(as_of: date | None) -> list[dict]:
     conn = _psycopg2_connect(**get_connection_params())
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT * FROM plan_releases ORDER BY created_at DESC, id DESC")
+            cur.execute(
+                "SELECT * FROM plan_releases"
+                " WHERE outcome = ANY(%s)"
+                " AND order_nbr IS NOT NULL"
+                " AND (erp_status IS NULL OR erp_status <> ALL(%s))"
+                " ORDER BY created_at DESC, id DESC",
+                (_ArrayTuple(_IN_FLIGHT_OUTCOMES), _ArrayTuple(FINAL_ERP_STATUSES)),
+            )
             return [dict(row) for row in cur.fetchall()]
     finally:
         conn.close()

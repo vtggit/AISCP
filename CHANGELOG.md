@@ -526,6 +526,8 @@ code is the authority for details.
 - The planner, excess, and stockout decision endpoints now validate their request bodies with one
   shared set of business rules (#1751).
 - The planner screens now use shared whole-number and whole-dollar formatters (#1759).
+- The Acumatica, Odoo, and AIDW feed clients now share configuration helpers for required environment
+  variables, CA-bundle paths, request timeouts, and CA-bundle readability checks (#1762).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -509,6 +509,8 @@ code is the authority for details.
   (#1722).
 - The latest-sync reads of open purchase lines and open sales lines now pick each source system's
   newest sync with a grouped join instead of a window function (#1731).
+- The Work queue's drift, excess and dead stock, and stockout risk lists now use the same item
+  descriptions and snooze rule, with snoozes judged against the server's UTC date (#1738).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

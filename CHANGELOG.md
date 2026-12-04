@@ -520,6 +520,7 @@ code is the authority for details.
 - The authentication dependency for any signed-in user is now shared by the aggregate, decision
   summary, ERP mappings, parameter write-back, planner decisions, replenishment actions, settings and
   work routers (#1750).
+- The drift, excess and stockout list routes now use one shared row enrichment (#1755).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

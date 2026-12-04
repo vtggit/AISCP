@@ -91,6 +91,8 @@ code is the authority for details.
 - The Work queue now re-reads its lists when it is shown again after five minutes, replacing them with
   the new lists while keeping the tab, filter chip and selection, and leaving the old lists in place if
   the read fails (#1687).
+- The Work queue now keeps the list and detail panes' scroll and the keyboard focus when it re-renders
+  the same list or selected row, starting other lists and rows at their top (#1735).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

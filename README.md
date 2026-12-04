@@ -488,7 +488,9 @@ views are:
   downloads, and the Odoo draft purchase order action. A queue whose lists are more than
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
-  open is dropped.
+  open is dropped. A re-render keeps the list and detail pane scroll positions when the
+  same list or row is still shown, and restores the focused control, when it can be found,
+  without scrolling if it is still enabled.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.

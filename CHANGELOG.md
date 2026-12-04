@@ -515,6 +515,8 @@ code is the authority for details.
 - API requests now time out after five minutes and downloads after ten minutes, with a message that the
   server took too long to answer (#1737).
 - The planner, excess, and stockout decision queues now share one history filter (#1746).
+- The planner, excess and stockout decision repositories now share their history and current reads
+  (#1748).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -578,6 +580,8 @@ code is the authority for details.
 - JWT validation now refetches the IdP key set once, at most once per minute, when a token's kid is
   missing from the cached set, so newly rotated keys are picked up without waiting for the cache to
   expire (#1667).
+- The served page now sends Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, and
+  Referrer-Policy headers (#1747).
 
 ## [0.2.0] - 2026-10-25
 

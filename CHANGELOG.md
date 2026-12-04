@@ -581,6 +581,8 @@ code is the authority for details.
   keeping the lists, selection, open form and its typed reason, and the last-load time (#1712).
 - The Settings screen now keeps the text typed into a number row and restores keyboard focus to the
   same control when the view re-renders, without focusing a control that is now disabled (#1734).
+- Request validation errors now answer 422 with values a JSON response cannot carry, such as NaN,
+  infinity, and lone surrogates, rendered as text instead of 500 (#1767).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

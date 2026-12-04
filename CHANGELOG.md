@@ -515,6 +515,8 @@ code is the authority for details.
 - API requests now time out after five minutes and downloads after ten minutes, with a message that the
   server took too long to answer (#1737).
 - The planner, excess, and stockout decision queues now share one history filter (#1746).
+- The planner, excess and stockout decision repositories now share their history and current reads
+  (#1748).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

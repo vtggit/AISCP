@@ -61,6 +61,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 
+import app.api.queue_rows as queue_rows
 import app.api.stockout as stockout_api
 from app.api.stockout import StockoutRow
 from app.db.connection import get_connection
@@ -564,8 +565,11 @@ def test_issue208_freeform(client, admin_token, monkeypatch):
                 return real_datetime(fake.year, fake.month, fake.day, 12)
             return super().now(tz)
 
-    monkeypatch.setattr(stockout_api, "date", _FakeLocalDate)
-    monkeypatch.setattr(stockout_api, "datetime", _FakeLocalDatetime)
+    # The snooze rule reads the date in queue_rows, where it now
+    # lives, so the fake is patched there.  queue_rows imports no
+    # `date`, so that patch allows the missing attribute.
+    monkeypatch.setattr(queue_rows, "date", _FakeLocalDate, raising=False)
+    monkeypatch.setattr(queue_rows, "datetime", _FakeLocalDatetime)
     response = client.get("/api/stockout", params={"limit": 1000})
     assert response.status_code == 200, response.text
     body = response.json()

@@ -6,15 +6,13 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
+from app.api import queue_rows
 from app.api.planner_decisions import PlannerDecision
 from app.api.recommendations import OrderQuantity, ServiceLevelSource
 from app.api.validation import reject_nul_bytes
 from app.db.connection import get_cursor
 from app.recommend.drift import drift_ranked
 from app.recommend.export import drift_csv
-from app.repositories.inventory_items_postgres_repository import (
-    InventoryItemPostgresRepository,
-)
 from app.repositories.planner_decisions_postgres_repository import (
     PlannerDecisionPostgresRepository,
 )
@@ -130,20 +128,7 @@ def _decision_lapsed(row: dict, decision: dict) -> bool:
     return abs(float(row["reorder_point_units"]) - recommended) >= threshold
 
 
-def _decision_hides_row(decision: dict | None, lapsed: bool) -> bool:
-    """Whether the default list (``include_decided`` false) leaves the
-    row out.  Only a not-yet-lapsed dismissal and a snooze whose
-    ``snooze_until`` is after today hide their row; accepted, lapsed,
-    undecided, and snoozed-until-today-or-earlier rows stay listed."""
-    if decision is None:
-        return False
-    kind = decision["decision"]
-    if kind == "dismissed":
-        return not lapsed
-    if kind == "snoozed":
-        snooze_until = decision["snooze_until"]
-        return snooze_until is not None and snooze_until > date.today()
-    return False
+_decision_hides_row = queue_rows.decision_hides_row
 
 
 def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
@@ -182,17 +167,7 @@ def _enriched_rows(rows: list[dict]) -> list[tuple[dict, bool]]:
     return pairs
 
 
-def _item_descriptions() -> dict[str, str | None]:
-    """One inventory_items read per request, keyed by item_code.
-
-    The value is the item's stored description (null when it is
-    null), so a row's item missing from the read model looks up to
-    null rather than failing the request.
-    """
-    return {
-        item["item_code"]: item.get("description")
-        for item in InventoryItemPostgresRepository().list_all()
-    }
+_item_descriptions = queue_rows.item_descriptions
 
 
 @router.get("", response_model=list[DriftDecisionRow])

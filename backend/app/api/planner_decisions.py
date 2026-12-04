@@ -11,7 +11,7 @@ decisions are never changed or deleted, and duplicates are accepted as
 separate append-only entries.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Literal, Self
 from uuid import uuid4
 
@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.decision_filters import decision_filters
+from app.api.decision_rules import check_decision_body
 from app.api.validation import require_storable_subject
 from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
@@ -32,7 +33,6 @@ router = APIRouter(prefix="/api/drift", tags=["planner-decisions"])
 
 _repo = PlannerDecisionPostgresRepository()
 
-_NUL = chr(0)
 _MAX_REASON_LENGTH = 1000
 _MAX_SNOOZE_DAYS = 90
 
@@ -71,25 +71,7 @@ class DecisionBody(BaseModel):
 
     @model_validator(mode="after")
     def _check_business_rules(self) -> Self:
-        for value in (self.item_code, self.site_code, self.reason):
-            if value is not None and _NUL in value:
-                raise ValueError("must not contain NUL bytes")
-        if self.decision == "dismissed" and (
-            self.reason is None or not self.reason.strip()
-        ):
-            raise ValueError("a dismissed decision requires a non-blank reason")
-        if self.decision == "snoozed" and self.snooze_until is None:
-            raise ValueError("a snoozed decision requires snooze_until")
-        if self.decision != "snoozed" and self.snooze_until is not None:
-            raise ValueError("snooze_until is only valid for a snoozed decision")
-        if self.snooze_until is not None:
-            today = date.today()
-            if self.snooze_until <= today:
-                raise ValueError("snooze_until must be after today")
-            if self.snooze_until > today + timedelta(days=_MAX_SNOOZE_DAYS):
-                raise ValueError(
-                    f"snooze_until must be at most {_MAX_SNOOZE_DAYS} days after today"
-                )
+        check_decision_body(self, _MAX_SNOOZE_DAYS)
         return self
 
 

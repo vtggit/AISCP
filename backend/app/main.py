@@ -109,6 +109,7 @@ def create_app() -> FastAPI:
     from app.api.supplier_terms import router as supplier_terms_router
     from app.api.suppliers import router as suppliers_router
     from app.api.supply_plan import router as supply_plan_router
+    from app.api.validation import refuse_lone_surrogates
     from app.api.work import router as work_router
     from app.auth.dependencies import require_authenticated_user
 
@@ -132,10 +133,15 @@ def create_app() -> FastAPI:
     # full pool: 503 with a retry hint, not a 500.
     application.add_exception_handler(PoolTimeoutError, _pool_timeout_response)
     # One router-level dependency gates every route below; the health
-    # probe stays open for liveness checks.
+    # probe stays open for liveness checks.  Besides the sign-in check
+    # it refuses a JSON body holding a lone surrogate — a code point
+    # U+D800 through U+DFFF in a dict key or string value at any
+    # depth — with a 422, and only after the sign-in check, so a
+    # request with no token still answers 401 first.
     auth_gate = [
         Depends(require_authenticated_user),
         Security(HTTPBearer(auto_error=False, scheme_name="bearerAuth")),
+        Depends(refuse_lone_surrogates),
     ]
     application.include_router(health_router)
     # The auth router is NOT mounted with the user gate: /api/auth/config

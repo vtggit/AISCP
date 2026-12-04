@@ -3,15 +3,20 @@
 The checks every router applies to caller-controlled text before it
 may reach the database: the NUL-byte guard, which the eleven routers
 each carried as a private copy (issue #1621), and the check that a
-token subject is storable in a String(255) column.  ``echoable`` and
-``validation_error_response`` are the 422 renderer: the app's handler
-for ``RequestValidationError``, which answers FastAPI's
-HTTPValidationError envelope after making every value a JSON response
-cannot carry — a NaN, an infinity, a string holding a lone
-surrogate — into text, so such a body answers the 422 instead of a
-500.
+token subject is storable in a String(255) column.  ``refuse_lone_surrogates``
+is the app's router-level gate for the one value a UTF-8 store cannot
+carry: a JSON body whose dict keys or string values hold a lone
+surrogate (a code point U+D800 through U+DFFF) answers 422 before the
+body model's validation runs, so the value never reaches the
+database.  ``echoable`` and ``validation_error_response`` are the 422
+renderer: the app's handler for ``RequestValidationError``, which
+answers FastAPI's HTTPValidationError envelope after making every
+value a JSON response cannot carry — a NaN, an infinity, a string
+holding a lone surrogate — into text, so such a body answers the 422
+instead of a 500.
 """
 
+import json
 import math
 from typing import Self
 
@@ -81,6 +86,112 @@ def reject_nul_bytes(*values: str | None, detail: str) -> None:
     for value in values:
         if value is not None and _NUL in value:
             raise HTTPException(status_code=422, detail=detail)
+    return None
+
+
+def _lone_surrogate_loc(data):
+    """The ``body``-relative loc of the first dict key or string value
+    ``str.encode("utf-8")`` refuses, or None.
+
+    The walk is an explicit stack, not recursion: a body nested past
+    the interpreter's recursion limit gets the same answer.
+    """
+    stack: list[tuple[object, list[object]]] = [(data, ["body"])]
+    while stack:
+        node, loc = stack.pop()
+        if isinstance(node, dict):
+            # Push each pair's value, then its key, in reverse, so a
+            # key is checked before its value, pair by pair, in the
+            # body's own order.
+            for key, value in reversed(list(node.items())):
+                child = loc + [key]
+                stack.append((value, child))
+                stack.append((key, child))
+            continue
+        if isinstance(node, (list, tuple)):
+            for index, value in reversed(list(enumerate(node))):
+                stack.append((value, loc + [index]))
+            continue
+        if isinstance(node, str):
+            try:
+                node.encode("utf-8")
+            except UnicodeEncodeError:
+                return loc
+    return None
+
+
+def _is_json_body(request: Request) -> bool:
+    """True when the body is one the gate looks at: the content type
+    is absent, application/json or an application/*+json type."""
+    raw = request.headers.get("content-type") or ""
+    content_type = raw.split(";", 1)[0].strip().lower()
+    if not content_type or content_type == "application/json":
+        return True
+    return content_type.startswith("application/") and content_type.endswith("+json")
+
+
+def _malformed_json_error(reason: str, position: int) -> RequestValidationError:
+    """The single-error 422 FastAPI's own malformed-JSON handler
+    answers: one ``json_invalid`` error at the failing position."""
+    return RequestValidationError(
+        [
+            {
+                "type": "json_invalid",
+                "loc": ("body", position),
+                "msg": "JSON decode error",
+                "input": {},
+                "ctx": {"error": reason},
+            }
+        ]
+    )
+
+
+def _lone_surrogate_error(loc: list) -> RequestValidationError:
+    """The single-error 422 for a lone surrogate at ``loc``.
+
+    The loc goes through ``echoable``: a key that itself holds the
+    surrogate is named by its backslash-escape text, which a JSON
+    response can carry.
+    """
+    return RequestValidationError(
+        [
+            {
+                "type": "string_unicode",
+                "loc": echoable(loc),
+                "msg": "must not contain a lone surrogate",
+            }
+        ]
+    )
+
+
+async def refuse_lone_surrogates(request: Request) -> None:
+    """Refuse a JSON body holding a lone surrogate, with a 422.
+
+    A code point U+D800 through U+DFFF in a dict key or string value
+    at any depth cannot be stored as UTF-8, so the body answers 422
+    in FastAPI's HTTPValidationError envelope before the body model's
+    validation runs.  Only a present body whose content type is
+    absent, application/json or an application/*+json type is looked
+    at; an empty body, any other content type and a body that is not
+    valid JSON pass through to the body model's own answer (FastAPI's
+    own malformed-JSON 422 among them).  A body whose bytes the JSON
+    decode refuses for an encoding reason answers that same
+    malformed-JSON 422, so an undecodable body never answers a 500.
+    """
+    if not _is_json_body(request):
+        return None
+    body = await request.body()
+    if not body:
+        return None
+    try:
+        data = await request.json()
+    except json.JSONDecodeError as exc:
+        raise _malformed_json_error(exc.msg, exc.pos) from exc
+    except UnicodeDecodeError as exc:
+        raise _malformed_json_error(exc.reason, exc.start) from exc
+    loc = _lone_surrogate_loc(data)
+    if loc is not None:
+        raise _lone_surrogate_error(loc)
     return None
 
 

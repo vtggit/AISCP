@@ -20,7 +20,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 
 ## What it does today
 
-**Replenishment**
+### Replenishment
 
 - Demand statistics in twelve 30-day buckets, with each item-site classified as smooth,
   erratic, intermittent, lumpy or no demand (`backend/app/stats/demand.py`).
@@ -78,7 +78,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `AIERP_RECOMMENDATIONS_CACHE` is `0`, `false` or `off` at call time
   (`backend/app/recommend/reorder.py`).
 
-**Planner decisions**
+### Planner decisions
 
 - Accept, dismiss (with a reason) or snooze each drift, excess and stockout row; decisions
   are append-only history (`backend/app/api/planner_decisions.py`,
@@ -132,7 +132,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   counts answers its counts as null, and the other steps still answer
   (`backend/app/api/work.py`).
 
-**Demand planning**
+### Demand planning
 
 - A statistical forecast per item-site for the next 12 buckets, chosen by backtest among
   mean, exponential smoothing, damped trend, seasonal and Syntetos-Boylan methods
@@ -193,7 +193,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   periods, that the two `exceptions.basis_switch_*` settings set, as the Exceptions inbox does in
   a row labelled "Demand basis to review" (`app/js/exceptions.js`).
 
-**Scenarios, aggregate planning and S&OP**
+### Scenarios, aggregate planning and S&OP
 
 - What-if simulation: re-run the reorder recommendation under a different service level (one
   for all, or one per ABC class), demand or lead time and see the change per item-site and in
@@ -232,7 +232,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   none have been compared yet; a failed read or an unusable body leaves the line out
   (`app/js/sop.js`).
 
-**Supply planning**
+### Supply planning
 
 - The order plan: which item-sites are due for an order within a horizon (7 days by default),
   from which supplier and by when, each quantity fitted to the supplier's minimum, lot size and
@@ -267,7 +267,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Transfer suggestions: where one site holds more of an item than it needs and another site of
   the same ERP is short, move the stock before buying (`backend/app/supply/transfers.py`).
 
-**DDMRP buffers**
+### DDMRP buffers
 
 - An admin designates the buffered item-sites. Buffer zones come from average daily usage and
   lead time, with the buffer factors as settings; the plan gives each buffer's net flow, order
@@ -294,7 +294,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   been saved where a factor was proposed yet; a failed or unusable read leaves the line out
   (`app/js/buffers.js`).
 
-**Exceptions**
+### Exceptions
 
 - One triage list of what needs attention today, each row with a severity, one sentence of
   detail and the screen that explains it: DDMRP buffers, stockout risk, expedite lines,
@@ -325,7 +325,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   proposed the answer, as a count and a percentage, or that none are measured yet. A failed
   read leaves that line out (`app/js/overview.js`).
 
-**Suppliers**
+### Suppliers
 
 - Delivery performance per supplier: on-time rate against real promises, lateness and
   lead-time spread (`backend/app/recommend/supplier_performance.py`).
@@ -342,7 +342,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   supplier's minimum order value, and lists the stored minimums by supplier, source, amount
   and last update (`app/js/suppliers.js`).
 
-**Several ERPs**
+### Several ERPs
 
 - Every recommendation names the ERP it came from, and the Work queue tags and filters its
   rows by ERP. When two ERPs report the same item at the same site, the first one keeps it,
@@ -355,7 +355,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The currency each ERP reports in, checked against a reporting-currency setting. AISCP does
   not convert currencies (`backend/app/api/erp_currencies.py`).
 
-**Acting in the ERP**
+### Acting in the ERP
 
 - Release a month's planned orders, or a supplier's order-plan lines, to Acumatica as purchase
   orders on hold, one per site and supplier: preview first, then an admin confirms; releases
@@ -426,14 +426,14 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Writes to either ERP are off unless switched on for the instance (`ACUMATICA_ALLOW_WRITES`,
   `ODOO_ALLOW_WRITES`).
 
-**Guidance**
+### Guidance
 
 - AISCP holds the guidance it is built under, published whole by an admin
   (`PUT /api/guidance`) or by the deployment (`python -m app.guidance_publish`). Every version
   is kept, and any signed-in user can read the current guidance, an item's history and what a
   stamp names (`backend/app/api/guidance.py`, `backend/app/guidance_publish.py`).
 
-**Data and operations**
+### Data and operations
 
 - Feed status: when each feed table was last synced and the latest demand date
   (`backend/app/feed/status.py`).

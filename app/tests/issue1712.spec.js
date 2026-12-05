@@ -18,7 +18,10 @@
 // releases it, and only then answers. The queue and the Overview read
 // /api/drift at the same URL, so the handler tells them apart by the
 // page hash at request time: only the queue's reads are counted,
-// answered per read number and held.
+// answered per read number and held. The page notes that hash itself,
+// as it calls fetch, and sends it with the read: the handler runs
+// later, and on a busy runner the test may have set the hash back to
+// #/queue by then.
 //
 // The Reorder points list (GET /api/drift) answers, for the queue's
 // reads: 1 rows A and B, both undecided; 2 rows A, B and C, all
@@ -164,7 +167,8 @@ function queueDriftRows(read) {
 
 // Mock every /api/* call the shell, the queue and the overview make.
 // The queue and the Overview read /api/drift at the same URL, so the
-// handler tells them apart by the page hash at request time: only the
+// handler tells them apart by the page hash at request time (the
+// x-proof-hash header the page sends with the read): only the
 // queue's reads are counted (ctrl.queueDriftGets), answered per read
 // number and held — ctrl.holdNextRead arms the hold and the handler
 // waits on ctrl.holdGate until the test releases it.
@@ -176,6 +180,24 @@ async function mockApi(page) {
     driftHeld: false,
     releaseHold: null,
   };
+
+  // The hash a read left from: the page notes it as it calls fetch, and
+  // sends it in a header. Asking the page for its hash when the handler
+  // runs is too late on a busy runner: by then the test may have set it
+  // back to #/queue, and one of the Overview's reads would be counted,
+  // and held, as the queue's.
+  await page.addInitScript(() => {
+    const realFetch = window.fetch;
+    window.fetch = function (input, init) {
+      const url = String(input && typeof input === 'object' && 'url' in input ? input.url : input);
+      if (url.indexOf('/api/drift?') === -1) {
+        return realFetch.call(window, input, init);
+      }
+      const headers = new Headers((init && init.headers) || {});
+      headers.set('x-proof-hash', window.location.hash);
+      return realFetch.call(window, input, Object.assign({}, init, { headers: headers }));
+    };
+  });
 
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -200,10 +222,10 @@ async function mockApi(page) {
       });
     }
     if (path === '/api/drift' && request.method() === 'GET') {
-      // The hash says which view made the read: the Overview's are
-      // answered at once and never held, the queue's are counted,
-      // answered per number and held while armed.
-      const hash = await page.evaluate(() => window.location.hash);
+      // The hash the read left from says which view made it: the
+      // Overview's are answered at once and never held, the queue's
+      // are counted, answered per number and held while armed.
+      const hash = request.headers()['x-proof-hash'] || '';
       if (hash.indexOf('#/queue') !== 0) {
         return route.fulfill({ status: 200, json: [ROW_A, ROW_B, ROW_C] });
       }

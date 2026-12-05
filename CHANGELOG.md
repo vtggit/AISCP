@@ -544,6 +544,7 @@ code is the authority for details.
 - The exceptions inbox's execution and S&OP rows are now built from dedicated inbox modules, and the
   supply-plan summary counts transfers awaiting release with the inbox's own rule instead of a copy of
   it, with no change to their behavior (#1786).
+- The supply plan's models now live in a dedicated module, with the router importing them back (#1789).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -601,6 +602,8 @@ code is the authority for details.
   infinity, and lone surrogates, rendered as text instead of 500 (#1767).
 - Requests with a JSON body holding a lone surrogate, and inventory-item create or update requests with
   a NUL byte in a text field, now answer 422 instead of 500 (#1769).
+- The lone-surrogate check now skips routes that take no body and no longer answers 500 for JSON bodies
+  it cannot decode (#1796).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

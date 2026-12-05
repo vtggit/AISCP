@@ -506,10 +506,9 @@ import math
 import numbers
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field, PrivateAttr, model_serializer, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.aggregate import projection
 from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
@@ -520,6 +519,34 @@ from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import basis_accuracy, realised_accuracy
+from app.inbox.erp import (
+    cross_erp_opportunity_rows as _cross_erp_opportunity_rows,
+)
+from app.inbox.erp import (
+    erp_code_clash_rows as _erp_code_clash_rows,
+)
+from app.inbox.erp import (
+    erp_currency_mismatch_rows as _erp_currency_mismatch_rows,
+)
+from app.inbox.erp import (
+    reporting_currency as _reporting_currency,
+)
+from app.inbox.rows import (
+    KIND_ORDER as _KIND_ORDER,
+)
+from app.inbox.rows import (
+    TITLES as _TITLES,
+)
+from app.inbox.rows import (
+    ExceptionProposal,
+    ExceptionRow,
+)
+from app.inbox.rows import (
+    as_date as _as_date,
+)
+from app.inbox.rows import (
+    aware_utc as _aware_utc,
+)
 from app.numeric import finite_number as _finite_number
 from app.recommend.cross_erp import cross_erp_items
 from app.recommend.expedite import expedite_list
@@ -613,7 +640,6 @@ FORECAST_BIAS_MIN_PERIODS_KEY = "exceptions.forecast_bias_min_periods"
 ORDER_MINIMUM_DUE_DAYS_KEY = "exceptions.order_minimum_due_days"
 RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
 SOP_SIGNOFF_DAY_KEY = "exceptions.sop_signoff_day"
-REPORTING_CURRENCY_KEY = "erp.reporting_currency"
 STANDING_GRANTS_ENABLED_KEY = "erp.standing_grants_enabled"
 DEMAND_BASIS_KEY = "replenishment.demand_basis"
 
@@ -642,68 +668,6 @@ _erp_source_currencies_repo = ErpSourceCurrencyPostgresRepository()
 # database error.
 _ACK_MAX_LENGTH = 255
 
-# The kind order after the severity (the source order, the
-# forecast bias standing directly after the expedite lines,
-# release awaiting approval directly after the forecast bias and
-# transfer awaiting release directly after release awaiting
-# approval — the three last among the medium kinds, the S&OP
-# sign-off due directly after erp_push_failed, the code clash
-# directly after the S&OP sign-off due, the currency mismatch
-# directly after the code clash, the cross-ERP opportunity
-# directly after the currency mismatch, the supplier risk high
-# directly after the cross-ERP opportunity, the sole source
-# short directly after the supplier risk high, the order
-# below minimum directly after the sole source short, the
-# standing grant run directly after the order below minimum
-# and the demand basis switch the last kind).
-_KIND_ORDER = {
-    "buffer_stocked_out": 0,
-    "buffer_critical": 1,
-    "stockout_likely": 2,
-    "stockout_at_risk": 3,
-    "expedite_after_stockout": 4,
-    "expedite_late": 5,
-    "forecast_bias": 6,
-    "release_awaiting_approval": 7,
-    "transfer_awaiting_release": 8,
-    "release_failed": 9,
-    "transfer_failed": 10,
-    "erp_push_failed": 11,
-    "sop_signoff_due": 12,
-    "erp_code_clash": 13,
-    "erp_currency_mismatch": 14,
-    "cross_erp_opportunity": 15,
-    "supplier_risk_high": 16,
-    "sole_source_short": 17,
-    "order_below_minimum": 18,
-    "standing_grant_run": 19,
-    "demand_basis_switch": 20,
-}
-
-_TITLES = {
-    "buffer_stocked_out": "Buffer stocked out",
-    "buffer_critical": "Buffer critical",
-    "stockout_likely": "Stockout likely",
-    "stockout_at_risk": "Stockout at risk",
-    "expedite_after_stockout": "Expedite after stockout",
-    "expedite_late": "Expedite late",
-    "forecast_bias": "Forecast bias",
-    "release_awaiting_approval": "Release awaiting approval",
-    "transfer_awaiting_release": "Transfer awaiting release",
-    "release_failed": "Release failed",
-    "transfer_failed": "Transfer failed",
-    "erp_push_failed": "ERP push failed",
-    "sop_signoff_due": "S&OP sign-off due",
-    "erp_code_clash": "Same codes in two ERPs",
-    "erp_currency_mismatch": "ERP reports in another currency",
-    "cross_erp_opportunity": "Short in one ERP, excess in the other",
-    "supplier_risk_high": "High-risk supplier",
-    "sole_source_short": "Sole source, short of stock",
-    "order_below_minimum": "Order below supplier minimum",
-    "standing_grant_run": "Standing grant run needs attention",
-    "demand_basis_switch": "Demand basis to review",
-}
-
 
 class ExceptionCounts(BaseModel):
     """The response's row counts: by severity, by stored
@@ -714,86 +678,6 @@ class ExceptionCounts(BaseModel):
     medium: int
     acknowledged: int
     new: int
-
-
-class ExceptionProposal(BaseModel):
-    """The stockout decision that already chose the row's remedy.
-
-    The item-site's current decision of the ``stockout_decisions``
-    read model that answers the row: ``record_kind`` is
-    ``stockout_decision``, the only record kind of this slice,
-    ``record_id`` the decision's id, ``decision`` and ``action`` the
-    decision's own (``action`` null when it has none), ``recorded_at``
-    its ``decided_at`` in UTC, ``recorded_by_name`` its
-    ``decided_by_name`` (null when it has none) and ``reason`` the
-    one line of text for why the decision answers the row.
-    """
-
-    record_kind: Literal["stockout_decision"]
-    record_id: str
-    decision: str
-    action: str | None = None
-    recorded_at: datetime
-    recorded_by_name: str | None = None
-    reason: str
-
-
-class ExceptionRow(BaseModel):
-    """One exception: a row of the triage list.
-
-    ``key`` is the stable ``<kind>:<ref>`` identity; ``item_code``
-    and ``site_code`` are null when the exception is not
-    item-specific; ``view`` is the planner hash that shows it and
-    ``detected_on`` the date the exception was detected.
-    ``first_seen_on`` is the date the key was first captured (null
-    when it has never been captured) and ``new`` is true only when
-    ``first_seen_on`` equals the response's as-of date.
-    """
-
-    kind: str
-    severity: str
-    key: str
-    item_code: str | None = None
-    site_code: str | None = None
-    title: str
-    detail: str
-    view: str
-    detected_on: date
-    acknowledged: bool = False
-    acknowledged_by_name: str | None = None
-    acknowledged_at: str | None = None
-    snooze_until: date | None = None
-    first_seen_on: date | None = None
-    new: bool = False
-    proposal: ExceptionProposal | None = None
-    # The route's include_proposal parameter for this row: read off
-    # the answered row's dict (a key the validation ignores) by the
-    # validator below and kept as private state, so it is part of
-    # neither the model's fields nor its schema, let alone the answer.
-    _include_proposal: bool = PrivateAttr(default=False)
-
-    @model_validator(mode="wrap")
-    def _remember_include_proposal(cls, value, handler):
-        """Remember the route's include_proposal parameter from the
-        answered row's dict, so the serializer can drop the proposal
-        key while it is false."""
-        if isinstance(value, dict):
-            include_proposal = value.get("include_proposal", False)
-        else:
-            include_proposal = getattr(value, "_include_proposal", False)
-        row = handler(value)
-        row._include_proposal = bool(include_proposal)
-        return row
-
-    @model_serializer(mode="wrap")
-    def _serialize(self, handler):
-        """The row's fields, without ``proposal`` while the route's
-        ``include_proposal`` parameter is false (the key stays out of
-        the answer, exactly as before the proposal existed)."""
-        data = handler(self)
-        if not self._include_proposal:
-            data.pop("proposal", None)
-        return data
 
 
 class AckBody(BaseModel):
@@ -839,42 +723,6 @@ class ExceptionResponse(BaseModel):
 def _utcnow() -> datetime:
     """The current UTC time (the tests pin it to test the window)."""
     return datetime.now(UTC)
-
-
-def _as_date(value: object) -> date | None:
-    """A source as-of value (date, datetime or ISO string) as a
-    date, or None when it carries no date."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        try:
-            return date.fromisoformat(value[:10])
-        except ValueError:
-            return None
-    return None
-
-
-def _aware_utc(value: object) -> datetime | None:
-    """A row timestamp (datetime or ISO string) as an aware UTC
-    datetime, or None when it carries no timestamp.
-
-    A naive timestamp is taken as UTC; the comparison window is a
-    UTC timestamp, never the instance time zone.
-    """
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, str):
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-    else:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
 
 
 def _whole_pct(probability: object) -> int | None:
@@ -1360,230 +1208,6 @@ def _sop_signoff_due_rows(
             detected_on=date(today.year, today.month, math.ceil(due_day)),
         )
     ]
-
-
-def _erp_code_clash_rows(clash_rows: list[dict]) -> list[ExceptionRow]:
-    """The erp_code_clash rows of the open clash pairs.
-
-    One row per open row of ``erp_code_clashes`` (``resolved_at``
-    still null, the most recently seen first, then by ``id`` — the
-    order of the one ``list_open`` read): kind "erp_code_clash"
-    (high), the key
-    "erp_code_clash:<refused_source>:<item_code>/<site_code>", the
-    clash's ``item_code`` and ``site_code``, title "Same codes in
-    two ERPs", the detail "<item_code> at <site_code> is held by
-    <held_by>, so <refused_source> rows for it are not loaded.",
-    view "#/settings" and ``detected_on`` the date of
-    ``first_seen_at``.  A row whose codes are not strings or whose
-    ``first_seen_at`` carries no date contributes nothing — nothing
-    here can raise on a hostile row (never a 500).
-    """
-    rows: list[ExceptionRow] = []
-    for clash in clash_rows:
-        if not isinstance(clash, dict):
-            continue
-        item_code = clash.get("item_code")
-        site_code = clash.get("site_code")
-        held_by = clash.get("held_by")
-        refused_source = clash.get("refused_source")
-        if (
-            not isinstance(item_code, str)
-            or not isinstance(site_code, str)
-            or not isinstance(held_by, str)
-            or not isinstance(refused_source, str)
-        ):
-            continue
-        detected_on = _as_date(clash.get("first_seen_at"))
-        if detected_on is None:
-            continue
-        rows.append(
-            ExceptionRow(
-                kind="erp_code_clash",
-                severity="high",
-                key=f"erp_code_clash:{refused_source}:{item_code}/{site_code}",
-                item_code=item_code,
-                site_code=site_code,
-                title=_TITLES["erp_code_clash"],
-                detail=(
-                    f"{item_code} at {site_code} is held by {held_by}, "
-                    f"so {refused_source} rows for it are not loaded."
-                ),
-                view="#/settings",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-def _reporting_currency(stored_settings: dict | None) -> str:
-    """The ``erp.reporting_currency`` setting for one call: the stored
-    value when it is one of the allowed currencies — compared ignoring
-    case, so a stored "usd" reads as "USD" — else the registry
-    default: the currency every ERP is assumed to report in."""
-    setting = get_setting(REPORTING_CURRENCY_KEY)
-    allowed = tuple(value.upper() for value in (setting.allowed or ()))
-    stored = (stored_settings or {}).get(REPORTING_CURRENCY_KEY)
-    if isinstance(stored, str):
-        candidate = stored.strip().upper()
-        if candidate in allowed:
-            return candidate
-    return str(setting.default) if setting is not None else "USD"
-
-
-def _erp_currency_mismatch_rows(
-    currency_rows: list[dict], reporting_currency: str
-) -> list[ExceptionRow]:
-    """The erp_currency_mismatch rows of the stored currency codes.
-
-    One row per stored row of ``erp_source_currencies`` whose
-    ``currency_code`` differs from *reporting_currency* ignoring
-    case: kind "erp_currency_mismatch" (high), the key
-    "erp_currency_mismatch:<source_system>:<currency_code>",
-    ``item_code`` and ``site_code`` null, title "ERP reports in
-    another currency", the detail "<source_system> reports in
-    <currency_code>, but values are added up as <setting>. AIERP does
-    not convert currencies.", view "#/settings" and ``detected_on``
-    the date of ``seen_at``.  A row whose fields are not strings or
-    whose ``seen_at`` carries no date contributes nothing — nothing
-    here can raise on a hostile row (never a 500).
-    """
-    rows: list[ExceptionRow] = []
-    expected = reporting_currency.upper()
-    for currency in currency_rows:
-        if not isinstance(currency, dict):
-            continue
-        source_system = currency.get("source_system")
-        code = currency.get("currency_code")
-        if not isinstance(source_system, str) or not isinstance(code, str):
-            continue
-        code = code.strip().upper()
-        if not code or code == expected:
-            continue
-        detected_on = _as_date(currency.get("seen_at"))
-        if detected_on is None:
-            continue
-        rows.append(
-            ExceptionRow(
-                kind="erp_currency_mismatch",
-                severity="high",
-                key=f"erp_currency_mismatch:{source_system}:{code}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["erp_currency_mismatch"],
-                detail=(
-                    f"{source_system} reports in {code}, but values "
-                    f"are added up as {expected}. AIERP does not "
-                    "convert currencies."
-                ),
-                view="#/settings",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-def _cross_erp_opportunity_rows(answer: dict) -> list[ExceptionRow]:
-    """The cross_erp_opportunity rows of the cross-ERP comparison.
-
-    One row per answer row whose ``opportunity`` is true: kind
-    "cross_erp_opportunity" (medium), the key
-    "cross_erp_opportunity:<source_code>:<target_code>", the short
-    side's ``item_code`` and ``site_code`` null, title "Short in one
-    ERP, excess in the other", the detail "<short source> is short
-    of <short code>, while <excess source> holds excess of <excess
-    code>. AIERP does not move stock between ERPs." — with the
-    "Up to <N> units could move." sentence before the last one when
-    the comparison row's ``suggested_move_units`` is an integer
-    above 0 (N with thousands separators) — (each source the side's
-    ``source_system``: "Acumatica" for ``acumatica`` and "Odoo" for
-    ``odoo``, compared ignoring case, any other non-empty string as
-    stored, or "an ERP" when it is null or empty), view "#/across"
-    and ``detected_on`` the answer's ``as_of``.  A row whose fields
-    are not what the comparison reports contributes nothing — nothing
-    here can raise on a hostile row (never a 500).
-    """
-    if not isinstance(answer, dict):
-        return []
-    detected_on = _as_date(answer.get("as_of"))
-    if detected_on is None:
-        return []
-    answer_rows = answer.get("rows")
-    if not isinstance(answer_rows, list):
-        return []
-    rows: list[ExceptionRow] = []
-    for row in answer_rows:
-        if not isinstance(row, dict) or row.get("opportunity") is not True:
-            continue
-        source_code = row.get("source_code")
-        target_code = row.get("target_code")
-        if not isinstance(source_code, str) or not isinstance(target_code, str):
-            continue
-        sides = row.get("sides")
-        if not isinstance(sides, list):
-            continue
-        short_side = _cross_erp_side(sides, row.get("short_side"))
-        excess_side = _cross_erp_side(sides, row.get("excess_side"))
-        if short_side is None or excess_side is None:
-            continue
-        short_code = short_side.get("item_code")
-        excess_code = excess_side.get("item_code")
-        if not isinstance(short_code, str) or not isinstance(excess_code, str):
-            continue
-        move_units = row.get("suggested_move_units")
-        move_sentence = (
-            f" Up to {move_units:,} units could move."
-            if isinstance(move_units, int)
-            and not isinstance(move_units, bool)
-            and move_units > 0
-            else ""
-        )
-        rows.append(
-            ExceptionRow(
-                kind="cross_erp_opportunity",
-                severity="medium",
-                key=f"cross_erp_opportunity:{source_code}:{target_code}",
-                item_code=short_code,
-                site_code=None,
-                title=_TITLES["cross_erp_opportunity"],
-                detail=(
-                    f"{_cross_erp_source_name(short_side.get('source_system'))} "
-                    f"is short of {short_code}, while "
-                    f"{_cross_erp_source_name(excess_side.get('source_system'))} "
-                    f"holds excess of {excess_code}.{move_sentence} AIERP "
-                    "does not move stock between ERPs."
-                ),
-                view="#/across",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-def _cross_erp_side(sides: list, index: object) -> dict | None:
-    """The side at *index*, or None when the index is not an integer
-    in range (a bool never is one) or the side is not a mapping."""
-    if isinstance(index, bool) or not isinstance(index, int):
-        return None
-    if not 0 <= index < len(sides):
-        return None
-    side = sides[index]
-    return side if isinstance(side, dict) else None
-
-
-def _cross_erp_source_name(source_system: object) -> str:
-    """The side's source system for the detail: "Acumatica" for
-    ``acumatica`` and "Odoo" for ``odoo`` (compared ignoring case),
-    any other non-empty string as stored, or "an ERP" when the side
-    stores none (or stores a value that is not a non-empty
-    string)."""
-    if isinstance(source_system, str) and source_system:
-        lowered = source_system.lower()
-        if lowered == "acumatica":
-            return "Acumatica"
-        if lowered == "odoo":
-            return "Odoo"
-        return source_system
-    return "an ERP"
 
 
 def _supplier_risk_high_rows(answer: dict) -> list[ExceptionRow]:

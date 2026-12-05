@@ -1564,7 +1564,7 @@ def top_ups_by_supplier(horizon_days: int, as_of: date | None = None) -> dict:
     # The import is inside the function: the exceptions module
     # imports this module's builder, so a module-level import of its
     # key would cycle.
-    from app.api.exceptions import ORDER_MINIMUM_DUE_DAYS_KEY
+    from app.inbox.supplier import ORDER_MINIMUM_DUE_DAYS_KEY
 
     with recommendations_memo(), read_once(), one_connection():
         plan = build_supply_plan(horizon_days, as_of)

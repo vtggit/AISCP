@@ -503,7 +503,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
-import numbers
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
@@ -531,6 +530,9 @@ from app.inbox.erp import (
 from app.inbox.erp import (
     reporting_currency as _reporting_currency,
 )
+from app.inbox.grants import (
+    standing_grant_rows_for as _standing_grant_rows_for,
+)
 from app.inbox.rows import (
     KIND_ORDER as _KIND_ORDER,
 )
@@ -546,6 +548,15 @@ from app.inbox.rows import (
 )
 from app.inbox.rows import (
     aware_utc as _aware_utc,
+)
+from app.inbox.supplier import (
+    order_below_minimum_rows as _order_below_minimum_rows,
+)
+from app.inbox.supplier import (
+    sole_source_short_rows as _sole_source_short_rows,
+)
+from app.inbox.supplier import (
+    supplier_risk_high_rows as _supplier_risk_high_rows,
 )
 from app.numeric import finite_number as _finite_number
 from app.recommend.cross_erp import cross_erp_items
@@ -637,15 +648,10 @@ BASIS_SWITCH_MIN_PERIODS_KEY = "exceptions.basis_switch_min_periods"
 FORECAST_BIAS_PERIODS_KEY = "exceptions.forecast_bias_periods"
 FORECAST_BIAS_THRESHOLD_KEY = "exceptions.forecast_bias_threshold"
 FORECAST_BIAS_MIN_PERIODS_KEY = "exceptions.forecast_bias_min_periods"
-ORDER_MINIMUM_DUE_DAYS_KEY = "exceptions.order_minimum_due_days"
 RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
 SOP_SIGNOFF_DAY_KEY = "exceptions.sop_signoff_day"
 STANDING_GRANTS_ENABLED_KEY = "erp.standing_grants_enabled"
 DEMAND_BASIS_KEY = "replenishment.demand_basis"
-
-# One daily sync plus two hours: a standing grant whose time is
-# more than this many hours before the current UTC time is idle.
-STANDING_GRANT_IDLE_HOURS = 26
 
 _plan_releases_repo = PlanReleasePostgresRepository()
 _open_purchase_lines_repo = OpenPurchaseLinePostgresRepository()
@@ -1208,425 +1214,6 @@ def _sop_signoff_due_rows(
             detected_on=date(today.year, today.month, math.ceil(due_day)),
         )
     ]
-
-
-def _supplier_risk_high_rows(answer: dict) -> list[ExceptionRow]:
-    """The supplier_risk_high rows of the supplier risk rating.
-
-    One row per rating entry whose ``risk`` is "high": kind
-    "supplier_risk_high" (medium), the key
-    "supplier_risk_high:<supplier_code>", ``item_code`` and
-    ``site_code`` null, title "High-risk supplier", the detail
-    "<name> is the only supplier of <N> item(s) and <reasons>."
-    (the name the entry's ``supplier_name``, else its
-    ``supplier_code``, N the entry's ``sole_source_items``, written
-    "item" when it is 1, and the reasons "delivers late" when the
-    entry is ``late`` and "has variable lead times" when it is
-    ``variable``, joined by " and " when both), view "#/suppliers"
-    and ``detected_on`` the answer's ``as_of``.  A row whose fields
-    are not what the rating reports contributes nothing — nothing
-    here can raise on a hostile row (never a 500).
-    """
-    if not isinstance(answer, dict):
-        return []
-    detected_on = _as_date(answer.get("as_of"))
-    if detected_on is None:
-        return []
-    suppliers = answer.get("suppliers")
-    if not isinstance(suppliers, list):
-        return []
-    rows: list[ExceptionRow] = []
-    for entry in suppliers:
-        if not isinstance(entry, dict) or entry.get("risk") != "high":
-            continue
-        supplier_code = entry.get("supplier_code")
-        if not isinstance(supplier_code, str) or not supplier_code:
-            continue
-        name = entry.get("supplier_name")
-        if not isinstance(name, str) or not name:
-            name = supplier_code
-        count = entry.get("sole_source_items")
-        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
-            continue
-        items = "1 item" if count == 1 else f"{count} items"
-        reasons = []
-        if entry.get("late"):
-            reasons.append("delivers late")
-        if entry.get("variable"):
-            reasons.append("has variable lead times")
-        detail = f"{name} is the only supplier of {items}"
-        if reasons:
-            detail += f" and {' and '.join(reasons)}"
-        detail += "."
-        rows.append(
-            ExceptionRow(
-                kind="supplier_risk_high",
-                severity="medium",
-                key=f"supplier_risk_high:{supplier_code}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["supplier_risk_high"],
-                detail=detail,
-                view="#/suppliers",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-def _whole_text(value: object) -> str:
-    """A number's text, a whole number's trailing ``.0`` dropped."""
-    if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        return str(value)
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return str(value)
-    if number.is_integer():
-        return str(int(number))
-    return str(value)
-
-
-def _sole_source_short_rows(answer: dict) -> list[ExceptionRow]:
-    """The sole_source_short rows of the second-source answer.
-
-    One row per entry whose ``supplier_risk`` is "high", whose
-    ``candidates`` hold no candidate with a ``basis`` of "terms"
-    and whose ``bridge_short_units`` is a number above 0: kind
-    "sole_source_short", severity "high" when the entry has no
-    candidates at all and "medium" otherwise, the key
-    "sole_source_short:<item_code>", the entry's ``item_code`` and
-    ``site_code`` null, title "Sole source, short of stock", the
-    detail "<item_code> comes only from <name>, rated high risk,
-    and no other supplier has terms for it. Holding <bridge_units>
-    units would cover <bridge_days> days; on hand is short by
-    <bridge_short_units>." (the name the entry's ``supplier_name``,
-    else its ``supplier_code``) plus " Suppliers of similar items
-    to approach: <N>." when the entry has N candidates, or " No
-    supplier of similar items found." when it has none, view
-    "#/suppliers" and ``detected_on`` the answer's ``as_of``.  A
-    row whose fields are not what the answer reports contributes
-    nothing — nothing here can raise on a hostile row (never a
-    500).
-    """
-    if not isinstance(answer, dict):
-        return []
-    detected_on = _as_date(answer.get("as_of"))
-    if detected_on is None:
-        return []
-    items = answer.get("items")
-    if not isinstance(items, list):
-        return []
-    rows: list[ExceptionRow] = []
-    for entry in items:
-        if not isinstance(entry, dict) or entry.get("supplier_risk") != "high":
-            continue
-        item_code = entry.get("item_code")
-        if not isinstance(item_code, str) or not item_code:
-            continue
-        supplier_code = entry.get("supplier_code")
-        if not isinstance(supplier_code, str) or not supplier_code:
-            continue
-        name = entry.get("supplier_name")
-        if not isinstance(name, str) or not name:
-            name = supplier_code
-        candidates = entry.get("candidates")
-        if not isinstance(candidates, list):
-            candidates = []
-        if any(
-            isinstance(candidate, dict) and candidate.get("basis") == "terms"
-            for candidate in candidates
-        ):
-            continue
-        short_units = _finite_number(entry.get("bridge_short_units"))
-        if short_units is None or short_units <= 0:
-            continue
-        bridge_units = _finite_number(entry.get("bridge_units"))
-        bridge_days = _finite_number(entry.get("bridge_days"))
-        if bridge_units is None or bridge_days is None:
-            continue
-        detail = (
-            f"{item_code} comes only from {name}, rated high risk, "
-            f"and no other supplier has terms for it. Holding "
-            f"{_whole_text(bridge_units)} units would cover "
-            f"{_whole_text(bridge_days)} days; on hand is short by "
-            f"{_whole_text(short_units)}."
-        )
-        if candidates:
-            detail += f" Suppliers of similar items to approach: {len(candidates)}."
-        else:
-            detail += " No supplier of similar items found."
-        rows.append(
-            ExceptionRow(
-                kind="sole_source_short",
-                severity="high" if not candidates else "medium",
-                key=f"sole_source_short:{item_code}",
-                item_code=item_code,
-                site_code=None,
-                title=_TITLES["sole_source_short"],
-                detail=detail,
-                view="#/suppliers",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-def _money(value: float) -> str:
-    """A number as dollars and cents, thousands separated:
-    ``$1,800.00``."""
-    return f"${value:,.2f}"
-
-
-def _plan_money(value: object) -> float | None:
-    """A plan amount (int, float or Decimal) as a finite float, None
-    for anything else — the plan answers its money as Decimals, which
-    ``_finite_number`` does not take."""
-    if isinstance(value, bool) or not isinstance(value, (numbers.Real, Decimal)):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _order_below_minimum_rows(
-    stored_settings: dict | None, plan: object
-) -> list[ExceptionRow]:
-    """The order_below_minimum rows of the order plan's answer.
-
-    One row per supplier group of the plan that carries a
-    ``minimum`` and a ``shortfall`` above 0 and holds a line whose
-    ``due_in_days`` is at most the
-    ``exceptions.order_minimum_due_days`` system setting (the
-    stored value when it is a number within the setting's bounds,
-    else the registry default — a failed settings read reads the
-    default too): kind "order_below_minimum", severity "high" when
-    one of the group's lines has a ``due_in_days`` of 0, else
-    "medium", the key
-    "order_below_minimum:<source_system>:<supplier_code>",
-    ``item_code`` and ``site_code`` null, title "Order below
-    supplier minimum", the detail "The order to <name> comes to
-    <total_value>, <shortfall> below its minimum of <minimum>;
-    <item_code> at <site_code> must be ordered by <order_by>."
-    (the name the group's ``name``, else its ``supplier_code``; the
-    line named the group's first — its lines are ordered by
-    ``due_in_days``, then item, then site — the amounts dollars and
-    cents with thousands separators, ``order_by`` read
-    ``YYYY-MM-DD``), view "#/orders" and ``detected_on`` the
-    plan's ``as_of`` (the plan's ``as_of`` is the rows'
-    ``detected_on`` only, never the response's ``as_of``).  A group
-    without a supplier has no minimum, so it never qualifies, and a
-    group whose fields are not what the plan reports contributes
-    nothing — nothing here can raise on a hostile row (never a
-    500).
-    """
-    due_days = setting_value(stored_settings, ORDER_MINIMUM_DUE_DAYS_KEY)
-    if not isinstance(plan, dict):
-        return []
-    detected_on = _as_date(plan.get("as_of"))
-    if detected_on is None:
-        return []
-    suppliers = plan.get("suppliers")
-    if not isinstance(suppliers, list):
-        return []
-    rows: list[ExceptionRow] = []
-    for group in suppliers:
-        if not isinstance(group, dict):
-            continue
-        supplier_code = group.get("supplier_code")
-        if not isinstance(supplier_code, str) or not supplier_code:
-            continue
-        source_system = group.get("source_system")
-        if not isinstance(source_system, str) or not source_system:
-            continue
-        total_value = _plan_money(group.get("total_value"))
-        minimum = _plan_money(group.get("minimum"))
-        shortfall = _plan_money(group.get("shortfall"))
-        if total_value is None or minimum is None or shortfall is None:
-            continue
-        if shortfall <= 0:
-            continue
-        lines = group.get("lines")
-        if not isinstance(lines, list) or not lines:
-            continue
-        first_line = lines[0]
-        if not isinstance(first_line, dict):
-            continue
-        item_code = first_line.get("item_code")
-        site_code = first_line.get("site_code")
-        if not isinstance(item_code, str) or not item_code:
-            continue
-        if not isinstance(site_code, str) or not site_code:
-            continue
-        order_by = _as_date(first_line.get("order_by"))
-        if order_by is None:
-            continue
-        due_in = [
-            _plan_money(line.get("due_in_days"))
-            for line in lines
-            if isinstance(line, dict)
-        ]
-        if not any(due is not None and due <= due_days for due in due_in):
-            continue
-        severity = "high" if any(due == 0 for due in due_in) else "medium"
-        name = group.get("name")
-        if not isinstance(name, str) or not name:
-            name = supplier_code
-        detail = (
-            f"The order to {name} comes to {_money(total_value)}, "
-            f"{_money(shortfall)} below its minimum of "
-            f"{_money(minimum)}; {item_code} at {site_code} must be "
-            f"ordered by {order_by.isoformat()}."
-        )
-        rows.append(
-            ExceptionRow(
-                kind="order_below_minimum",
-                severity=severity,
-                key=f"order_below_minimum:{source_system}:{supplier_code}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["order_below_minimum"],
-                detail=detail,
-                view="#/orders",
-                detected_on=detected_on,
-            )
-        )
-    return rows
-
-
-# The two processes a standing grant covers, and the name each
-# reads in a detail of this kind — the order plan and transfers.
-_STANDING_GRANT_PROCESS_NAMES = {
-    "order_plan_release": "the order plan",
-    "transfer_release": "transfers",
-}
-
-
-def _standing_grant_reason(run: dict) -> str:
-    """The run's stored reason as the detail names it — an empty
-    string while the run stored none (never the word for null)."""
-    reason = run.get("reason")
-    return reason if isinstance(reason, str) else ""
-
-
-def _standing_grant_rows_for(
-    process: str, grant: object, run: object, now: datetime
-) -> list[ExceptionRow]:
-    """The rows of one in-force grant: its latest run's run row and
-    the idle row, when due (the module function's docstring states
-    the rule).
-
-    A hostile stored row contributes nothing: a run under another
-    grant, a run without a parseable time, a ``left_out`` that is
-    not a list and a grant without a parseable ``created_at`` all
-    keep their pieces out — nothing here can raise on a stored row
-    (never a 500).
-    """
-    name = _STANDING_GRANT_PROCESS_NAMES.get(process)
-    if not isinstance(grant, dict) or name is None:
-        return []
-    grant_id = grant.get("id")
-    created_at = _aware_utc(grant.get("created_at"))
-    run_under_grant = (
-        run
-        if isinstance(run, dict)
-        and grant_id is not None
-        and run.get("grant_id") == grant_id
-        else None
-    )
-    started_at = (
-        _aware_utc(run_under_grant.get("started_at"))
-        if run_under_grant is not None
-        else None
-    )
-    rows: list[ExceptionRow] = []
-    if run_under_grant is not None and started_at is not None:
-        outcome = run_under_grant.get("outcome")
-        left_out = run_under_grant.get("left_out")
-        held_back = (
-            outcome == "released" and isinstance(left_out, list) and len(left_out) > 0
-        )
-        if outcome == "failed" or outcome == "skipped" or held_back:
-            time_text = f"{started_at:%Y-%m-%d %H:%M} UTC"
-            if outcome == "failed":
-                severity = "high"
-                detail = (
-                    f"The standing grant for {name} failed at "
-                    f"{time_text}: {_standing_grant_reason(run_under_grant)}."
-                )
-            elif outcome == "skipped":
-                severity = "medium"
-                detail = (
-                    f"The standing grant for {name} sent nothing at "
-                    f"{time_text}: {_standing_grant_reason(run_under_grant)}."
-                )
-            else:
-                failed = sum(
-                    1
-                    for entry in left_out
-                    if isinstance(entry, dict)
-                    and entry.get("reason") == "release_error"
-                )
-                held = len(left_out) - failed
-                severity = "high" if failed > 0 else "medium"
-                documents = run_under_grant.get("documents")
-                detail = (
-                    f"The standing grant for {name} sent "
-                    f"{documents if isinstance(documents, int) else 0} "
-                    f"document(s) at {time_text}"
-                )
-                if held > 0:
-                    detail += f" and held {held} back over its limits"
-                if failed > 0:
-                    detail += f"; {failed} failed to release"
-                detail += "."
-            rows.append(
-                ExceptionRow(
-                    kind="standing_grant_run",
-                    severity=severity,
-                    key=f"standing_grant_run:{run_under_grant.get('id')}",
-                    item_code=None,
-                    site_code=None,
-                    title=_TITLES["standing_grant_run"],
-                    detail=detail,
-                    view="#/releases",
-                    detected_on=started_at.date(),
-                )
-            )
-    # The grant's time: the later of the grant's created_at and the
-    # latest run's started_at under the grant, or created_at alone
-    # while the process has no run under the grant.
-    if run_under_grant is not None and started_at is not None:
-        grant_time = started_at
-        if created_at is not None and created_at > started_at:
-            grant_time = created_at
-    else:
-        grant_time = created_at
-    if grant_time is None:
-        return rows
-    if now - grant_time > timedelta(hours=STANDING_GRANT_IDLE_HOURS):
-        idle_run_id = run_under_grant.get("id") if run_under_grant is not None else 0
-        rows.append(
-            ExceptionRow(
-                kind="standing_grant_run",
-                severity="high",
-                key=f"standing_grant_run:idle:{grant_id}:{idle_run_id}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["standing_grant_run"],
-                detail=(
-                    f"The standing grant for {name} has not run since "
-                    f"{grant_time:%Y-%m-%d %H:%M} UTC."
-                ),
-                view="#/releases",
-                detected_on=(
-                    grant_time + timedelta(hours=STANDING_GRANT_IDLE_HOURS)
-                ).date(),
-            )
-        )
-    return rows
 
 
 def _standing_grant_run_rows(

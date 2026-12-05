@@ -29,6 +29,7 @@ from app.api import exceptions as api_exceptions
 from app.api import supply_plan as supply_plan_module
 from app.ddmrp.zones import setting_value
 from app.inbox import execution, sop
+from app.supply import plan_lines
 
 # Far from the real clock, so the windows never depend on the day
 # the test runs.
@@ -495,12 +496,10 @@ def test_issue1786_freeform(monkeypatch) -> None:
     # reads its rounding step.
     for lot_size in (float("inf"), float("nan"), 10**400):
         assert (
-            supply_plan_module._arithmetic(100, "EOQ", {"lot_size": lot_size}, [], 100)
+            plan_lines.arithmetic(100, "EOQ", {"lot_size": lot_size}, [], 100)
             == "raw 100 (EOQ): 100"
         )
     assert (
-        supply_plan_module._arithmetic(
-            246, "EOQ", {"lot_size": 25.0}, ["rounded_to_lot"], 250
-        )
+        plan_lines.arithmetic(246, "EOQ", {"lot_size": 25.0}, ["rounded_to_lot"], 250)
         == "raw 246 (EOQ) → rounded to lot 25: 250"
     )

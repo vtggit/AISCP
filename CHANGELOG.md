@@ -530,6 +530,9 @@ code is the authority for details.
   variables, CA-bundle paths, request timeouts, and CA-bundle readability checks (#1762).
 - The backend now shares its two finite-number coercions, replacing the duplicated local copies in its
   API, feed, supply, and recommendation modules (#1771).
+- The exceptions inbox's row model and ERP rows moved out of the router (#1775).
+- The exceptions inbox's supplier and standing-grant rows moved out of the exceptions router into
+  dedicated modules (#1777).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -585,6 +588,8 @@ code is the authority for details.
   same control when the view re-renders, without focusing a control that is now disabled (#1734).
 - Request validation errors now answer 422 with values a JSON response cannot carry, such as NaN,
   infinity, and lone surrogates, rendered as text instead of 500 (#1767).
+- Requests with a JSON body holding a lone surrogate, and inventory-item create or update requests with
+  a NUL byte in a text field, now answer 422 instead of 500 (#1769).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

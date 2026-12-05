@@ -113,7 +113,8 @@ INTER_SPANS_WITH_DEMAND = 35
 # 1 on_hand + 1 open_purchase_lines + 1 settings + 1 history_for_all +
 # 1 counted overrides + 1 empirical adoptions — the adoptions read
 # once for the call, whatever the number of item-sites.
-FIXED_STATEMENTS = 11
+# + 1 in-flight plan release read + 1 in-flight transfer release read.
+FIXED_STATEMENTS = 13
 
 
 def _fixed_date():

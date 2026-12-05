@@ -51,7 +51,8 @@ Z95 = statistics.NormalDist().inv_cdf(0.95)  # 1.644854
 # 1 on_hand + 1 open_purchase_lines + 1 settings + 1 history_for_all +
 # 1 counted overrides (issue #453 added the on_hand and
 # open_purchase_lines reads.
-FIXED_STATEMENTS = 10
+# + 1 in-flight plan release read + 1 in-flight transfer release read.
+FIXED_STATEMENTS = 12
 
 
 def _fixed_date():

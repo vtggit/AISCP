@@ -70,7 +70,8 @@ ITEM_C, SITE_C = "ITEM-C", "S3"
 # lines, and the pair's counted overrides, counted signals and 30-day
 # history (2).  This slice adds no statement to either route, so one
 # call of the route still runs exactly these.
-BY_KEY_STATEMENTS = 17
+# + 1 in-flight plan release read + 1 in-flight transfer release read.
+BY_KEY_STATEMENTS = 19
 
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 

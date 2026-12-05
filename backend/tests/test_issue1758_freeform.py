@@ -1,7 +1,7 @@
 """Issue #1758 proof: the in-flight read lists the rows that can be in flight.
 
 ``app.aggregate.projection._in_flight_release_lines`` keeps its name,
-signature, connection and row shape — every column, as dicts, newest
+signature and row shape — every column, as dicts, newest
 first (``created_at DESC, id DESC``) — and its SELECT now keeps only
 the stored rows that can be in flight: ``outcome`` in
 ``projection._IN_FLIGHT_OUTCOMES``, a non-null ``order_nbr`` and an
@@ -21,8 +21,8 @@ with ``erp_status`` "Open" (the three that can be in flight);
 "error", "pending" and "aborted" with an order number.  Among the
 proof's rows, ``_in_flight_release_lines(None)`` returns exactly the
 three that can be in flight, newest first, with their stored columns,
-and a stand-in connection that records the read's executed statement
-and hands back no rows proves the two tuples are bound as query
+and a stand-in cursor that records the read's executed statement and
+hands back no rows proves the two tuples are bound as query
 parameters, never written into the SQL; the proof deletes its rows at
 the end, even when an assertion fails.
 """
@@ -116,10 +116,10 @@ def _stored_proof_rows(conn) -> list[dict]:
 
 
 def _recorded_execute(monkeypatch) -> list:
-    """A recording stand-in for the read's own ``psycopg2.connect``.
+    """A recording stand-in for the read's ``get_cursor``.
 
-    Bound to the import-time binding ``projection._psycopg2_connect``,
-    it answers the read's one cursor with a recorder that stores each
+    Bound to the import-time binding ``projection.get_cursor``, it
+    answers the read's one cursor with a recorder that stores each
     executed statement with its bound parameters and hands back no
     rows: the parameter passing is proven without touching the
     database.
@@ -139,16 +139,7 @@ def _recorded_execute(monkeypatch) -> list:
         def fetchall(self):
             return []
 
-    class _Connection:
-        def cursor(self, cursor_factory=None):
-            return _Cursor()
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(
-        projection, "_psycopg2_connect", lambda **_kwargs: _Connection()
-    )
+    monkeypatch.setattr(projection, "get_cursor", lambda: _Cursor())
     return recorded
 
 

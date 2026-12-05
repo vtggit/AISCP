@@ -21,8 +21,9 @@ item-site without a unit cost contributes zero and is counted in
 ``item_sites_without_unit_cost``.
 
 The in-flight releases join the supply: one ``plan_releases`` read
-(through the module-level ``_in_flight_release_lines``, on its own
-connection) lists the rows that can be in flight — the stored rows
+(through the module-level ``_in_flight_release_lines``, through
+``get_cursor`` like the setup's other reads) lists the rows that can
+be in flight — the stored rows
 whose ``outcome`` is "created" or "exists", whose ``erp_status`` is
 null or none of ``FINAL_ERP_STATUSES`` (a finished or canceled
 release is not in flight) and whose ``order_nbr`` is non-null — and a
@@ -199,10 +200,9 @@ import statistics
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
-import psycopg2.extras
-from psycopg2 import connect as _psycopg2_connect
+import psycopg2.extensions
 
-from app.db.connection import get_connection_params
+from app.db.connection import get_cursor
 from app.forecast.overrides import counted_overrides
 from app.forecast.signals import counted_signals
 from app.recommend.reorder import (
@@ -441,28 +441,21 @@ def _in_flight_release_lines(as_of: date | None) -> list[dict]:
     date when None); the setup resolves it and clamps the rows'
     arrival against the start date.
 
-    The read runs on its own connection, opened through the
-    import-time binding of ``psycopg2.connect`` with the same
-    parameters ``app.db.connection.get_connection_params`` resolves:
-    the setup's other reads are the ones the fixed-statement
-    proofs instrument by patching ``psycopg2.connect`` at call time,
-    and this read is outside that measurement.
+    The read runs through ``get_cursor``, as the setup's other reads
+    do: inside a ``one_connection()`` block it shares the block's
+    connection, and in a request the connection pool bounds it.
     It issues one read and writes nothing.
     """
-    conn = _psycopg2_connect(**get_connection_params())
-    try:
-        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT * FROM plan_releases"
-                " WHERE outcome = ANY(%s)"
-                " AND order_nbr IS NOT NULL"
-                " AND (erp_status IS NULL OR erp_status <> ALL(%s))"
-                " ORDER BY created_at DESC, id DESC",
-                (_ArrayTuple(_IN_FLIGHT_OUTCOMES), _ArrayTuple(FINAL_ERP_STATUSES)),
-            )
-            return [dict(row) for row in cur.fetchall()]
-    finally:
-        conn.close()
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT * FROM plan_releases"
+            " WHERE outcome = ANY(%s)"
+            " AND order_nbr IS NOT NULL"
+            " AND (erp_status IS NULL OR erp_status <> ALL(%s))"
+            " ORDER BY created_at DESC, id DESC",
+            (_ArrayTuple(_IN_FLIGHT_OUTCOMES), _ArrayTuple(FINAL_ERP_STATUSES)),
+        )
+        return [dict(row) for row in cur.fetchall()]
 
 
 def _signal_day_shares(

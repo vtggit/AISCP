@@ -1,0 +1,40 @@
+# AIERP guidance: the stages AIERP moves through, and the gate that ends each one.
+#
+# Source: a review of the whole project on 2026-11-24 found no consolidation or first-live-use
+# milestone, and a vision that read as a register of decisions rather than a staged roadmap with
+# exit gates. The operator started the consolidation on 2026-11-25. The model (model:claude)
+# recorded the stages and their gates on 2026-12-05 under the operator's delegation. When first
+# live use starts stays the operator's decision.
+scope: AIERP
+area: stages-and-exit-gates
+title: "Stages and exit gates"
+summary: "The wedge and the planning layers decided below were built breadth first, one capability at a time. A review of the whole project on 2026-11-24 found that the breadth had outrun live use: on the QA instance, seven of the newer workflow tables had no rows. From here AIERP moves through three stages. Each one ends at a gate that can be checked, not at a date."
+items:
+  - key: AIERP-R-6
+    type: roadmap
+    title: "Consolidation, and the gate that ends it"
+    statement: "Consolidation (operator direction, 2026-11-25). Slices that keep behaviour and make the code easier to change, and fixes for the defects found on the way. The gate: the routers and views the review named as too large are split into modules (the exceptions, supply plan, DDMRP, forecast and OData routers, and the settings and demand views); every helper the review found copied word for word between modules has one shared definition; and seeded end-to-end journeys for the order plan, the exceptions inbox and the work queue pass in CI against the real backend."
+    decided:
+      by: model:claude
+      date: 2026-12-05
+      under: "the operator's direction of 2026-11-25"
+
+  - key: AIERP-R-7
+    type: roadmap
+    title: "Validation, and the gate that ends it"
+    statement: "Validation. Every workflow a planner completes in AIERP is done once, end to end, on the QA instance against the demo ERPs: the planner, excess and stockout decisions, exception acknowledgements, DDMRP adjustments, override proposals, empirical adoptions, parameter write-backs, and purchase and transfer releases. It can start before consolidation's gate is met. The gate: each workflow leaves its stored records, each write-back and release shows in the ERP it went to, and every defect the pass finds is fixed."
+    decided:
+      by: model:claude
+      date: 2026-12-05
+      under: delegation
+
+  - key: AIERP-R-8
+    type: roadmap
+    title: "First live use waits for the instance policy and the operator"
+    statement: "First live use. It needs the instance policy that the standing decision on live customer data waits for, and it starts when the operator decides."
+    authority: executive
+    derives_from: [AIERP-D-7]
+    decided:
+      by: model:claude
+      date: 2026-12-05
+      under: delegation

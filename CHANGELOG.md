@@ -549,6 +549,8 @@ code is the authority for details.
   opening their own (#1792).
 - The supply plan's line builders moved out of the router into a separate module (#1795).
 - DDMRP API models moved out of the router into a dedicated module (#1799).
+- The parameter write-back confirm now uses at most one Odoo client for its writable Odoo pairs and
+  closes it when the confirm returns or raises (#1800).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

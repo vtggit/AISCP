@@ -427,6 +427,8 @@ code is the authority for details.
   generated ID is used (#1671).
 - The specs now share one sign-in module (`app/tests/session.js`) for the mocked auth answers and the
   sign-in flow (#1780).
+- A shared module of tagged seeders for backend proofs writes item-site, demand, lead-time and on-hand
+  rows through the caller's cursor and deletes them by tag (#1794).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

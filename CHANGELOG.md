@@ -425,6 +425,10 @@ code is the authority for details.
 - Each log line now carries a request ID, and client-supplied `X-Request-ID` values are kept only when
   the whole value is 1 to 64 characters of letters, digits, dot, underscore, or hyphen; otherwise a
   generated ID is used (#1671).
+- The specs now share one sign-in module (`app/tests/session.js`) for the mocked auth answers and the
+  sign-in flow (#1780).
+- A shared module of tagged seeders for backend proofs writes item-site, demand, lead-time and on-hand
+  rows through the caller's cursor and deletes them by tag (#1794).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a
@@ -535,6 +539,11 @@ code is the authority for details.
 - The exceptions inbox's row model and ERP rows moved out of the router (#1775).
 - The exceptions inbox's supplier and standing-grant rows moved out of the exceptions router into
   dedicated modules (#1777).
+- The exceptions inbox's planning and forecast rows are now built from dedicated inbox modules, with no
+  change to their behavior (#1783).
+- The exceptions inbox's execution and S&OP rows are now built from dedicated inbox modules, and the
+  supply-plan summary counts transfers awaiting release with the inbox's own rule instead of a copy of
+  it, with no change to their behavior (#1786).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

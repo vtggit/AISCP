@@ -425,6 +425,8 @@ code is the authority for details.
 - Each log line now carries a request ID, and client-supplied `X-Request-ID` values are kept only when
   the whole value is 1 to 64 characters of letters, digits, dot, underscore, or hyphen; otherwise a
   generated ID is used (#1671).
+- The specs now share one sign-in module (`app/tests/session.js`) for the mocked auth answers and the
+  sign-in flow (#1780).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

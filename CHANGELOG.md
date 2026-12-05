@@ -537,6 +537,8 @@ code is the authority for details.
 - The exceptions inbox's row model and ERP rows moved out of the router (#1775).
 - The exceptions inbox's supplier and standing-grant rows moved out of the exceptions router into
   dedicated modules (#1777).
+- The exceptions inbox's planning and forecast rows are now built from dedicated inbox modules, with no
+  change to their behavior (#1783).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

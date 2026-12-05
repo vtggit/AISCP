@@ -504,7 +504,6 @@ import contextlib
 import logging
 import math
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
@@ -530,8 +529,31 @@ from app.inbox.erp import (
 from app.inbox.erp import (
     reporting_currency as _reporting_currency,
 )
+from app.inbox.forecast import (
+    FORECAST_BIAS_MIN_PERIODS_KEY,
+    FORECAST_BIAS_PERIODS_KEY,
+    FORECAST_BIAS_THRESHOLD_KEY,
+)
+from app.inbox.forecast import (
+    basis_switch_rows as _basis_switch_rows,
+)
+from app.inbox.forecast import (
+    forecast_bias as _forecast_bias,  # noqa: F401
+)
+from app.inbox.forecast import (
+    forecast_rows as _forecast_rows,
+)
 from app.inbox.grants import (
     standing_grant_rows_for as _standing_grant_rows_for,
+)
+from app.inbox.planning import (
+    ddmrp_rows as _ddmrp_rows,
+)
+from app.inbox.planning import (
+    expedite_rows as _expedite_rows,
+)
+from app.inbox.planning import (
+    stockout_rows as _stockout_rows,
 )
 from app.inbox.rows import (
     KIND_ORDER as _KIND_ORDER,
@@ -558,7 +580,7 @@ from app.inbox.supplier import (
 from app.inbox.supplier import (
     supplier_risk_high_rows as _supplier_risk_high_rows,
 )
-from app.numeric import finite_number as _finite_number
+from app.numeric import finite_number as _finite_number  # noqa: F401
 from app.recommend.cross_erp import cross_erp_items
 from app.recommend.expedite import expedite_list
 from app.recommend.reorder import recommendations_memo
@@ -610,7 +632,6 @@ from app.repositories.supplier_order_minimums_postgres_repository import (
 from app.repositories.transfer_releases_postgres_repository import (
     TransferReleasePostgresRepository,
 )
-from app.settings.registry import get_setting
 from app.stats.demand import default_as_of
 
 logger = logging.getLogger(__name__)
@@ -632,26 +653,24 @@ _PUSHS_READ_LIMIT = 10_000
 # is never truncated by the pagination.
 _TRANSFERS_READ_LIMIT = 200
 
-# The system settings the forecast-bias measure and filter apply:
-# how many of the latest forecast periods, each forecast one period
-# ahead, the measure runs over, the absolute bias at or above which
-# an item-site is an exception and the fewest compared forecast
-# periods it needs first.  The demand-basis-switch settings: the
-# fewest periods, one period ahead, the basis measure must compare
-# before the inbox proposes switching the basis and the margin, in
-# points nearer what sold, one period ahead, the basis not in use
-# must have been; and the demand basis the reorder points are built
-# on, the basis the switch reads its in-use basis from.  A missing
-# or out-of-range stored value falls back to the registry default.
-BASIS_SWITCH_MARGIN_KEY = "exceptions.basis_switch_margin"
-BASIS_SWITCH_MIN_PERIODS_KEY = "exceptions.basis_switch_min_periods"
-FORECAST_BIAS_PERIODS_KEY = "exceptions.forecast_bias_periods"
-FORECAST_BIAS_THRESHOLD_KEY = "exceptions.forecast_bias_threshold"
-FORECAST_BIAS_MIN_PERIODS_KEY = "exceptions.forecast_bias_min_periods"
+# The exceptions.release_approval_days system setting: how many
+# days a released order or an in-flight transfer may wait for
+# approval in the ERP before it appears in the exceptions inbox
+# (a missing or out-of-range stored value falls back to the
+# registry default).
 RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
+
+# The exceptions.sop_signoff_day system setting: the day of the
+# month at or above which the current month's missing S&OP
+# sign-off appears in the exceptions inbox (a missing or
+# out-of-range stored value falls back to the registry default).
 SOP_SIGNOFF_DAY_KEY = "exceptions.sop_signoff_day"
+
+# The erp.standing_grants_enabled system setting: the switch the
+# standing-grant rows read from the stored system settings,
+# stored false, that turns the standing grants off (a missing
+# stored value, or one that is not a boolean, counts as on).
 STANDING_GRANTS_ENABLED_KEY = "erp.standing_grants_enabled"
-DEMAND_BASIS_KEY = "replenishment.demand_basis"
 
 _plan_releases_repo = PlanReleasePostgresRepository()
 _open_purchase_lines_repo = OpenPurchaseLinePostgresRepository()
@@ -731,15 +750,6 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def _whole_pct(probability: object) -> int | None:
-    """A 0..1 probability as a whole percent (0.83 -> 83)."""
-    try:
-        value = float(probability)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return int(round(value * 100))
-
-
 def _ddmrp_source() -> tuple[date, list[dict]]:
     """The DDMRP source: the plan the DDMRP plan route builds.
 
@@ -752,144 +762,6 @@ def _ddmrp_source() -> tuple[date, list[dict]]:
     with get_cursor() as cur:
         as_of = default_as_of(cur)
     return as_of, ddmrp_plan_as_of(as_of)["rows"]
-
-
-def _ddmrp_rows(as_of: date, plan_rows: list[dict]) -> list[ExceptionRow]:
-    """The exception rows of the DDMRP plan's buffer rows."""
-    rows: list[ExceptionRow] = []
-    for plan_row in plan_rows:
-        status = plan_row.get("on_hand_status")
-        if status == "stocked_out":
-            kind = "buffer_stocked_out"
-        elif status == "critical":
-            kind = "buffer_critical"
-        else:
-            continue
-        item_code = plan_row.get("item_code")
-        site_code = plan_row.get("site_code")
-        ref = f"{item_code}/{site_code}"
-        on_hand = plan_row.get("on_hand")
-        pct = plan_row.get("on_hand_pct_of_red")
-        if pct is None:
-            detail = f"on hand {on_hand:g}"
-        else:
-            detail = f"on hand {on_hand:g} ({pct:g}% of top of red)"
-        rows.append(
-            ExceptionRow(
-                kind=kind,
-                severity="high" if status == "stocked_out" else "medium",
-                key=f"{kind}:{ref}",
-                item_code=item_code,
-                site_code=site_code,
-                title=_TITLES[kind],
-                detail=detail,
-                view="#/buffers",
-                detected_on=as_of,
-            )
-        )
-    return rows
-
-
-def _stockout_rows(source_rows: list[dict]) -> list[ExceptionRow]:
-    """The exception rows of the ranked stockout-risk rows."""
-    rows: list[ExceptionRow] = []
-    for row in source_rows:
-        category = row.get("category")
-        if category == "likely":
-            kind = "stockout_likely"
-        elif category == "at_risk":
-            kind = "stockout_at_risk"
-        else:
-            continue
-        item_code = row.get("item_code")
-        site_code = row.get("site_code")
-        ref = f"{item_code}/{site_code}"
-        projected = _as_date(row.get("projected_stockout_on"))
-        pct = _whole_pct(row.get("p_stockout"))
-        if projected is not None:
-            if pct is None:
-                detail = f"projected stockout {projected.isoformat()}"
-            else:
-                detail = f"projected stockout {projected.isoformat()}, {pct}% chance"
-        elif pct is None:
-            detail = "no projected stockout date"
-        else:
-            detail = f"no projected stockout date, {pct}% chance"
-        rows.append(
-            ExceptionRow(
-                kind=kind,
-                severity="high" if category == "likely" else "medium",
-                key=f"{kind}:{ref}",
-                item_code=item_code,
-                site_code=site_code,
-                title=_TITLES[kind],
-                detail=detail,
-                view="#/queue?kind=stockout",
-                detected_on=_as_date(row.get("as_of")),
-            )
-        )
-    return rows
-
-
-def _expedite_rows(payload: dict) -> tuple[date | None, list[ExceptionRow]]:
-    """The exception rows of the expedite lines, with the source's
-    as-of date."""
-    as_of = _as_date(payload.get("as_of"))
-    rows: list[ExceptionRow] = []
-    for line in payload.get("lines") or []:
-        reasons = line.get("reasons") or []
-        if "after_stockout" in reasons:
-            kind = "expedite_after_stockout"
-        elif "late" in reasons:
-            kind = "expedite_late"
-        else:
-            continue
-        order_nbr = line.get("order_nbr")
-        line_nbr = line.get("line_nbr")
-        ref = f"{order_nbr}/{line_nbr}"
-        open_units = line.get("open_units")
-        days_late = line.get("days_late")
-        if days_late is None:
-            detail = f"{open_units:g} units"
-        else:
-            detail = f"{open_units:g} units, {days_late} days late"
-        rows.append(
-            ExceptionRow(
-                kind=kind,
-                severity="high" if "after_stockout" in reasons else "medium",
-                key=f"{kind}:{ref}",
-                item_code=line.get("item_code"),
-                site_code=line.get("site_code"),
-                title=_TITLES[kind],
-                detail=detail,
-                view="#/expedite",
-                detected_on=as_of,
-            )
-        )
-    return as_of, rows
-
-
-def _forecast_bias(value: object) -> float | None:
-    """The item-site's ``effective_bias`` as a finite number, or
-    None when it is not one — a missing measure is never a bias,
-    nor is a non-finite one (nan or infinity: the whole-percent
-    it would round to does not exist).  Booleans are not numbers
-    here: true is not a 100% bias."""
-    if isinstance(value, bool):
-        return None
-    try:
-        bias = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return bias if math.isfinite(bias) else None
-
-
-def _compared_bucket_count(value: object) -> int:
-    """The item-site's ``compared_buckets`` as a count, 0 when it
-    carries no number at all (never a negative)."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        return 0
-    return max(value, 0)
 
 
 def _forecast_bias_accuracy(stored_settings: dict | None) -> dict:
@@ -908,68 +780,6 @@ def _forecast_bias_accuracy(stored_settings: dict | None) -> dict:
     """
     periods = int(setting_value(stored_settings, FORECAST_BIAS_PERIODS_KEY))
     return realised_accuracy(bucket_index=1, latest_periods=periods)
-
-
-def _forecast_rows(
-    payload: object,
-    bias_threshold: float,
-    min_periods: float,
-) -> list[ExceptionRow]:
-    """The exception rows of the forecast-bias item-sites: one row
-    per item-site whose ``compared_buckets`` is at least
-    ``min_periods`` and whose ``effective_bias`` is a number of
-    absolute value at least ``bias_threshold`` — a positive bias
-    forecasts "over", a negative one "under", the
-    percent the absolute bias as a whole percent.  A finite bias
-    whose whole percent overflows the float percent (``abs(bias) *
-    100`` past the largest finite float) is still given its exact
-    whole percent, never a failed source.
-
-    The accuracy result's as-of date is the row's ``detected_on``
-    only: the source never reports it as the response's as-of.
-    """
-    as_of = None
-    item_sites: list | None = None
-    if isinstance(payload, dict):
-        as_of = _as_date(payload.get("as_of"))
-        raw_sites = payload.get("item_sites")
-        if isinstance(raw_sites, list):
-            item_sites = raw_sites
-    rows: list[ExceptionRow] = []
-    for site in item_sites or []:
-        if not isinstance(site, dict):
-            continue
-        buckets = _compared_bucket_count(site.get("compared_buckets"))
-        bias = _forecast_bias(site.get("effective_bias"))
-        if buckets < min_periods or bias is None or abs(bias) < bias_threshold:
-            continue
-        item_code = site.get("item_code")
-        site_code = site.get("site_code")
-        ref = f"{item_code}/{site_code}"
-        pct_value = abs(bias) * 100
-        pct = (
-            int(round(pct_value))
-            if math.isfinite(pct_value)
-            else int(round(Decimal(abs(bias)) * 100))
-        )
-        direction = "over" if bias > 0 else "under"
-        rows.append(
-            ExceptionRow(
-                kind="forecast_bias",
-                severity="medium",
-                key=f"forecast_bias:{ref}",
-                item_code=item_code,
-                site_code=site_code,
-                title=_TITLES["forecast_bias"],
-                detail=(
-                    f"forecast {direction} actual by {pct}% "
-                    f"across {buckets} periods"
-                ),
-                view="#/demand",
-                detected_on=as_of,
-            )
-        )
-    return rows
 
 
 def _failure_rows(
@@ -1269,112 +1079,6 @@ def _transfer_detail(row: dict) -> str:
     """The failed transfer's public detail: the two site codes —
     never the stored error text."""
     return f"transfer {row.get('from_site_code')} → {row.get('to_site_code')} " "failed"
-
-
-def _effective_demand_basis(stored_settings: dict | None) -> str:
-    """The effective ``replenishment.demand_basis`` of the call's
-    stored settings: the stored value when it is one of the
-    setting's allowed values, else the registry default
-    (``history``) — the same rule the reorder point's basis
-    applies.  It runs off the settings the list already read once:
-    no settings read of its own, and the enum never runs through
-    ``setting_value`` — a value written out of band that the
-    setting cannot hold never names a basis, and the exceptions
-    flow persists none."""
-    setting = get_setting(DEMAND_BASIS_KEY)
-    if setting is None:
-        return "history"
-    value = (stored_settings or {}).get(setting.key)
-    if value is not None and value in setting.allowed:
-        return value
-    return setting.default
-
-
-def _basis_switch_rows(
-    answer: object,
-    stored_settings: dict | None,
-) -> list[ExceptionRow]:
-    """The one demand-basis-switch row, when the measure proposes
-    one.
-
-    ``answer`` is the call's one ``basis_accuracy(bucket_index=1)``
-    read (the demand basis one period ahead, the horizon the
-    reorder points compare).  The row is yielded only when the
-    measure's ``compared_buckets`` is at least the
-    ``exceptions.basis_switch_min_periods`` system setting (default
-    60) and the demand basis not in use was nearer what sold, one
-    period ahead, by at least the ``exceptions.basis_switch_margin``
-    system setting (default 5) points: the in-use basis ``history``
-    with ``value_added`` times 100 at least the margin proposes
-    ``forecast``; the in-use basis ``forecast`` with minus
-    ``value_added`` times 100 at least the margin proposes
-    ``history`` — a null ``value_added`` proposes neither.  The two
-    settings come from the stored system settings the list already
-    read once, through ``setting_value`` — a missing or out-of-range
-    stored value falls back to the registry default, as the other
-    settings do — while the stored settings hold no read at all
-    (the settings read failed) the source runs off the registry
-    defaults, never failing on that account — and the effective
-    ``replenishment.demand_basis`` from them, the way the reorder
-    point reads it.  The row is kind
-    "demand_basis_switch" (medium), the key
-    "demand_basis_switch:<the proposed basis>", ``item_code`` and
-    ``site_code`` null, title "Demand basis to review", the detail
-    "One period ahead over <N> periods, the <proposed basis> was
-    <Z> points nearer what sold than the <basis in use>, which
-    reorder points use. An admin may switch the demand basis to the
-    <proposed basis> in Settings." (N the measure's compared
-    buckets, with thousands separators, Z the absolute
-    ``value_added`` times 100, to one decimal), view "#/settings"
-    and ``detected_on`` the measure's ``as_of`` — never the
-    response's ``as_of``.  Nothing here can raise on a hostile
-    answer (never a 500).
-    """
-    if not isinstance(answer, dict):
-        return []
-    min_periods = setting_value(stored_settings, BASIS_SWITCH_MIN_PERIODS_KEY)
-    buckets = _compared_bucket_count(answer.get("compared_buckets"))
-    if buckets < min_periods:
-        return []
-    value_added = _finite_number(answer.get("value_added"))
-    if value_added is None:
-        return []
-    margin = setting_value(stored_settings, BASIS_SWITCH_MARGIN_KEY)
-    basis = _effective_demand_basis(stored_settings)
-    if basis == "history":
-        if value_added * 100 < margin:
-            return []
-        proposed, in_use = "forecast", "history"
-    else:
-        if -value_added * 100 < margin:
-            return []
-        proposed, in_use = "history", "forecast"
-    points = abs(value_added) * 100
-    points_text = (
-        f"{points:.1f}"
-        if math.isfinite(points)
-        else f"{Decimal(abs(value_added)) * 100:.1f}"
-    )
-    as_of = _as_date(answer.get("as_of"))
-    return [
-        ExceptionRow(
-            kind="demand_basis_switch",
-            severity="medium",
-            key=f"demand_basis_switch:{proposed}",
-            item_code=None,
-            site_code=None,
-            title=_TITLES["demand_basis_switch"],
-            detail=(
-                f"One period ahead over {buckets:,} periods, the "
-                f"{proposed} was {points_text} points nearer what "
-                f"sold than the {in_use}, which reorder points use. "
-                f"An admin may switch the demand basis to the "
-                f"{proposed} in Settings."
-            ),
-            view="#/settings",
-            detected_on=as_of,
-        )
-    ]
 
 
 def _sort_key(row: ExceptionRow) -> tuple:

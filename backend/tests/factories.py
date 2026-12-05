@@ -1,23 +1,30 @@
 """Seeders for the rows the freeform proofs write and delete.
 
-The module holds one seeder per planning table a proof seeds —
-``item_sites``, ``demand_events``, ``lead_time_observations`` and
-``on_hand`` — and ``delete_seeded``, which removes a proof's rows
-again.  Each seeder writes through the caller's open cursor, its first
-argument, and does not commit: the caller owns the transaction and
-commits when its seeding is done.
+The module holds one seeder per table a proof seeds —
+``item_sites``, ``demand_events``, ``lead_time_observations``,
+``on_hand``, ``plan_releases`` and ``transfer_releases`` — and
+``delete_seeded`` / ``delete_release_rows``, which remove a proof's
+rows again.  Each seeder writes through the caller's open cursor, its
+first argument, and does not commit: the caller owns the transaction
+and commits when its seeding is done.
 
 Every seeder takes the proof's ``tag`` keyword-only, with no default,
 and stamps it into each row's id — and into the row's ``business_key``
 where the table has one.  The tag is how a proof keeps its rows apart
 from every other test's: it locates them, and ``delete_seeded`` deletes
 exactly the rows carrying it, from all four tables.
+The release seeders take the proof's ``origin`` keyword-only the same
+way and stamp it into the row's origin column — the release tables'
+ids are identity columns a seeder cannot stamp — and
+``delete_release_rows`` deletes exactly the rows carrying it, from
+both release tables.
 
 The item, site and supplier codes are the caller's: an item-site, like
 an on-hand row, is unique by its item and site, so a proof seeds codes
 no other proof uses.
 """
 
+import json
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
@@ -174,5 +181,103 @@ def delete_seeded(cur, *, tag: str) -> int:
             "DELETE FROM " + table + " WHERE id LIKE %s ESCAPE '\\'",
             (f"{prefix}{escaped}-%",),
         )
+        deleted += cur.rowcount
+    return deleted
+
+
+def insert_plan_release(
+    cur,
+    month: str,
+    site_code: str,
+    supplier_code: str,
+    lines: list[dict],
+    *,
+    origin: str,
+    order_nbr: str | None = None,
+    outcome: str = "created",
+    erp_status: str | None = None,
+    value: float | None = None,
+    actor: str = "test",
+) -> None:
+    """Store one plan_releases row under the proof's own origin.
+
+    ``order_nbr`` is null without one and ``erp_status`` until the
+    ERP reads the order back: the read the row answers to decides
+    which rows it takes from the table.  ``value`` is the sum of the
+    lines' stored values when None.
+    """
+    if value is None:
+        value = 0.0
+        for line in lines:
+            line_value = line.get("value") if isinstance(line, dict) else None
+            if not isinstance(line_value, bool) and isinstance(
+                line_value, (int, float)
+            ):
+                value += float(line_value)
+    cur.execute(
+        "INSERT INTO plan_releases (month, site_code, supplier_code, "
+        "origin, order_nbr, outcome, line_count, value, lines, actor, "
+        "erp_status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            month,
+            site_code,
+            supplier_code,
+            origin,
+            order_nbr,
+            outcome,
+            len(lines),
+            value,
+            json.dumps(lines),
+            actor,
+            erp_status,
+        ),
+    )
+
+
+def insert_transfer_release(
+    cur,
+    from_site_code: str,
+    to_site_code: str,
+    lines: list[dict],
+    *,
+    origin: str,
+    reference_nbr: str | None = None,
+    outcome: str = "created",
+    erp_status: str | None = None,
+    actor: str = "test",
+    actor_name: str | None = None,
+) -> None:
+    """Store one transfer_releases row under the proof's own origin.
+
+    ``reference_nbr`` is null without one and ``erp_status`` until the
+    ERP reads the order back: the read the row answers to decides
+    which rows it takes from the table.
+    """
+    cur.execute(
+        "INSERT INTO transfer_releases (origin, from_site_code, "
+        "to_site_code, reference_nbr, outcome, line_count, lines, "
+        "actor, actor_name, erp_status) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            origin,
+            from_site_code,
+            to_site_code,
+            reference_nbr,
+            outcome,
+            len(lines),
+            json.dumps(lines),
+            actor,
+            actor_name,
+            erp_status,
+        ),
+    )
+
+
+def delete_release_rows(cur, *, origin: str) -> int:
+    """Delete the plan_releases and transfer_releases rows under one
+    origin — the proof's own — and return the number of rows deleted."""
+    deleted = 0
+    for table in ("plan_releases", "transfer_releases"):
+        cur.execute("DELETE FROM " + table + " WHERE origin = %s", (origin,))
         deleted += cur.rowcount
     return deleted

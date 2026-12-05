@@ -24,10 +24,8 @@ from datetime import datetime
 
 import psycopg2
 import psycopg2.errors
-import psycopg2.extras
-from psycopg2 import connect as _psycopg2_connect
 
-from app.db.connection import get_connection, get_connection_params, get_cursor
+from app.db.connection import get_connection, get_cursor
 
 # The fixed advisory-lock key the transfer release confirm serializes on.
 TRANSFER_RELEASE_LOCK_KEY = 539
@@ -286,27 +284,19 @@ class TransferReleasePostgresRepository:
         strings, ``lines`` the stored snapshot with its quantities as
         the whole numbers the jsonb column stores).
 
-        The read runs on its own connection, opened through the
-        import-time binding of ``psycopg2.connect`` with the same
-        parameters ``app.db.connection.get_connection_params``
-        resolves — the way the in-flight plan-release read of
-        ``app.aggregate.projection`` runs: the fixed-statement proofs
-        instrument by patching ``psycopg2.connect`` at call time, and
-        this read is outside that measurement.  It issues one read
-        and writes nothing.
+        The read runs through ``get_cursor``, as the repository's
+        other reads do: inside a ``one_connection()`` block it shares
+        the block's connection, and in a request the connection pool
+        bounds it.  It issues one read and writes nothing.
         """
-        conn = _psycopg2_connect(**get_connection_params())
-        try:
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT * FROM transfer_releases "
-                    "WHERE outcome IN ('created', 'exists') "
-                    "AND reference_nbr IS NOT NULL "
-                    "ORDER BY id"
-                )
-                return [_row_to_dict(r) for r in cur.fetchall()]
-        finally:
-            conn.close()
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT * FROM transfer_releases "
+                "WHERE outcome IN ('created', 'exists') "
+                "AND reference_nbr IS NOT NULL "
+                "ORDER BY id"
+            )
+            return [_row_to_dict(r) for r in cur.fetchall()]
 
     def list_newest(self, limit: int = 50) -> list[dict]:
         """The newest stored release rows, at most ``limit`` of them.

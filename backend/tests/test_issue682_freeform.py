@@ -116,7 +116,8 @@ INTER_SPANS_WITH_DEMAND = 35
 # 2 demand_stats_for_all + 1 lead_time_stats_for_all + 1 item_sites +
 # 1 on_hand + 1 open_purchase_lines + 1 settings + 1 history_for_all +
 # 1 counted overrides.
-FIXED_STATEMENTS = 10
+# + 1 in-flight plan release read + 1 in-flight transfer release read.
+FIXED_STATEMENTS = 12
 
 # The 17 keys of a demand statistics row as it is today (no daily
 # keys): the identity, as_of and compute_demand_stats output.

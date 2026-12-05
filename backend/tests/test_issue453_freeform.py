@@ -120,7 +120,8 @@ OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 # 2 demand_stats_for_all + 1 lead_time_stats_for_all + 1 item_sites +
 # 1 on_hand + 1 open_purchase_lines + 1 settings + 1 history_for_all +
 # 1 counted overrides.
-FIXED_STATEMENTS = 11
+# + 1 in-flight plan release read + 1 in-flight transfer release read.
+FIXED_STATEMENTS = 13
 
 
 class _CountingCursor:

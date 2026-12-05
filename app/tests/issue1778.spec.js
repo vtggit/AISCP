@@ -25,7 +25,12 @@
 //   * a failed page: when the second page answers 500, every realised
 //     cell reads an em dash, the summary line and the chosen
 //     item-site's facts read "Realised accuracy is not available.",
-//     and no further page is fetched.
+//     and no further page is fetched;
+//   * a new session: after a sign-out, signing in again starts a new
+//     read whose one page (C among its item-sites, neither A nor B)
+//     settles before the list answers — the realised cells read the
+//     new answer, not the item-site map built from the first
+//     session's page.
 //
 // The test is TOP-LEVEL and its title is the full proof name
 // ("issue1778 freeform"): the merge gate builds its junit nodeids from
@@ -301,6 +306,14 @@ const AHEAD_PAGE_SHORT = aheadPage(
   [AHEAD_ENTRY_A, AHEAD_ENTRY_B].concat(fillerSites(997, 0)),
 );
 
+// A later session's one-page answer: 999 item-sites, C among them,
+// neither A nor B.
+const AHEAD_PAGE_SHORT_C = aheadPage(
+  976,
+  { forecast_total: 5000, actual_total: 4600, wape: 0.27, bias: -0.04 },
+  [AHEAD_ENTRY_C].concat(fillerSites(998, 0)),
+);
+
 // The all-horizons accuracy response (no bucket_index).
 const ACCURACY_ALL = {
   as_of: AS_OF,
@@ -530,6 +543,46 @@ test('issue1778 freeform', async ({ page }) => {
   ).toHaveText(SUMMARY_NOT_AVAILABLE);
   expect(failErrors).toEqual([]);
   await failPage.close();
+
+  // --- a new session reads its own answer ------------------------------
+  // Signing out and in again starts a new read. Its one page settles
+  // before the list answers (the list answers 1.5 s late, in the mock),
+  // so the rows first render with as many settled pages as the first
+  // session had: the cells must read the new answer, not the first
+  // session's.
+  const againPage = await page.context().newPage();
+  againPage.setViewportSize({ width: 1440, height: 900 });
+  const againApi = await mockDemandApi(againPage, {
+    aheadPages: [{ status: 200, body: AHEAD_PAGE_SHORT }],
+  });
+  const againErrors = collectPageErrors(againPage);
+  await againPage.goto('/#/demand');
+  await signIn(againPage);
+  await expect(againPage.locator('[data-testid="demand-row"]')).toHaveCount(3);
+  await expect(againPage.locator('[data-testid="demand-realised"]')).toHaveText(SUMMARY_FULL);
+  expect(await realisedCells(againPage)).toEqual(['18%', '25%', EM_DASH]);
+  await againPage.click('#signout-button');
+  await expect(againPage.locator('#signin-form')).toBeVisible();
+  againApi.aheadPages = [{ status: 200, body: AHEAD_PAGE_SHORT_C }];
+  await againPage.route(
+    (url) => url.pathname === '/api/forecast',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fallback();
+    },
+  );
+  await signIn(againPage);
+  await againPage.evaluate(() => {
+    if (window.location.hash !== '#/demand') {
+      window.location.hash = '#/demand';
+    }
+  });
+  await expect.poll(() => againApi.listGets).toBe(2);
+  await expect(againPage.locator('[data-testid="demand-row"]')).toHaveCount(3);
+  await expect.poll(() => realisedCells(againPage)).toEqual([EM_DASH, EM_DASH, '31%']);
+  expect(againApi.aheadGets).toEqual([AHEAD_FIRST_QUERY, AHEAD_FIRST_QUERY]);
+  expect(againErrors).toEqual([]);
+  await againPage.close();
 
   expect(pageErrors).toEqual([]);
 });

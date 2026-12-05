@@ -410,9 +410,12 @@
   var aheadPageSites = [];
   // The item-site entries of every settled page, keyed by the text
   // form of the item-site code pair (a NUL separates the two codes,
-  // so no pair of codes can collide); rebuilt only when the settled
-  // page count changes.
+  // so no pair of codes can collide); rebuilt when another page
+  // settles or a new read starts (every load starts a fresh
+  // aheadPageSites list, so a map built from an earlier read, such as
+  // the one before a sign-out, is never reused).
   var aheadMap = {};
+  var aheadMapSource = null;
   var aheadMapPages = -1;
 
   /* ------------------------------ helpers ------------------------------ */
@@ -540,7 +543,8 @@
   }
 
   function aheadMapFor() {
-    if (aheadMapPages !== aheadPageSites.length) {
+    if (aheadMapSource !== aheadPageSites || aheadMapPages !== aheadPageSites.length) {
+      aheadMapSource = aheadPageSites;
       aheadMapPages = aheadPageSites.length;
       aheadMap = {};
       for (var p = 0; p < aheadPageSites.length; p++) {

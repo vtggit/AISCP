@@ -545,6 +545,8 @@ code is the authority for details.
   supply-plan summary counts transfers awaiting release with the inbox's own rule instead of a copy of
   it, with no change to their behavior (#1786).
 - The supply plan's models now live in a dedicated module, with the router importing them back (#1789).
+- The in-flight plan-release and transfer-release reads now use the app's connections instead of
+  opening their own (#1792).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

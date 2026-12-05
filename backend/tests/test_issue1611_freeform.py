@@ -517,10 +517,11 @@ def test_issue1611_freeform(monkeypatch) -> None:
 
         _run_in_worker_thread(assign)
         # The changed factory opened the app's one connection only
-        # after the earlier factory's were closed for good, and the
-        # one it opened is back in the pool, idle.
+        # after the earlier factory's were closed for good: every one
+        # the burst opened, which can be fewer than the bound.  The one
+        # it opened is back in the pool, idle.
         assert stats5 == {"opened": 1, "closed": 0, "violation": 0}
-        assert stats4["closed"] == BOUND
+        assert stats4["closed"] == stats4["opened"]
         with pool._wake:
             assert (pool._live, pool._closing, len(pool._idle)) == (1, 0, 1)
     finally:

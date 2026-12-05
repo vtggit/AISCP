@@ -585,6 +585,8 @@ code is the authority for details.
   same control when the view re-renders, without focusing a control that is now disabled (#1734).
 - Request validation errors now answer 422 with values a JSON response cannot carry, such as NaN,
   infinity, and lone surrogates, rendered as text instead of 500 (#1767).
+- Requests with a JSON body holding a lone surrogate, and inventory-item create or update requests with
+  a NUL byte in a text field, now answer 422 instead of 500 (#1769).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

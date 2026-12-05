@@ -547,6 +547,7 @@ code is the authority for details.
 - The supply plan's models now live in a dedicated module, with the router importing them back (#1789).
 - The in-flight plan-release and transfer-release reads now use the app's connections instead of
   opening their own (#1792).
+- The supply plan's line builders moved out of the router into a separate module (#1795).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

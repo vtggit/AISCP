@@ -285,6 +285,11 @@ from app.feed.acumatica_client import (
     AcumaticaError,
     AcumaticaWritesDisabledError,
 )
+from app.inbox.execution import (
+    RELEASE_APPROVAL_DAYS_KEY,
+    TRANSFER_RELEASED_ERP_STATUSES,
+    transfer_awaiting_rows,
+)
 from app.numeric import finite_number as _number
 from app.recommend.excess import excess_ranked
 from app.recommend.reorder import (
@@ -691,7 +696,8 @@ def _arithmetic(
             parts.append(
                 f"raised to minimum {_format_number(terms.get('min_order_qty'))}"
             )
-        if terms.get("lot_size") is not None and _number(terms.get("lot_size")) > 0:
+        lot = _number(terms.get("lot_size"))
+        if lot is not None and lot > 0:
             parts.append(f"rounded to lot {_format_number(terms.get('lot_size'))}")
         if "capped_at_maximum" in adjustments:
             parts.append(
@@ -1784,39 +1790,6 @@ def transfer_suggestions() -> TransferSuggestionsResponse:
 # The summary's fixed horizon: the 7-day plan the page answers.
 _SUMMARY_HORIZON_DAYS = 7
 
-# The system setting the summary's awaiting-release window reads,
-# with the registry default (3) standing in for a missing or
-# out-of-range stored value.
-_RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
-
-# The ERP statuses that stop an in-flight transfer release row
-# counting: once the ERP reads the order in one of these the
-# on-hand sync shows the moved stock, so the row stops awaiting.
-_TRANSFER_RELEASED_ERP_STATUSES = ("Released", "Completed", "Canceled")
-
-
-def _aware_utc(value: object) -> datetime | None:
-    """A row timestamp (datetime or ISO string) as an aware UTC
-    datetime, or None when it carries no timestamp.
-
-    A naive timestamp is taken as UTC; the comparison window is a
-    UTC timestamp, never the instance time zone.  A hostile value
-    (not a datetime, not an ISO string) is no timestamp, never a
-    500.
-    """
-    if isinstance(value, datetime):
-        parsed = value
-    elif isinstance(value, str):
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-    else:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
-
 
 @router.get("/summary", response_model=SupplyPlanSummaryResponse)
 def supply_plan_summary() -> SupplyPlanSummaryResponse:
@@ -1854,20 +1827,16 @@ def supply_plan_summary() -> SupplyPlanSummaryResponse:
             stored_settings = _stored_system_settings()
         except Exception:
             stored_settings = None
-        approval_days = setting_value(stored_settings, _RELEASE_APPROVAL_DAYS_KEY)
-        now = datetime.now(UTC)
-        cutoff = now - timedelta(days=approval_days)
+        approval_days = setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY)
         in_flight = [
             row
             for row in release_rows
             if isinstance(row, dict)
-            and row.get("erp_status") not in _TRANSFER_RELEASED_ERP_STATUSES
+            and row.get("erp_status") not in TRANSFER_RELEASED_ERP_STATUSES
         ]
-        awaiting_release = 0
-        for row in in_flight:
-            updated_at = _aware_utc(row.get("updated_at"))
-            if updated_at is not None and updated_at <= cutoff:
-                awaiting_release += 1
+        awaiting_release = len(
+            transfer_awaiting_rows(in_flight, approval_days, now=datetime.now(UTC))
+        )
     return SupplyPlanSummaryResponse(
         as_of=plan["as_of"],
         horizon_days=plan["horizon_days"],

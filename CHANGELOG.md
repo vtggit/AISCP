@@ -531,6 +531,8 @@ code is the authority for details.
 - The backend now shares its two finite-number coercions, replacing the duplicated local copies in its
   API, feed, supply, and recommendation modules (#1771).
 - The exceptions inbox's row model and ERP rows moved out of the router (#1775).
+- The exceptions inbox's supplier and standing-grant rows moved out of the exceptions router into
+  dedicated modules (#1777).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

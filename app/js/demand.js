@@ -150,7 +150,11 @@
 //     total, error, signed bias and number of periods compared, from
 //     the realised accuracy of the stored snapshots
 //     (GET /api/forecast/accuracy with bucket_index=1, the one the
-//     list's "Realised error" column also reads). When that entry
+//     list's "Realised error" column also reads — an answer holding
+//     exactly 1,000 item-sites pages on with &offset=1000, then
+//     &offset=2000, one request at a time, until a page holds fewer
+//     than 1,000 or the read reaches 50 pages; the pages' item-sites
+//     together feed the column and the facts). When that entry
 //     covers overridden buckets, three facts follow "Periods
 //     compared": the effective forecast's total and error, and the
 //     overrides' effect — "X points better" (accent colour), "X
@@ -190,12 +194,13 @@
 //     by the accent/risk token; a response without the fields (or
 //     with no overridden period or a null value_added) reads exactly
 //     as before. "Realised accuracy: loading…" while the two
-//     accuracy requests are in flight, "Realised accuracy: no
-//     forecast period has completed yet." when the one-period-ahead
-//     response has no compared buckets, and "Realised accuracy is not
-//     available." when either request fails — the list column shows
-//     an em dash and the detail section the same sentence, and the
-//     rest of the view keeps working.
+//     accuracy requests — or a page of the one-period-ahead read —
+//     are in flight, "Realised accuracy: no forecast period has
+//     completed yet." when the one-period-ahead response has no
+//     compared buckets, and "Realised accuracy is not available."
+//     when a request or a page of the one-period-ahead read fails —
+//     the list column shows an em dash and the detail section the
+//     same sentence, and the rest of the view keeps working.
 //     Directly below it, the demand signals line
 //     ([data-testid="demand-realised-signals"]) reads the overall
 //     measures of GET /api/forecast/accuracy/signals: "Demand
@@ -235,6 +240,8 @@
 // none of them again, the list and the detail pane never wait for
 // them, and a response that arrives after a newer load has started
 // is ignored.
+// The one-period-ahead read's pages follow on from its first answer,
+// one at a time.
 //
 // The chosen item-site's stored overrides (GET /api/forecast/overrides
 // with the row's item_code and site_code, limit 200) go out with each
@@ -279,6 +286,13 @@
   // measures (bucket 1) and everything compared — the list's "Realised
   // error" column, the summary line and the detail section read them.
   var ACCURACY_AHEAD_PATH = '/api/forecast/accuracy?bucket_index=1&limit=1000';
+  // The one-period-ahead read pages: an answer holding exactly the
+  // read's limit of 1,000 item-sites fetches the same query plus
+  // &offset=1000, then &offset=2000, one request at a time, until a
+  // page holds fewer than 1,000 entries or the read reaches its page
+  // cap.
+  var ACCURACY_AHEAD_PAGE_SIZE = 1000;
+  var ACCURACY_AHEAD_MAX_PAGES = 50;
   var ACCURACY_ALL_PATH = '/api/forecast/accuracy?limit=1000';
   // The realised value of the stored demand signals (issue #984):
   // the signals line under the summary reads its overall measures.
@@ -390,11 +404,16 @@
   // new choice is stale and changes nothing on screen
   var rootEl = null;
 
-  // The one-period-ahead item_sites, keyed by the text form of the
-  // item-site code pair (a NUL separates the two codes, so no pair of
-  // codes can collide); rebuilt only when the response object changes.
+  // The one-period-ahead item_sites of every settled page, one entry
+  // per page in page order; the first page sits in it even when the
+  // read ends with it.
+  var aheadPageSites = [];
+  // The item-site entries of every settled page, keyed by the text
+  // form of the item-site code pair (a NUL separates the two codes,
+  // so no pair of codes can collide); rebuilt only when the settled
+  // page count changes.
   var aheadMap = {};
-  var aheadMapSource = null;
+  var aheadMapPages = -1;
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -521,22 +540,23 @@
   }
 
   function aheadMapFor() {
-    if (aheadMapSource !== state.accuracyAhead) {
-      aheadMapSource = state.accuracyAhead;
+    if (aheadMapPages !== aheadPageSites.length) {
+      aheadMapPages = aheadPageSites.length;
       aheadMap = {};
-      var ahead = state.accuracyAhead;
-      var sites = ahead && Array.isArray(ahead.item_sites) ? ahead.item_sites : [];
-      for (var i = 0; i < sites.length; i++) {
-        var entry = sites[i];
-        if (
-          !entry ||
-          typeof entry !== 'object' ||
-          entry.item_code == null ||
-          entry.site_code == null
-        ) {
-          continue;
+      for (var p = 0; p < aheadPageSites.length; p++) {
+        var sites = aheadPageSites[p];
+        for (var i = 0; i < sites.length; i++) {
+          var entry = sites[i];
+          if (
+            !entry ||
+            typeof entry !== 'object' ||
+            entry.item_code == null ||
+            entry.site_code == null
+          ) {
+            continue;
+          }
+          aheadMap[aheadKey(entry.item_code, entry.site_code)] = entry;
         }
-        aheadMap[aheadKey(entry.item_code, entry.site_code)] = entry;
       }
     }
     return aheadMap;
@@ -2329,14 +2349,22 @@
   // The realised accuracy: the two accuracy requests (the
   // one-period-ahead measures at bucket_index=1 and the all-horizons
   // ones) plus the signals request (issue #984) and the corrections
-  // request (issue #1378). The list and the detail pane never wait
-  // for them; a response that arrives after a newer load has started
-  // is ignored; either accuracy failure makes the realised figures
-  // unavailable while the rest of the view keeps working. The signals
-  // and the corrections requests ride the same sequence guard but
-  // keep their own loading and error state: neither ever sets or
-  // clears accuracyLoading or accuracyError or the other line's
-  // state, and neither accuracy request's settle counts them.
+  // request (issue #1378). The one-period-ahead read pages: an answer
+  // holding exactly the read's limit of 1,000 item-sites fetches the
+  // same query plus &offset=1000, then &offset=2000, one request at a
+  // time, until a page holds fewer than 1,000 entries or the read
+  // reaches its page cap — the pages' item_sites together feed the
+  // realised column and the facts, the first page's overall and
+  // by_horizon stay the read's, and the figures read as loading until
+  // the last page has settled. The list and the detail pane never
+  // wait for them; a response that arrives after a newer load has
+  // started is ignored; a failed page, like a failed first request,
+  // makes the realised figures unavailable while the rest of the view
+  // keeps working. The signals and the corrections requests ride the
+  // same sequence guard but keep their own loading and error state:
+  // neither ever sets or clears accuracyLoading or accuracyError or
+  // the other line's state, and neither accuracy request's settle
+  // counts them.
   function startAccuracyLoad() {
     state.accuracyAhead = null;
     state.accuracyAll = null;
@@ -2346,31 +2374,94 @@
     state.accuracySignalsError = false;
     state.accuracyCorrections = null;
     state.accuracyCorrectionsError = false;
-    var pending = 2;
+    aheadPageSites = [];
+    var allPending = true; // the all-horizons request is in flight
+    var aheadPending = true; // the one-period-ahead read — every page of it — is
+    // still in flight
     var seq = ++accuracySeq;
+
+    function refresh() {
+      state.accuracyLoading = !state.accuracyError && (allPending || aheadPending);
+      render();
+    }
+
+    function aheadFailed() {
+      state.accuracyError = true;
+      aheadPending = false;
+      refresh();
+    }
+
+    // A settled one-period-ahead page: its item_sites join the
+    // combined list the realised column and the facts read, the first
+    // page's overall and by_horizon stay the read's, and a page that
+    // held exactly the read's limit fetches the next one.
+    function settleAheadPage(page) {
+      aheadPageSites.push(Array.isArray(page.item_sites) ? page.item_sites : []);
+      if (state.accuracyAhead == null) {
+        state.accuracyAhead = page;
+      }
+      if (
+        aheadPageSites[aheadPageSites.length - 1].length === ACCURACY_AHEAD_PAGE_SIZE &&
+        aheadPageSites.length < ACCURACY_AHEAD_MAX_PAGES
+      ) {
+        requestAheadPage(aheadPageSites.length * ACCURACY_AHEAD_PAGE_SIZE);
+      } else {
+        aheadPending = false;
+        refresh();
+      }
+    }
+
+    function requestAheadPage(offset) {
+      global.Api.get(ACCURACY_AHEAD_PATH + '&offset=' + offset).then(
+        function (payload) {
+          if (seq !== accuracySeq) {
+            return; // a newer load has started; ignore this response
+          }
+          if (
+            !state.accuracyError &&
+            payload &&
+            typeof payload === 'object' &&
+            !Array.isArray(payload)
+          ) {
+            settleAheadPage(payload);
+          } else {
+            aheadFailed();
+          }
+        },
+        function () {
+          if (seq !== accuracySeq) {
+            return; // a newer load has started; ignore this response
+          }
+          aheadFailed();
+        }
+      );
+    }
 
     function settle(which, ok, payload) {
       if (seq !== accuracySeq) {
         return; // a newer load has started; ignore this response
       }
-      if (
+      var valid =
         ok &&
         !state.accuracyError &&
         payload &&
         typeof payload === 'object' &&
-        !Array.isArray(payload)
-      ) {
-        if (which === 'ahead') {
-          state.accuracyAhead = payload;
+        !Array.isArray(payload);
+      if (which === 'ahead') {
+        if (valid) {
+          settleAheadPage(payload);
         } else {
-          state.accuracyAll = payload;
+          aheadFailed();
         }
+        return;
+      }
+      if (valid) {
+        state.accuracyAll = payload;
       } else {
         state.accuracyError = true;
       }
-      pending -= 1;
-      state.accuracyLoading = !state.accuracyError && pending > 0;
-      render();
+      allPending = false;
+      refresh();
     }
 
     function settleSignals(ok, payload) {
@@ -3416,6 +3507,7 @@
     accuracySeq += 1;
     meSeq += 1;
     writeSeq += 1;
+    aheadPageSites = [];
     state.accuracyAhead = null;
     state.accuracyAll = null;
     state.accuracyLoading = false;

@@ -54,8 +54,10 @@ error null, the requested values set — so the row exists while the
 write is in flight: a row still "pending" means the result is
 unknown.  It then writes the row's proposed values through the
 writer for its source system (the Acumatica item-warehouse
-parameter writer on ``AcumaticaClient`` for "acumatica",
-``OdooClient().write_reorder_rule`` for "odoo"), and the writer's
+parameter writer on a fresh ``AcumaticaClient()`` for "acumatica",
+the confirm's one ``OdooClient`` for "odoo", opened at the first
+writable Odoo pair and closed when the confirm returns or
+raises), and the writer's
 answer or error sets that same row's outcome after the call — a
 write that returns "written" or "unchanged" sets the outcome to it,
 the ERP's before and after values, and the error null, with the
@@ -757,17 +759,20 @@ def _public_error(stored_error: str | None) -> str | None:
     return stored_error
 
 
-def _writer_for(source_system: str):
+def _writer_for(source_system: str, odoo: OdooClient | None = None):
     """The bound write method for one source system: the Acumatica
     item-warehouse parameter writer on a fresh ``AcumaticaClient()``
-    for "acumatica", and ``write_reorder_rule`` on a fresh
-    ``OdooClient()`` for "odoo"."""
+    for "acumatica", and ``write_reorder_rule`` on the confirm's
+    ``OdooClient`` for "odoo" (a fresh ``OdooClient()`` when the
+    confirm passes no client)."""
     if source_system == "acumatica":
         return AcumaticaClient().write_item_warehouse_parameters
+    if odoo is not None:
+        return odoo.write_reorder_rule
     return OdooClient().write_reorder_rule
 
 
-def _confirm_pair(row: dict, user: AuthUser) -> dict:
+def _confirm_pair(row: dict, user: AuthUser, odoo: OdooClient | None = None) -> dict:
     """One writable preview row: the pending audit row, the ERP
     write, the row's outcome, and the item-site update, in that
     order.
@@ -785,9 +790,11 @@ def _confirm_pair(row: dict, user: AuthUser) -> dict:
 
     The writer for the row's source system is then called with the
     row's proposed values: the Acumatica item-warehouse parameter
-    writer on ``AcumaticaClient()`` for "acumatica" and
-    ``OdooClient().write_reorder_rule`` for "odoo".  The writer's
-    answer or error sets that same row's outcome after the call,
+    writer on a fresh ``AcumaticaClient()`` for "acumatica" and the
+    confirm's ``OdooClient`` for "odoo" — the ``odoo`` argument the
+    confirm passes, or a fresh ``OdooClient()`` when it passes none;
+    the confirm closes that client.  The writer's answer or error
+    sets that same row's outcome after the call,
     through the repository's ``update_outcome`` — a write that
     returns "written" or "unchanged" sets the outcome, the ERP's
     before and after values and the error null, and the item-site's
@@ -823,7 +830,7 @@ def _confirm_pair(row: dict, user: AuthUser) -> dict:
         written_by=user.sub,
         written_by_name=display_name(user),
     )
-    writer = _writer_for(row["source_system"])
+    writer = _writer_for(row["source_system"], odoo=odoo)
     try:
         result = writer(
             item_code=item_code,
@@ -911,6 +918,12 @@ def confirm(
     error, leaves the item-site untouched, and answers the stable
     public reason "writer_error".
 
+    The confirm holds at most one ``OdooClient`` for the whole call:
+    it opens it at the first writable pair whose source system is
+    "odoo" and closes it — in a ``finally`` — when the confirm
+    returns or raises, so a confirm with no writable Odoo pair
+    opens no client at all.
+
     The response carries the per-pair results in request order —
     each with the item-site's before and after values (reorder_point,
     max_qty, order_qty — order_qty null when the derived value is
@@ -919,33 +932,42 @@ def confirm(
     preview_rows = _preview_rows()
     by_pair = {(row["item_code"], row["site_code"]): row for row in preview_rows}
     results: list[dict] = []
-    for item in body.items:
-        row = by_pair.get((item.item_code, item.site_code))
-        if row is None or not row["writable"]:
-            results.append(
-                {
-                    "item_code": item.item_code,
-                    "site_code": item.site_code,
-                    "outcome": "skipped",
-                    "reason": (
-                        row["blocked_reason"] if row is not None else "not outstanding"
-                    ),
-                    "before": None,
-                    "after": None,
-                }
-            )
-        else:
-            results.append(_confirm_pair(row, user))
-    counts = {"written": 0, "unchanged": 0, "failed": 0, "skipped": 0}
-    for result in results:
-        counts[result["outcome"]] += 1
-    return {
-        "results": results,
-        "written": counts["written"],
-        "unchanged": counts["unchanged"],
-        "failed": counts["failed"],
-        "skipped": counts["skipped"],
-    }
+    odoo: OdooClient | None = None
+    try:
+        for item in body.items:
+            row = by_pair.get((item.item_code, item.site_code))
+            if row is None or not row["writable"]:
+                results.append(
+                    {
+                        "item_code": item.item_code,
+                        "site_code": item.site_code,
+                        "outcome": "skipped",
+                        "reason": (
+                            row["blocked_reason"]
+                            if row is not None
+                            else "not outstanding"
+                        ),
+                        "before": None,
+                        "after": None,
+                    }
+                )
+            else:
+                if row["source_system"] == "odoo" and odoo is None:
+                    odoo = OdooClient()
+                results.append(_confirm_pair(row, user, odoo=odoo))
+        counts = {"written": 0, "unchanged": 0, "failed": 0, "skipped": 0}
+        for result in results:
+            counts[result["outcome"]] += 1
+        return {
+            "results": results,
+            "written": counts["written"],
+            "unchanged": counts["unchanged"],
+            "failed": counts["failed"],
+            "skipped": counts["skipped"],
+        }
+    finally:
+        if odoo is not None:
+            odoo.close()
 
 
 @router.get(

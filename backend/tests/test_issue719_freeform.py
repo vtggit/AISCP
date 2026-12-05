@@ -174,6 +174,9 @@ class FakeOdooClient:
             "after": {"reorder_point": reorder_point, "max_qty": max_qty},
         }
 
+    def close(self) -> None:
+        """No-op: the confirm now closes the Odoo client it wrote with."""
+
 
 def _seed() -> None:
     """Seed item_sites and planner_decisions directly in the database."""

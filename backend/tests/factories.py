@@ -1,8 +1,9 @@
 """Seeders for the rows the freeform proofs write and delete.
 
 The module holds one seeder per table a proof seeds —
-``item_sites``, ``demand_events``, ``lead_time_observations``,
-``on_hand``, ``plan_releases`` and ``transfer_releases`` — and
+``item_sites``, ``planner_decisions``, ``demand_events``,
+``lead_time_observations``, ``on_hand``, ``plan_releases`` and
+``transfer_releases`` — and
 ``delete_seeded`` / ``delete_release_rows``, which remove a proof's
 rows again.  Each seeder writes through the caller's open cursor, its
 first argument, and does not commit: the caller owns the transaction
@@ -12,7 +13,7 @@ Every seeder takes the proof's ``tag`` keyword-only, with no default,
 and stamps it into each row's id — and into the row's ``business_key``
 where the table has one.  The tag is how a proof keeps its rows apart
 from every other test's: it locates them, and ``delete_seeded`` deletes
-exactly the rows carrying it, from all four tables.
+exactly the rows carrying it, from all five tables.
 The release seeders take the proof's ``origin`` keyword-only the same
 way and stamp it into the row's origin column — the release tables'
 ids are identity columns a seeder cannot stamp — and
@@ -32,6 +33,7 @@ from datetime import date, datetime
 # into its rows, in the order ``delete_seeded`` works through them.
 _SEEDER_TABLES = (
     ("item_sites", "id-is-"),
+    ("planner_decisions", "id-pd-"),
     ("demand_events", "id-de-"),
     ("lead_time_observations", "id-lt-"),
     ("on_hand", "id-oh-"),
@@ -71,6 +73,73 @@ def insert_item_site(
             master_lead_time_days,
             source_system,
         ),
+    )
+    return row_id
+
+
+def insert_planner_decision(
+    cur,
+    item_code: str,
+    site_code: str,
+    decision: str,
+    *,
+    tag: str,
+    as_of: date,
+    recommended_reorder_point_units: int,
+    current_reorder_point: float | None = None,
+    money_at_stake: float | None = None,
+    reason: str | None = None,
+    snooze_until: date | None = None,
+    decided_by: str = "seeder",
+    decided_by_name: str | None = None,
+    decided_at: str | None = None,
+) -> str:
+    """Store one planner_decisions row stamped with the tag and return
+    its id.
+
+    ``decided_at`` is stored exactly as given — a timezone-aware
+    timestamp string or datetime — and left to the column's server
+    default (now()) when None.
+    """
+    row_id = f"id-pd-{tag}-{item_code}-{site_code}"
+    columns = [
+        "id",
+        "item_code",
+        "site_code",
+        "decision",
+        "reason",
+        "snooze_until",
+        "as_of",
+        "recommended_reorder_point_units",
+        "current_reorder_point",
+        "money_at_stake",
+        "decided_by",
+        "decided_by_name",
+    ]
+    values = [
+        row_id,
+        item_code,
+        site_code,
+        decision,
+        reason,
+        snooze_until,
+        as_of,
+        recommended_reorder_point_units,
+        current_reorder_point,
+        money_at_stake,
+        decided_by,
+        decided_by_name,
+    ]
+    if decided_at is not None:
+        columns.append("decided_at")
+        values.append(decided_at)
+    cur.execute(
+        "INSERT INTO planner_decisions ("
+        + ", ".join(columns)
+        + ") VALUES ("
+        + ", ".join(["%s"] * len(columns))
+        + ")",
+        values,
     )
     return row_id
 
@@ -172,7 +241,7 @@ def insert_on_hand(
 
 
 def delete_seeded(cur, *, tag: str) -> int:
-    """Delete the rows the seeders stamped with ``tag`` — from all four
+    """Delete the rows the seeders stamped with ``tag`` — from all five
     tables — and return the number of rows deleted."""
     escaped = tag.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     deleted = 0

@@ -541,6 +541,8 @@ code is the authority for details.
   dedicated modules (#1777).
 - The exceptions inbox's planning and forecast rows are now built from dedicated inbox modules, with no
   change to their behavior (#1783).
+- The supply-plan summary now counts transfers awaiting release with the same rules as the exceptions
+  inbox (#1786).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

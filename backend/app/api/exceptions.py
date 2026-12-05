@@ -502,8 +502,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import math
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
@@ -528,6 +527,27 @@ from app.inbox.erp import (
 )
 from app.inbox.erp import (
     reporting_currency as _reporting_currency,
+)
+from app.inbox.execution import (
+    RELEASE_APPROVAL_DAYS_KEY,
+)
+from app.inbox.execution import (
+    failure_rows as _failure_rows,
+)
+from app.inbox.execution import (
+    push_detail as _push_detail,
+)
+from app.inbox.execution import (
+    release_awaiting_rows as _release_awaiting_rows,
+)
+from app.inbox.execution import (
+    release_detail as _release_detail,
+)
+from app.inbox.execution import (
+    transfer_awaiting_rows as _transfer_awaiting_rows,
+)
+from app.inbox.execution import (
+    transfer_detail as _transfer_detail,
 )
 from app.inbox.forecast import (
     FORECAST_BIAS_MIN_PERIODS_KEY,
@@ -559,7 +579,7 @@ from app.inbox.rows import (
     KIND_ORDER as _KIND_ORDER,
 )
 from app.inbox.rows import (
-    TITLES as _TITLES,
+    TITLES as _TITLES,  # noqa: F401
 )
 from app.inbox.rows import (
     ExceptionProposal,
@@ -570,6 +590,9 @@ from app.inbox.rows import (
 )
 from app.inbox.rows import (
     aware_utc as _aware_utc,
+)
+from app.inbox.sop import (
+    sop_signoff_due_rows as _sop_signoff_due_rows,
 )
 from app.inbox.supplier import (
     order_below_minimum_rows as _order_below_minimum_rows,
@@ -638,11 +661,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/exceptions", tags=["exceptions"])
 
-# The three failure kinds (release, transfer and push failures) are
-# listed only
-# while their row timestamp is within this many days of now.
-FAILURE_WINDOW_DAYS = 14
-
 # The one read of the parameter_writebacks audit per call: the
 # newest rows, with a limit large enough that the 14-day failure
 # window is never truncated by the pagination.
@@ -652,19 +670,6 @@ _PUSHS_READ_LIMIT = 10_000
 # rows, with a limit large enough that the 14-day failure window
 # is never truncated by the pagination.
 _TRANSFERS_READ_LIMIT = 200
-
-# The exceptions.release_approval_days system setting: how many
-# days a released order or an in-flight transfer may wait for
-# approval in the ERP before it appears in the exceptions inbox
-# (a missing or out-of-range stored value falls back to the
-# registry default).
-RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
-
-# The exceptions.sop_signoff_day system setting: the day of the
-# month at or above which the current month's missing S&OP
-# sign-off appears in the exceptions inbox (a missing or
-# out-of-range stored value falls back to the registry default).
-SOP_SIGNOFF_DAY_KEY = "exceptions.sop_signoff_day"
 
 # The erp.standing_grants_enabled system setting: the switch the
 # standing-grant rows read from the stored system settings,
@@ -782,250 +787,6 @@ def _forecast_bias_accuracy(stored_settings: dict | None) -> dict:
     return realised_accuracy(bucket_index=1, latest_periods=periods)
 
 
-def _failure_rows(
-    kind: str,
-    source_rows: list[dict],
-    timestamp_field: str,
-    outcomes: tuple[str, ...],
-    detail_for,
-) -> list[ExceptionRow]:
-    """The exception rows of one failure kind (release, transfer or
-    push).
-
-    The rows whose outcome is in ``outcomes`` and whose
-    ``timestamp_field`` is within the 14-day UTC window (inclusive of
-    the exact cutoff); ``detail_for`` builds the public detail —
-    never the stored error text.  ``detected_on`` is the row's date.
-    """
-    cutoff = _utcnow() - timedelta(days=FAILURE_WINDOW_DAYS)
-    rows: list[ExceptionRow] = []
-    for row in source_rows:
-        if row.get("outcome") not in outcomes:
-            continue
-        timestamp = _aware_utc(row.get(timestamp_field))
-        if timestamp is None or timestamp < cutoff:
-            continue
-        row_id = row.get("id")
-        if kind == "release_failed":
-            view = "#/releases"
-        elif kind == "transfer_failed":
-            view = "#/orders"
-        else:
-            view = "#/writeback"
-        rows.append(
-            ExceptionRow(
-                kind=kind,
-                severity="high",
-                key=f"{kind}:{row_id}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES[kind],
-                detail=detail_for(row),
-                view=view,
-                detected_on=timestamp.date(),
-            )
-        )
-    return rows
-
-
-def _release_awaiting_rows(
-    release_rows: list[dict],
-    feed_order_numbers: set,
-    days: float,
-) -> list[ExceptionRow]:
-    """The exception rows of the in-flight release rows still
-    awaiting the ERP's approval.
-
-    A row is flagged when it is in flight — the very rule
-    ``app.aggregate.projection._in_flight_supply_lines`` applies:
-    outcome "created" or "exists" (``projection._IN_FLIGHT_OUTCOMES``),
-    a non-null ``order_nbr`` and that order number not among the
-    newest open-purchase snapshot's feed order numbers — and its
-    ``updated_at`` is at least ``days`` days before the current UTC
-    time (inclusive of the exact cutoff, as the failure window is).
-    The ref is the row id, the detail reads "<order_nbr> to
-    <vendor_code, else supplier_code, else "an unknown supplier">
-    awaiting approval in the ERP for <n> days" ("1 day" at exactly
-    one whole day; n the whole days since ``updated_at``) and
-    ``detected_on`` is the row's date.  Nothing here can raise on a
-    hostile row (never a 500).
-    """
-    now = _utcnow()
-    cutoff = now - timedelta(days=days)
-    rows: list[ExceptionRow] = []
-    for row in release_rows:
-        if not isinstance(row, dict):
-            continue
-        if row.get("outcome") not in projection._IN_FLIGHT_OUTCOMES:
-            continue
-        order_nbr = row.get("order_nbr")
-        if order_nbr is None:
-            continue
-        if isinstance(order_nbr, str) and order_nbr in feed_order_numbers:
-            continue
-        updated_at = _aware_utc(row.get("updated_at"))
-        if updated_at is None or updated_at > cutoff:
-            continue
-        days_waited = (now - updated_at).days
-        target = row.get("vendor_code") or row.get("supplier_code")
-        if not target:
-            target = "an unknown supplier"
-        wait = "1 day" if days_waited == 1 else f"{days_waited} days"
-        rows.append(
-            ExceptionRow(
-                kind="release_awaiting_approval",
-                severity="medium",
-                key=f"release_awaiting_approval:{row.get('id')}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["release_awaiting_approval"],
-                detail=(
-                    f"{order_nbr} to {target} awaiting approval "
-                    f"in the ERP for {wait}"
-                ),
-                view="#/releases",
-                detected_on=updated_at.date(),
-            )
-        )
-    return rows
-
-
-# The ERP statuses that stop an in-flight transfer release row
-# counting: once the ERP reads the order in one of these the
-# on-hand sync shows the moved stock, so the row stops awaiting.
-_TRANSFER_RELEASED_ERP_STATUSES = ("Released", "Completed", "Canceled")
-
-
-def _transfer_awaiting_rows(
-    in_flight_rows: list[dict],
-    days: float,
-) -> list[ExceptionRow]:
-    """The exception rows of the in-flight transfer releases still
-    awaiting the ERP's release.
-
-    ``in_flight_rows`` is the one ``list_in_flight`` read of the
-    call (every ``transfer_releases`` row whose outcome is
-    "created" or "exists" and whose ``reference_nbr`` is non-null).
-    A row is flagged when its ``erp_status`` is null or none of
-    "Released", "Completed" and "Canceled" (the very rule
-    ``app.recommend.reorder`` applies to the same read) and its
-    ``updated_at`` is at least ``days`` days before the current UTC
-    time (inclusive of the exact cutoff, as the failure window and
-    the release-approval window are).  The ref is the row id, the
-    detail reads "transfer <reference_nbr> <from_site_code> →
-    <to_site_code> awaiting release in the ERP for <n> days"
-    ("1 day" at exactly one whole day; n the whole days since
-    ``updated_at``), the view is "#/orders" and ``detected_on`` is
-    the row's date.  Nothing here can raise on a hostile row
-    (never a 500).
-    """
-    now = _utcnow()
-    cutoff = now - timedelta(days=days)
-    rows: list[ExceptionRow] = []
-    for row in in_flight_rows:
-        if not isinstance(row, dict):
-            continue
-        if row.get("erp_status") in _TRANSFER_RELEASED_ERP_STATUSES:
-            continue
-        updated_at = _aware_utc(row.get("updated_at"))
-        if updated_at is None or updated_at > cutoff:
-            continue
-        days_waited = (now - updated_at).days
-        wait = "1 day" if days_waited == 1 else f"{days_waited} days"
-        rows.append(
-            ExceptionRow(
-                kind="transfer_awaiting_release",
-                severity="medium",
-                key=f"transfer_awaiting_release:{row.get('id')}",
-                item_code=None,
-                site_code=None,
-                title=_TITLES["transfer_awaiting_release"],
-                detail=(
-                    f"transfer {row.get('reference_nbr')} "
-                    f"{row.get('from_site_code')} → "
-                    f"{row.get('to_site_code')} awaiting release "
-                    f"in the ERP for {wait}"
-                ),
-                view="#/orders",
-                detected_on=updated_at.date(),
-            )
-        )
-    return rows
-
-
-def _release_detail(row: dict) -> str:
-    """The failed release's public detail: the vendor code when
-    Acumatica resolved one, else the supplier code — never the
-    stored error text."""
-    target = row.get("vendor_code") or row.get("supplier_code")
-    return f"release to {target} failed"
-
-
-def _sop_signoff_due_rows(
-    newest_rows: list[dict],
-    current_month_latest: dict | None,
-    stored_settings: dict | None,
-) -> list[ExceptionRow]:
-    """The one S&OP sign-off-due row, when it is due.
-
-    ``newest_rows`` is the one ``list_newest(limit=1)`` read of the
-    call (the newest stored sign-off of any month, empty while none
-    is stored) and ``current_month_latest`` the one
-    ``latest_for_month`` read (the newest stored sign-off of the
-    current month, the "YYYY-MM" of the current server date, the
-    review month ``GET /api/sop/review`` uses, or None when the
-    month carries none).  The row is yielded only when all of these
-    hold: at least one sign-off of any month exists, the current
-    month has none, and the current server date's day of the month
-    is at least the ``exceptions.sop_signoff_day`` system setting
-    (default 10) — a missing or out-of-range stored value falls
-    back to the registry default, as the other settings do.  The
-    row is kind "sop_signoff_due" (medium), the key
-    "sop_signoff_due:<month>", ``item_code`` and ``site_code``
-    null, title "S&OP sign-off due", the detail "<month> has not
-    been signed off. The last sign-off was for <the newest row's
-    month> on <the date of its created_at>." and view "#/sop",
-    ``detected_on`` the date in the current month whose day is the
-    first whole day at or above the setting — the setting itself
-    for a whole-day value, the first due day for a fractional one
-    (the comparison is made against the stored value as-is, never
-    a truncated whole day).  Nothing here can raise on a hostile
-    row (never a 500).
-    """
-    if not newest_rows or current_month_latest is not None:
-        return []
-    newest = newest_rows[0]
-    if not isinstance(newest, dict):
-        return []
-    today = date.today()
-    due_day = setting_value(stored_settings, SOP_SIGNOFF_DAY_KEY)
-    if today.day < due_day:
-        return []
-    month = today.strftime("%Y-%m")
-    last_month = newest.get("month")
-    if not isinstance(last_month, str):
-        last_month = "an unknown month"
-    created_on = _as_date(newest.get("created_at"))
-    created_text = "an unknown date" if created_on is None else created_on.isoformat()
-    return [
-        ExceptionRow(
-            kind="sop_signoff_due",
-            severity="medium",
-            key=f"sop_signoff_due:{month}",
-            item_code=None,
-            site_code=None,
-            title=_TITLES["sop_signoff_due"],
-            detail=(
-                f"{month} has not been signed off. "
-                f"The last sign-off was for {last_month} "
-                f"on {created_text}."
-            ),
-            view="#/sop",
-            detected_on=date(today.year, today.month, math.ceil(due_day)),
-        )
-    ]
-
-
 def _standing_grant_run_rows(
     stored_settings: dict | None, now: datetime
 ) -> list[ExceptionRow]:
@@ -1067,18 +828,6 @@ def _standing_grant_run_rows(
             )
         )
     return rows
-
-
-def _push_detail(row: dict) -> str:
-    """The failed push's public detail: the source system — never
-    the stored error."""
-    return f"push to {row.get('source_system')} failed"
-
-
-def _transfer_detail(row: dict) -> str:
-    """The failed transfer's public detail: the two site codes —
-    never the stored error text."""
-    return f"transfer {row.get('from_site_code')} → {row.get('to_site_code')} " "failed"
 
 
 def _sort_key(row: ExceptionRow) -> tuple:
@@ -1230,6 +979,7 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
                 "updated_at",
                 ("error", "aborted"),
                 _release_detail,
+                now=_utcnow(),
             )
         )
         rows.extend(
@@ -1237,6 +987,7 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
                 release_rows,
                 projection._feed_order_numbers(open_lines),
                 approval_days,
+                now=_utcnow(),
             )
         )
     except Exception as exc:
@@ -1266,12 +1017,14 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
                 "updated_at",
                 ("error", "aborted"),
                 _transfer_detail,
+                now=_utcnow(),
             )
         )
         rows.extend(
             _transfer_awaiting_rows(
                 in_flight_transfer_rows,
                 setting_value(stored_settings, RELEASE_APPROVAL_DAYS_KEY),
+                now=_utcnow(),
             )
         )
     except Exception as exc:
@@ -1288,6 +1041,7 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
                 "written_at",
                 ("failed",),
                 _push_detail,
+                now=_utcnow(),
             )
         )
     except Exception as exc:
@@ -1300,12 +1054,13 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         # sign-off of the current month (the "YYYY-MM" of the
         # current server date, the review month GET /api/sop/review
         # uses): a failure of either read fails the source.
-        current_month = date.today().strftime("%Y-%m")
+        today = date.today()
         rows.extend(
             _sop_signoff_due_rows(
                 _sop_signoffs_repo.list_newest(limit=1),
-                _sop_signoffs_repo.latest_for_month(current_month),
+                _sop_signoffs_repo.latest_for_month(today.strftime("%Y-%m")),
                 stored_settings,
+                today=today,
             )
         )
     except Exception as exc:

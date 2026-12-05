@@ -188,7 +188,7 @@ async def refuse_lone_surrogates(request: Request) -> None:
     if not body:
         return None
     try:
-        data = json.loads(body)
+        data = await request.json()
     except json.JSONDecodeError as exc:
         raise _malformed_json_error(exc.msg, exc.pos) from exc
     except UnicodeDecodeError as exc:

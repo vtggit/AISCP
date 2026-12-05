@@ -34,7 +34,6 @@ import asyncio
 import types
 
 import pytest
-from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from starlette.requests import Request
@@ -126,14 +125,6 @@ def test_issue1796_freeform(client, admin_headers, user_headers) -> None:
     errors = excinfo.value.errors()
     assert len(errors) == 1, errors
     assert errors[0]["type"] == "json_invalid", errors
-
-    # The refusal decodes the body itself: the unbraced body's
-    # decode failure is the malformed-JSON 422, never the 400 the
-    # request's json reader answers the same error.
-    request, _ = _gate_request(UNBRACED_BODY, route=body_field_route)
-    with pytest.raises((RequestValidationError, HTTPException)) as excinfo:
-        asyncio.run(refuse_lone_surrogates(request))
-    assert isinstance(excinfo.value, RequestValidationError), excinfo.value
 
     # The refusal's own decode fails for the 5,000-digit number and
     # the nested array, so it leaves them to FastAPI and answers

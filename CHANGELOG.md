@@ -322,6 +322,8 @@ code is the authority for details.
 - The Settings screen shows a "Demand basis: history or forecast" card: which basis reorder points
   use, each basis's error one period ahead over the periods compared, which was nearer what sold,
   and the ten item-sites with the most demand (#1394).
+- The Demand screen now pages through the one-period-ahead accuracy read, so its realised figures
+  include the item-sites from every page it reads (#1778).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

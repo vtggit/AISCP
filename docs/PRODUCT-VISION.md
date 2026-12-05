@@ -64,6 +64,14 @@ Concretely, the first capabilities are:
 Each capability must be defensible to a skeptical planner in one screen: the number, the
 inputs behind it, and the reason it changed.
 
+## Stages and exit gates (recorded by Claude under delegation, 2026-12-05)
+
+The wedge and the planning layers decided below were built breadth first, one capability at a time. A review of the whole project on 2026-11-24 found that the breadth had outrun live use: on the QA instance, seven of the newer workflow tables had no rows. From here AIERP moves through three stages. Each one ends at a gate that can be checked, not at a date.
+
+- **Consolidation (operator direction, 2026-11-25).** Slices that keep behaviour and make the code easier to change, and fixes for the defects found on the way. The gate: the routers and views the review named as too large are split into modules (the exceptions, supply plan, DDMRP, forecast and OData routers, and the settings and demand views); every helper the review found copied word for word between modules has one shared definition; and seeded end-to-end journeys for the order plan, the exceptions inbox and the work queue pass in CI against the real backend.
+- **Validation.** Every workflow a planner completes in AIERP is done once, end to end, on the QA instance against the demo ERPs: the planner, excess and stockout decisions, exception acknowledgements, DDMRP adjustments, override proposals, empirical adoptions, parameter write-backs, and purchase and transfer releases. It can start before consolidation's gate is met. The gate: each workflow leaves its stored records, each write-back and release shows in the ERP it went to, and every defect the pass finds is fixed.
+- **First live use.** It needs the instance policy that the standing decision on live customer data waits for, and it starts when the operator decides.
+
 ## Standing decisions
 
 - **Read-first.** AIERP reads ERP data and recommends. Any write-back to the ERP is an

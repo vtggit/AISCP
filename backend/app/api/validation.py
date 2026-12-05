@@ -170,25 +170,31 @@ async def refuse_lone_surrogates(request: Request) -> None:
     A code point U+D800 through U+DFFF in a dict key or string value
     at any depth cannot be stored as UTF-8, so the body answers 422
     in FastAPI's HTTPValidationError envelope before the body model's
-    validation runs.  Only a present body whose content type is
-    absent, application/json or an application/*+json type is looked
-    at; an empty body, any other content type and a body that is not
-    valid JSON pass through to the body model's own answer (FastAPI's
-    own malformed-JSON 422 among them).  A body whose bytes the JSON
-    decode refuses for an encoding reason answers that same
-    malformed-JSON 422, so an undecodable body never answers a 500.
+    validation runs.  Only a route that takes a body is looked at:
+    FastAPI never reads the body of a route with no body field, so
+    nothing in it can reach the database.  On a route that takes
+    one, FastAPI parses the body before any dependency runs and
+    answers a body that is not valid JSON itself; should the
+    refusal's own decode fail, a decode or encoding error answers
+    FastAPI's malformed-JSON 422, and any other error leaves the
+    body to FastAPI and the body model, so no body answers a 500.
     """
+    route = request.scope.get("route")
+    if getattr(route, "body_field", None) is None:
+        return None
     if not _is_json_body(request):
         return None
     body = await request.body()
     if not body:
         return None
     try:
-        data = await request.json()
+        data = json.loads(body)
     except json.JSONDecodeError as exc:
         raise _malformed_json_error(exc.msg, exc.pos) from exc
     except UnicodeDecodeError as exc:
         raise _malformed_json_error(exc.reason, exc.start) from exc
+    except (ValueError, RecursionError):
+        return None
     loc = _lone_surrogate_loc(data)
     if loc is not None:
         raise _lone_surrogate_error(loc)

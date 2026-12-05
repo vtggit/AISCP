@@ -530,6 +530,7 @@ code is the authority for details.
   variables, CA-bundle paths, request timeouts, and CA-bundle readability checks (#1762).
 - The backend now shares its two finite-number coercions, replacing the duplicated local copies in its
   API, feed, supply, and recommendation modules (#1771).
+- The exceptions inbox's row model and ERP rows moved out of the router (#1775).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

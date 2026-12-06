@@ -2,7 +2,8 @@
 //
 // One test walks every screen of the app's own view table
 // (window.App.VIEWS) through its #/<view> route, on the real stack
-// against an empty, freshly migrated database. On each screen it waits
+// against a freshly migrated database that holds the small synthetic
+// data set of app/e2e/seed.sql. On each screen it waits
 // until #page-title reads that screen's title and the screen's /api/
 // traffic settles. It fails if a title never shows, a screen never
 // settles, or the watch list recorded anything — a page error, a failed
@@ -21,8 +22,8 @@
 //     the response), and settled() must not resolve until that request
 //     completes and the 500 ms quiet window has passed.
 //
-// It asserts nothing about data, because the database holds no rows,
-// and it mocks nothing.
+// It asserts nothing about the seeded data, which the journey specs
+// beside it check, and it mocks nothing.
 const { test, expect } = require('@playwright/test');
 
 const { signIn, screens, settled, watch } = require('./helpers');

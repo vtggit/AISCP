@@ -551,6 +551,10 @@ code is the authority for details.
 - DDMRP API models moved out of the router into a dedicated module (#1799).
 - The parameter write-back confirm now uses at most one Odoo client for its writable Odoo pairs and
   closes it when the confirm returns or raises (#1800).
+- The OData feed's query option handling moved from the router into a dedicated module,
+  `app.odata.query` (#1802).
+- The OData feed's row models and their flatteners now live in a dedicated module rather than in the
+  router (#1803).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

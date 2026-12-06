@@ -193,6 +193,8 @@ code is the authority for details.
   limits, with high severity when any failed (#1669).
 - One exceptions call now builds the DDMRP plan once per date, so its DDMRP source and the supply
   plan's buffer read answer from one plan build (#1680).
+- An end-to-end test that acknowledges and clears an exception row against the real backend, verifying
+  the screen follows the inbox at each step (#1842).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

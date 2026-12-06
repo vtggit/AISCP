@@ -1,10 +1,10 @@
 """Shared environment helpers for the Acumatica, Odoo, and AIDW feed clients.
 
- The three clients read their configuration from the environment at call
- time and fail closed on it, and each keeps its own error class, variable
- names, and default timeout. These helpers carry the shared rules and
- messages, taking the client-specific parts — the variable name, the
- default timeout, and the error class — as arguments:
+The three clients read their configuration from the environment at call
+time and fail closed on it, and each keeps its own error class, variable
+names, and default timeout. These helpers carry the shared rules and
+messages, taking the client-specific parts — the variable name, the
+default timeout, and the error class — as arguments:
 
 - ``require_env(name, error)``: a required variable that is unset or
   blank after trimming raises ``error`` naming the variable; a set value
@@ -21,8 +21,9 @@
   insecure_message=None, allow_insecure=False, path=None)``: a URL with
   surrounding whitespace, a malformed port, a scheme other than
   ``http`` or ``https``, no host, user info, a query or a fragment, or a
-  path not fully matched by ``path`` — which is given the path without
-  its leading and trailing slashes — raises ``error(message)``; a
+  bad path raises ``error(message)`` — with ``path`` None the path must
+  be empty or ``/``, and with ``path`` given the path without its first
+  slash and its trailing slashes must be empty or fully match ``path``; a
   passing ``http`` URL raises ``error(insecure_message)``, or
   ``error(message)`` when ``insecure_message`` is None, unless
   ``allow_insecure``; the returned URL has any trailing slash dropped.
@@ -111,11 +112,12 @@ def validate_base_url(
     except ValueError:
         raise error(message) from None
     scheme = parts.scheme.lower()
-    path_part = parts.path[1:] if parts.path.startswith("/") else parts.path
-    path_part = path_part.rstrip("/")
-    path_ok = not path_part or (
-        path is not None and path.fullmatch(path_part) is not None
-    )
+    if path is None:
+        path_ok = parts.path in ("", "/")
+    else:
+        path_part = parts.path[1:] if parts.path.startswith("/") else parts.path
+        path_part = path_part.rstrip("/")
+        path_ok = not path_part or path.fullmatch(path_part) is not None
     if (
         scheme not in ("http", "https")
         or not hostname

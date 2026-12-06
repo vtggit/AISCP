@@ -556,6 +556,12 @@ code is the authority for details.
 - The OData feed's row models and their flatteners now live in a dedicated module rather than in the
   router (#1803).
 - The three ERP feed clients now share a common base URL validator and HTTP client builder (#1804).
+- The order-minimum rows and the forecast-bias reading now read their values through the shared
+  finite-number coercion, so an integer too large for a float in the bias reads as None instead of
+  raising (#1818).
+- The Acumatica half of the release body (preview and confirm) now lives in its own module
+  (`app.aggregate.release_groups`), importable by the standing release and supply plan routes without
+  going through the aggregate router (#1831).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

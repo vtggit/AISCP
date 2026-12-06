@@ -423,7 +423,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   suggestions above 0.
 - The Overview's Standing grants card shows, for the order-plan and transfer standing grants, how many runs
   sent everything that was due and what the last run held back for a person, when the read succeeds; a
-  failed read or no usable entry removes the card (`app/js/overview.js`).
+  failed read or no usable entry removes the card (`app/js/overview-grants.js`).
 - Writes to either ERP are off unless switched on for the instance (`ACUMATICA_ALLOW_WRITES`,
   `ODOO_ALLOW_WRITES`).
 

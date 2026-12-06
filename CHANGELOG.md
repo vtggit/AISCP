@@ -592,6 +592,8 @@ code is the authority for details.
   the view works if the module is unavailable (#1871).
 - The Overview's Work scorecard card is now a panel module in its own script, attached to the view
   through a panel registry (#1874).
+- The Overview's Standing grants card is now a separate panel module, so the rest of the Overview
+  renders if it fails to load (#1878).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

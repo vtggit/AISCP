@@ -562,6 +562,8 @@ code is the authority for details.
 - The Acumatica half of the release body (preview and confirm) now lives in its own module
   (`app.aggregate.release_groups`), importable by the standing release and supply plan routes without
   going through the aggregate router (#1831).
+- The ERP code mappings card on the Settings screen is now a separate panel module, so the rest of the
+  view works if its script fails to load (#1806).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

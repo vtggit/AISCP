@@ -110,10 +110,12 @@ one-sentence description; only registered settings can be stored.
 - **Defaults are safe:** a missing or unreadable setting falls back to its default, and every
   screen still works if the settings request fails.
 - **Audited:** every change and every reset is recorded with who made it and when.
-- **The view** (`#/settings`) has two cards, System and Personal. Each row shows the description, a
+- **The view** (`#/settings`) has three cards: System, Personal, and ERP code mappings. In the
+  System and Personal cards, each row shows the description, a
   control (a switch for on/off, a segmented choice for options), where the value comes from
   ("Default" or "Set by <user> on <date>") and "Reset to default" when it differs. A non-admin
-  sees system settings read-only, with "Only an admin can change this."
+  sees system settings read-only, with "Only an admin can change this." The ERP code mappings
+  card is a panel module that lists stored cross-ERP code mappings and suggested matches.
 
 | Setting | Scope | Default | Effect |
 |---|---|---|---|

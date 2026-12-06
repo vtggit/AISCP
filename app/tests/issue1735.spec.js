@@ -195,8 +195,8 @@ test('issue1735 freeform', async ({ page }) => {
   page.setViewportSize({ width: 1440, height: 900 });
   const ctrl = await mockApi(page);
 
-  const listBody = page.locator('#view-queue .q-list-body');
-  const detail = page.locator('#view-queue .q-detail');
+  const LIST_BODY = '#view-queue .q-list-body';
+  const DETAIL = '#view-queue .q-detail';
   const rows = page.locator('#view-queue .q-row');
   const row1 = page.locator('#view-queue .q-row[data-item="DR-001"]');
   const row60 = page.locator('#view-queue .q-row[data-item="DR-060"]');
@@ -204,8 +204,24 @@ test('issue1735 freeform', async ({ page }) => {
   const excessTab = page.locator('#view-queue .q-tab[data-kind="excess"]');
   const driftTab = page.locator('#view-queue .q-tab[data-kind="drift"]');
 
-  const listScroll = () => listBody.evaluate((el) => el.scrollTop);
-  const detailScroll = () => detail.evaluate((el) => el.scrollTop);
+  // Each pane's scroll is read, or set to the bottom, inside the page,
+  // on the pane as it is at that moment. A locator's evaluate resolves
+  // the pane first and runs later, so a re-render that lands in between
+  // (a read the queue started earlier, answering late on a busy host)
+  // hands it the replaced pane, detached, whose scroll reads 0.
+  const paneScroll = (selector, toBottom) =>
+    page.evaluate(
+      ([sel, bottom]) => {
+        const el = document.querySelector(sel);
+        if (bottom) {
+          el.scrollTop = el.scrollHeight;
+        }
+        return el.scrollTop;
+      },
+      [selector, toBottom]
+    );
+  const listScroll = () => paneScroll(LIST_BODY, false);
+  const detailScroll = () => paneScroll(DETAIL, false);
 
   /* ------------------- planner pass: development sign-in ------------------ */
   await page.goto('/#/queue');
@@ -221,10 +237,7 @@ test('issue1735 freeform', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 
   /* --------- scrolled list: the row click keeps the scroll and the row ------ */
-  const topBefore = await listBody.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-    return el.scrollTop;
-  });
+  const topBefore = await paneScroll(LIST_BODY, true);
   expect(topBefore).toBeGreaterThan(200);
 
   await row60.click();
@@ -237,10 +250,7 @@ test('issue1735 freeform', async ({ page }) => {
   expect(await detailScroll()).toBe(0);
 
   /* --------------- same row again: the detail scroll rides through --------- */
-  const detailTop = await detail.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-    return el.scrollTop;
-  });
+  const detailTop = await paneScroll(DETAIL, true);
   await row60.click();
   await expect(row60).toHaveAttribute('aria-current', 'true');
   await expect(row60).toBeFocused();
@@ -259,10 +269,7 @@ test('issue1735 freeform', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 
   /* ---------------- another tab: its list starts at its top ----------------- */
-  const topBeforeTabs = await listBody.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-    return el.scrollTop;
-  });
+  const topBeforeTabs = await paneScroll(LIST_BODY, true);
   expect(topBeforeTabs).toBeGreaterThan(200);
 
   await excessTab.click();

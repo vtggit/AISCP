@@ -250,24 +250,42 @@
 // chosen changes nothing, and a failed request leaves only the
 // "Current overrides" section unavailable.
 //
-// The "Demand signals" section sits after "Current overrides" in the
-// detail pane: its "Show signals" button fetches
-// GET /api/demand-signals for the chosen item-site on demand only —
-// opening a detail sends no signals request — and the button reads
-// "Refresh signals" once an answer has landed (a success or a
-// failure). The answer's signals list in a table (Kind, From, To,
-// Units, Reason, Added by), "No demand signals for this item-site."
-// with none, "Signals could not be loaded." on a failure; an admin
-// also gets an "Add signal" form (kind, dates, units, reason —
-// POST /api/demand-signals) and a per-row "Withdraw" form (POST
-// /api/demand-signals/<id>/withdraw), and a save's or a withdrawal's
-// success reloads the signals and the detail for the same item-site.
-// Choosing another item-site clears the section back to "Show
-// signals" and discards an answer for the earlier pair; sign-out
-// clears it too. A forecast period whose signal quantity is above 0
-// shows its effective quantity in the periods table and a "+N from
-// signals" note in its coverage; a period with no signal reads
-// exactly as before.
+// The "Demand signals" section of the detail pane is a panel: a
+// module of its own, app/js/demand-signals.js (loaded before this
+// view), registered on window.DemandPanels under the name "signals";
+// that module's header describes the section.
+//
+// Panels: a panel is a section of the detail pane in a module of its
+// own. It registers itself on window.DemandPanels under its name, as
+// an object with six functions: attach(host); render(), which returns
+// the section's HTML; reset() and closeForms(); click(target) and
+// input(target), each answering true when the event was the
+// section's. The view lists its panels by name — PANEL_NAMES, today
+// ['signals'] — and finds the registered ones in that order; a panel
+// whose script did not load is left out, and the rest of the view
+// works without it. At boot, once the view has found #demand-root
+// and added its listeners, the view attaches each registered panel
+// with one host object: the view's state, rootEl, EM_DASH,
+// QUANTITY_PATTERN, render, startDetailLoad and stillOn, plus the two
+// functions of the write sequence the panels share with the view's
+// own forms — nextWriteSeq() bumps writeSeq and returns it,
+// writeSeqNow() returns it. The view calls the panels where it called
+// the section: renderDetailBody puts each panel's render() after
+// "Current overrides", where the "Demand signals" section used to
+// render; selectRow and both branches of setFilter call each panel's
+// reset(); reset() calls each panel's reset() where it bumped the
+// signals sequence and cleared the panel's state fields;
+// closeOpenForms() calls each panel's closeForms() where it cleared
+// the panel's form fields, before it bumps writeSeq; the root's click
+// handler gives each target to the panels' click after its override
+// branches and before its row branch, and its input handler gives each
+// target to the panels' input after its override branches, and both
+// stop when one answers true.
+//
+// A forecast period whose signal quantity is above 0 shows its
+// effective quantity in the periods table and a "+N from signals"
+// note in its coverage; a period with no signal reads exactly as
+// before.
 //
 // Every call goes through app/js/api.js. Every string from the API is
 // HTML-escaped before it reaches the page; numbers use thousands
@@ -322,15 +340,6 @@
   var OVERRIDES_LOADING = 'Loading overrides\u2026';
   var OVERRIDES_NONE = 'No overrides for this item-site.';
   var OVERRIDES_NOT_AVAILABLE = 'Overrides are not available.';
-  // The "Demand signals" section's states (issue #965): the request
-  // in flight, the empty answer, and the request failed.
-  var SIGNALS_LOADING = 'Loading signals\u2026';
-  var SIGNALS_EMPTY = 'No demand signals for this item-site.';
-  var SIGNALS_NOT_AVAILABLE = 'Signals could not be loaded.';
-  // The signal's refusal the add/withdraw forms show: the 403 reads
-  // the admin sentence, any other failure the generic one.
-  var SIGNAL_NOT_ADMIN = 'Only an admin can change demand signals.';
-  var SIGNAL_SAVE_FAILED = 'The signal could not be saved.';
   // A hostile payload must not build an unbounded chart; the API bounds
   // both bucket lists, so this cap is belt and braces.
   var CHART_MAX_BARS = 400;
@@ -374,35 +383,20 @@
     withdrawDraft: null, // { reason } typed in that form
     withdrawError: null, // the server's refusal shown in that form
     sendingWithdraw: false, // its withdrawal request is out
-    // Demand signals (issue #965): fetched on demand only — the list
-    // for the chosen item-site, its load, the button's "an answer has
-    // landed" flag, the open add/withdraw forms with their drafts and
-    // refusals, and the send flags. All of it survives re-renders and
-    // is cleared by sign-out.
-    signals: null, // the signals list for the chosen item-site
-    signalsLoading: false, // its request still in flight
-    signalsError: null, // set when the request failed
-    signalsTried: false, // an answer (success or failure) has landed
-    signalFormOpen: false, // the "Add signal" form is open
-    signalDraft: null, // { kind, start, end, quantity, reason } typed in it
-    signalError: null, // the server's refusal shown in that form
-    sendingSignal: false, // its save request is out
-    openSignalWithdraw: null, // the signal id its withdrawal form sits under
-    signalWithdrawDraft: null, // { reason } typed in that form
-    signalWithdrawError: null, // the server's refusal shown in that form
-    sendingSignalWithdraw: false, // its withdrawal request is out
     pendingFocus: null, // where the focus returns once the reloaded detail shows
   };
   var listSeq = 0;
   var detailSeq = 0;
   var overridesSeq = 0; // an overrides response after a newer detail load is ignored
-  var signalsSeq = 0; // a signals answer after a newer choice is ignored
   var empiricalSeq = 0; // an empirical answer after a newer detail load is ignored
   var accuracySeq = 0; // a response after a newer load is ignored
   var meSeq = 0; // the view's /me answer after a newer view load is ignored
   var writeSeq = 0; // a save/withdrawal answer after a newer write or a
   // new choice is stale and changes nothing on screen
   var rootEl = null;
+  // The detail pane's panels, by name, in the order the view lists
+  // them.
+  var PANEL_NAMES = ['signals'];
 
   // The one-period-ahead item_sites of every settled page, one entry
   // per page in page order; the first page sits in it even when the
@@ -1601,206 +1595,6 @@
     return parts.join('');
   }
 
-  // The "Demand signals" section of the detail pane, after "Current
-  // overrides" (issue #965): the on-demand button — "Show signals"
-  // until an answer has landed, "Refresh signals" after a success or
-  // a failure — the admin's "Add signal" button, and the list, the
-  // empty note or the error. The fetch is on demand only: opening a
-  // detail sends no signals request.
-  function renderSignals() {
-    var admin = state.admin === true;
-    var parts = [
-      '<section class="d-section d-signals-section" data-testid="demand-signals" ' +
-        'aria-label="Demand signals">',
-      '<h3>Demand signals</h3>',
-      '<div class="d-signals">',
-      '<div class="d-signals-toolbar">' +
-        '<button type="button" class="d-ovr-btn" data-testid="demand-signals-show">' +
-          esc(state.signalsTried ? 'Refresh signals' : 'Show signals') +
-        '</button>' +
-        (admin
-          ? '<button type="button" class="d-ovr-btn" data-testid="demand-signal-add">Add signal</button>'
-          : '') +
-      '</div>',
-    ];
-    if (state.signalFormOpen) {
-      parts.push(signalFormHtml());
-    }
-    if (state.signalsError) {
-      parts.push(
-        '<p class="d-signals-note d-signals-error-note" data-testid="demand-signals-error" role="alert">' +
-          esc(state.signalsError) +
-        '</p>'
-      );
-    } else if (state.signalsLoading) {
-      parts.push(
-        '<p class="d-signals-note" data-testid="demand-signals-loading">' +
-          esc(SIGNALS_LOADING) +
-        '</p>'
-      );
-    } else if (state.signals !== null) {
-      var rows = Array.isArray(state.signals) ? state.signals : [];
-      if (!rows.length) {
-        parts.push(
-          '<p class="d-signals-note" data-testid="demand-signals-empty">' +
-            esc(SIGNALS_EMPTY) +
-          '</p>'
-        );
-      } else {
-        parts.push(renderSignalsTable(rows, admin));
-      }
-    }
-    parts.push('</div></section>');
-    return parts.join('');
-  }
-
-  // The signals table: one row per signal in the answer's order, the
-  // columns Kind, From, To, Units, Reason and Added by — and, for an
-  // admin, a Withdraw button per row. The table scrolls inside its
-  // own region, so a wide table never scrolls the page sideways.
-  function renderSignalsTable(rows, admin) {
-    var body = '';
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i] && typeof rows[i] === 'object' ? rows[i] : {};
-      var id = row.id == null ? '' : String(row.id);
-      body +=
-        '<tr class="d-signal" data-testid="demand-signal" data-signal-id="' + esc(id) + '">' +
-          '<td class="d-sig-kind">' + esc(signalKindLabel(row.kind)) + '</td>' +
-          '<td class="d-sig-date">' +
-            esc(row.start_date == null ? EM_DASH : String(row.start_date)) +
-          '</td>' +
-          '<td class="d-sig-date">' +
-            esc(row.end_date == null ? EM_DASH : String(row.end_date)) +
-          '</td>' +
-          '<td class="d-sig-units">' + esc(units(row.quantity)) + '</td>' +
-          '<td class="d-sig-reason">' + esc(row.reason == null ? EM_DASH : String(row.reason)) + '</td>' +
-          '<td class="d-sig-by">' +
-            esc(row.created_by_name == null ? EM_DASH : String(row.created_by_name)) +
-          '</td>' +
-          (admin
-            ? '<td class="d-p-act">' +
-              '<button type="button" class="d-ovr-btn" data-testid="demand-signal-withdraw" ' +
-              'data-signal-id="' + esc(id) + '">Withdraw</button>' +
-            '</td>'
-            : '') +
-        '</tr>';
-      if (admin && state.openSignalWithdraw === id) {
-        body += signalWithdrawFormHtml();
-      }
-    }
-    return (
-      '<div class="d-signals-scroll">' +
-        '<table class="d-signals-table" data-testid="demand-signals-table">' +
-          '<thead><tr>' +
-            '<th scope="col">Kind</th>' +
-            '<th scope="col">From</th>' +
-            '<th scope="col">To</th>' +
-            '<th scope="col">Units</th>' +
-            '<th scope="col">Reason</th>' +
-            '<th scope="col">Added by</th>' +
-            (admin ? '<th scope="col" class="d-h-act">Action</th>' : '') +
-          '</tr></thead>' +
-          '<tbody>' +
-            body +
-          '</tbody>' +
-        '</table>' +
-      '</div>'
-    );
-  }
-
-  // The "Add signal" form: the kind (defaulting to Promotion), the
-  // period's dates, the units and the reason. Save is disabled until
-  // both dates are set, the end is not before the start, the units
-  // are a number above 0 and the reason is not blank — and while its
-  // request is out.
-  function signalFormHtml() {
-    var draft =
-      state.signalDraft || { kind: 'promotion', start: '', end: '', quantity: '', reason: '' };
-    var kinds = [
-      ['promotion', 'Promotion'],
-      ['deal', 'Deal'],
-      ['event', 'Event'],
-    ];
-    var options = '';
-    for (var i = 0; i < kinds.length; i++) {
-      options +=
-        '<option value="' + kinds[i][0] + '"' +
-        (String(draft.kind) === kinds[i][0] ? ' selected' : '') + '>' +
-        esc(kinds[i][1]) +
-        '</option>';
-    }
-    return (
-      '<div class="d-signal-form" data-testid="demand-signal-form">' +
-        '<div class="d-ovr-fields">' +
-          '<label class="d-ovr-field">' +
-            '<span class="d-ovr-label">Kind</span>' +
-            '<select data-testid="demand-signal-kind">' + options + '</select>' +
-          '</label>' +
-          '<label class="d-ovr-field">' +
-            '<span class="d-ovr-label">From</span>' +
-            '<input type="date" data-testid="demand-signal-start" value="' +
-            esc(draft.start) + '">' +
-          '</label>' +
-          '<label class="d-ovr-field">' +
-            '<span class="d-ovr-label">To</span>' +
-            '<input type="date" data-testid="demand-signal-end" value="' +
-            esc(draft.end) + '">' +
-          '</label>' +
-          '<label class="d-ovr-field">' +
-            '<span class="d-ovr-label">Units</span>' +
-            '<input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
-              'data-testid="demand-signal-quantity" value="' + esc(draft.quantity) + '">' +
-          '</label>' +
-          '<label class="d-ovr-field d-ovr-field-wide">' +
-            '<span class="d-ovr-label">Reason</span>' +
-            '<input type="text" autocomplete="off" ' +
-              'data-testid="demand-signal-reason" value="' + esc(draft.reason) + '">' +
-          '</label>' +
-        '</div>' +
-        '<p class="d-ovr-form-error" data-testid="demand-signal-error" role="alert">' +
-          (state.signalError ? esc(state.signalError) : '') +
-        '</p>' +
-        '<div class="d-ovr-actions">' +
-          '<button type="button" class="btn btn-primary" data-testid="demand-signal-save"' +
-            (signalSaveDisabled() ? ' disabled' : '') + '>Save</button>' +
-          '<button type="button" class="btn btn-secondary" data-testid="demand-signal-cancel">Cancel</button>' +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  // The withdrawal form, the row under the signal it withdraws: only
-  // the reason — the period and the quantity come from the stored
-  // signal.
-  function signalWithdrawFormHtml() {
-    var draft = state.signalWithdrawDraft || { reason: '' };
-    return (
-      '<tr class="d-signal-form-row" data-signal-id="' +
-      esc(state.openSignalWithdraw == null ? '' : String(state.openSignalWithdraw)) +
-      '">' +
-        '<td colspan="' + (state.admin === true ? 7 : 6) + '">' +
-          '<div class="d-signal-withdraw-form" data-testid="demand-signal-withdraw-form">' +
-            '<label class="d-ovr-field d-ovr-field-wide">' +
-              '<span class="d-ovr-label">Reason</span>' +
-              '<input type="text" autocomplete="off" ' +
-                'data-testid="demand-signal-withdraw-reason" value="' + esc(draft.reason) + '">' +
-            '</label>' +
-            '<p class="d-ovr-form-error" data-testid="demand-signal-error" role="alert">' +
-              (state.signalWithdrawError ? esc(state.signalWithdrawError) : '') +
-            '</p>' +
-            '<div class="d-ovr-actions">' +
-              '<button type="button" class="btn btn-primary" data-testid="demand-signal-withdraw-confirm"' +
-                (signalWithdrawSaveDisabled() ? ' disabled' : '') +
-                '>Confirm withdrawal</button>' +
-              '<button type="button" class="btn btn-secondary" ' +
-                'data-testid="demand-signal-withdraw-cancel">Cancel</button>' +
-            '</div>' +
-          '</div>' +
-        '</td>' +
-      '</tr>'
-    );
-  }
-
   function renderDetailBody(detail) {
     // The legend names the third series while a forecast bucket with
     // overridden days draws its override bar.
@@ -1826,7 +1620,7 @@
         renderPeriods(detail) +
         renderCorrection(detail) +
         renderOverrides() +
-        renderSignals() +
+        renderPanels() +
         '<section class="d-section" aria-label="How this forecast was made">' +
           '<h3>How this forecast was made</h3>' +
           '<dl class="d-facts">' +
@@ -2539,10 +2333,10 @@
     }
     state.selected = { item: item, site: site };
     closeOpenForms();
-    // The signals section belongs to the chosen item-site: choosing
-    // another one clears it back to "Show signals" and makes an
-    // answer for the earlier pair stale.
-    resetSignalsState();
+    // The panels' sections belong to the chosen item-site: choosing
+    // another one resets each of them and makes an answer for the
+    // earlier pair stale.
+    resetPanels();
     startDetailLoad(item, site);
     render();
   }
@@ -2721,14 +2515,7 @@
     state.withdrawDraft = null;
     state.withdrawError = null;
     state.sendingWithdraw = false;
-    state.signalFormOpen = false;
-    state.signalDraft = null;
-    state.signalError = null;
-    state.sendingSignal = false;
-    state.openSignalWithdraw = null;
-    state.signalWithdrawDraft = null;
-    state.signalWithdrawError = null;
-    state.sendingSignalWithdraw = false;
+    closePanelsForms();
     writeSeq += 1;
   }
 
@@ -2739,6 +2526,80 @@
       sameCode(state.selected.item, owner.item) &&
       sameCode(state.selected.site, owner.site)
     );
+  }
+
+  /* ------------------------------ panels ------------------------------ */
+
+  // The detail pane's panels, by name in the view's panel order: a
+  // panel whose script did not load is left out, and the rest of the
+  // view works without it.
+  function panels() {
+    var found = [];
+    var registry = global.DemandPanels;
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var panel = registry && registry[PANEL_NAMES[i]];
+      if (panel) {
+        found.push(panel);
+      }
+    }
+    return found;
+  }
+
+  // The panels' sections for the detail pane, in the view's panel
+  // order: after "Current overrides", where the "Demand signals"
+  // section used to render.
+  function renderPanels() {
+    var found = panels();
+    var html = '';
+    for (var i = 0; i < found.length; i++) {
+      html += found[i].render();
+    }
+    return html;
+  }
+
+  // Each panel's reset: a new choice, a filter that moves the choice,
+  // and sign-out.
+  function resetPanels() {
+    var found = panels();
+    for (var i = 0; i < found.length; i++) {
+      found[i].reset();
+    }
+  }
+
+  // Each panel's open forms, closed with nothing sent.
+  function closePanelsForms() {
+    var found = panels();
+    for (var i = 0; i < found.length; i++) {
+      found[i].closeForms();
+    }
+  }
+
+  // At boot, once the root and its listeners are in place: attach each
+  // registered panel with one host object — the view's state, rootEl,
+  // EM_DASH, QUANTITY_PATTERN, render, startDetailLoad and stillOn,
+  // plus the two functions of the write sequence the panels share with
+  // the view's own forms.
+  function attachPanels() {
+    var found = panels();
+    var host = {
+      state: state,
+      rootEl: rootEl,
+      EM_DASH: EM_DASH,
+      QUANTITY_PATTERN: QUANTITY_PATTERN,
+      render: render,
+      startDetailLoad: startDetailLoad,
+      stillOn: stillOn,
+      nextWriteSeq: function () {
+        writeSeq += 1;
+        return writeSeq;
+      },
+      writeSeqNow: function () {
+        return writeSeq;
+      },
+    };
+    for (var i = 0; i < found.length; i++) {
+      found[i].attach(host);
+    }
   }
 
   // Open the override form under one period row. One form is open at
@@ -2943,337 +2804,6 @@
     );
   }
 
-  /* ------------------------ demand signals #965 ---------------------- */
-
-  // Clear the signals section of the chosen item-site: back to
-  // "Show signals", no list, no error, no open form — and an answer
-  // for the earlier pair stale.
-  function resetSignalsState() {
-    state.signals = null;
-    state.signalsLoading = false;
-    state.signalsError = null;
-    state.signalsTried = false;
-    state.signalFormOpen = false;
-    state.signalDraft = null;
-    state.signalError = null;
-    state.sendingSignal = false;
-    state.openSignalWithdraw = null;
-    state.signalWithdrawDraft = null;
-    state.signalWithdrawError = null;
-    state.sendingSignalWithdraw = false;
-    signalsSeq += 1;
-  }
-
-  // GET /api/demand-signals for the chosen item-site, through the
-  // shared API layer, on demand only: the section's button is the
-  // trigger, and so are a save's and a withdrawal's success. The
-  // detail never waits for the answer; an answer after another
-  // item-site has been chosen changes nothing on screen; a failure
-  // leaves the section's error on screen and the button reading
-  // "Refresh signals" — it does not reset it to "Show signals".
-  function startSignalsLoad(item, site) {
-    if (item == null || site == null) {
-      return;
-    }
-    state.signals = null;
-    state.signalsError = null;
-    state.signalsLoading = true;
-    var seq = ++signalsSeq;
-    var path =
-      '/api/demand-signals?item_code=' +
-      encodeURIComponent(String(item)) +
-      '&site_code=' +
-      encodeURIComponent(String(site));
-    global.Api.get(path).then(
-      function (payload) {
-        if (seq !== signalsSeq) {
-          return; // another item-site was chosen in the meantime
-        }
-        state.signalsLoading = false;
-        state.signalsTried = true;
-        state.signals = Array.isArray(payload) ? payload : [];
-        render();
-      },
-      function () {
-        if (seq !== signalsSeq) {
-          return;
-        }
-        state.signalsLoading = false;
-        state.signalsTried = true;
-        state.signalsError = SIGNALS_NOT_AVAILABLE;
-        render();
-      }
-    );
-  }
-
-  // "promotion" -> "Promotion" (the table's Kind column and the add
-  // form's select); an unknown kind is capitalised, never raw markup.
-  var SIGNAL_KINDS = { promotion: 'Promotion', deal: 'Deal', event: 'Event' };
-
-  function signalKindLabel(value) {
-    var key = String(value == null ? '' : value).toLowerCase();
-    if (SIGNAL_KINDS[key]) {
-      return SIGNAL_KINDS[key];
-    }
-    var text = String(value == null ? '' : value).trim();
-    if (!text) {
-      return EM_DASH;
-    }
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
-  // A number above 0, and nothing else: empty, blank, zero, negative,
-  // non-numeric or control-character junk all refuse.
-  function parseSignalQuantity(text) {
-    var trimmed = String(text == null ? '' : text).trim();
-    if (!QUANTITY_PATTERN.test(trimmed)) {
-      return null;
-    }
-    var num = Number(trimmed);
-    if (!isFinite(num) || num <= 0) {
-      return null;
-    }
-    return num;
-  }
-
-  // A YYYY-MM-DD date the browser's date field sends.
-  var ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-
-  function isIsoDate(value) {
-    var text = String(value == null ? '' : value).trim();
-    return ISO_DATE_PATTERN.test(text) && !isNaN(Date.parse(text));
-  }
-
-  // The add form's draft: both dates set, the end not before the
-  // start, the units a number above 0 and the reason not blank.
-  function signalDraftValid(draft) {
-    if (!draft) {
-      return false;
-    }
-    var start = String(draft.start == null ? '' : draft.start).trim();
-    var end = String(draft.end == null ? '' : draft.end).trim();
-    return (
-      String(draft.kind == null ? '' : draft.kind) !== '' &&
-      isIsoDate(start) &&
-      isIsoDate(end) &&
-      end >= start &&
-      parseSignalQuantity(draft.quantity) !== null &&
-      String(draft.reason == null ? '' : draft.reason).trim() !== ''
-    );
-  }
-
-  function signalSaveDisabled() {
-    return state.sendingSignal || !signalDraftValid(state.signalDraft);
-  }
-
-  function signalWithdrawSaveDisabled() {
-    return (
-      state.sendingSignalWithdraw ||
-      !state.signalWithdrawDraft ||
-      String(state.signalWithdrawDraft.reason == null ? '' : state.signalWithdrawDraft.reason).trim() ===
-        ''
-    );
-  }
-
-  // The refusal the signal forms show: a 409 or a 422 carries the
-  // server's detail, a 403 the admin sentence, anything else the
-  // generic one.
-  function signalErrorText(error) {
-    var status = error && typeof error.status === 'number' ? error.status : null;
-    if (status === 409 || status === 422) {
-      return error && error.message
-        ? String(error.message)
-        : SIGNAL_SAVE_FAILED;
-    }
-    if (status === 403) {
-      return SIGNAL_NOT_ADMIN;
-    }
-    return SIGNAL_SAVE_FAILED;
-  }
-
-  // Open the "Add signal" form (admin only). One signals form is open
-  // at a time: opening it closes any open withdrawal form.
-  function openSignalForm() {
-    if (state.admin !== true || !state.detail) {
-      return;
-    }
-    state.signalFormOpen = true;
-    state.signalDraft = { kind: 'promotion', start: '', end: '', quantity: '', reason: '' };
-    state.signalError = null;
-    state.openSignalWithdraw = null;
-    state.signalWithdrawDraft = null;
-    state.signalWithdrawError = null;
-    render();
-  }
-
-  // Open the withdrawal form under one signal row (admin only).
-  function openSignalWithdrawForm(id) {
-    if (state.admin !== true || id == null || String(id) === '' || !state.detail) {
-      return;
-    }
-    state.openSignalWithdraw = String(id);
-    state.signalWithdrawDraft = { reason: '' };
-    state.signalWithdrawError = null;
-    state.signalFormOpen = false;
-    state.signalDraft = null;
-    state.signalError = null;
-    render();
-  }
-
-  // Close whichever signals form is open, with nothing sent. Bumping
-  // writeSeq makes a request still in flight stale: its answer changes
-  // nothing on screen.
-  function cancelSignalForms() {
-    state.signalFormOpen = false;
-    state.signalDraft = null;
-    state.signalError = null;
-    state.sendingSignal = false;
-    state.openSignalWithdraw = null;
-    state.signalWithdrawDraft = null;
-    state.signalWithdrawError = null;
-    state.sendingSignalWithdraw = false;
-    writeSeq += 1;
-  }
-
-  // Save the open "Add signal" form: POST /api/demand-signals with
-  // the kind, the chosen item-site, the period's dates, the units and
-  // the trimmed reason. The send button is disabled while the request
-  // is out, so a double click sends one request. On success the form
-  // closes and the signals and the detail load again for the same
-  // item-site, so the periods table shows the new effective
-  // forecast. On a refusal the form stays open with what was typed
-  // and the mapped message shows in it. An answer after another
-  // item-site has been chosen changes nothing on screen.
-  function submitSignal() {
-    if (
-      state.admin !== true ||
-      state.sendingSignal ||
-      !state.signalFormOpen ||
-      !signalDraftValid(state.signalDraft) ||
-      !state.detail
-    ) {
-      return;
-    }
-    var draft = state.signalDraft;
-    var quantity = parseSignalQuantity(draft.quantity);
-    var reason = String(draft.reason).trim();
-    if (quantity === null || reason === '') {
-      return;
-    }
-    var owner = { item: state.detail.item_code, site: state.detail.site_code };
-    var seq = ++writeSeq;
-    state.sendingSignal = true;
-    state.signalError = null;
-    render();
-    global.Api.request(
-      '/api/demand-signals',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          kind: String(draft.kind),
-          item_code: owner.item,
-          site_code: owner.site,
-          start_date: String(draft.start).trim(),
-          end_date: String(draft.end).trim(),
-          quantity: quantity,
-          reason: reason,
-        }),
-      }
-    ).then(
-      function () {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return; // another item-site was chosen in the meantime
-        }
-        state.sendingSignal = false;
-        state.signalFormOpen = false;
-        state.signalDraft = null;
-        state.signalError = null;
-        startSignalsLoad(owner.item, owner.site);
-        startDetailLoad(owner.item, owner.site);
-        render();
-      },
-      function (error) {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingSignal = false;
-        state.signalError = signalErrorText(error);
-        render();
-      }
-    );
-  }
-
-  // Withdraw the signal the open withdrawal form sits under:
-  // POST /api/demand-signals/<id>/withdraw with the trimmed reason.
-  // Same shape as a save: disabled while out, the mapped refusal in
-  // the form with what was typed, a stale answer changes nothing.
-  function submitSignalWithdraw() {
-    if (
-      state.admin !== true ||
-      state.sendingSignalWithdraw ||
-      state.openSignalWithdraw == null ||
-      !state.detail
-    ) {
-      return;
-    }
-    var draft = state.signalWithdrawDraft || {};
-    var reason = String(draft.reason == null ? '' : draft.reason).trim();
-    if (reason === '') {
-      return;
-    }
-    var rows = Array.isArray(state.signals) ? state.signals : [];
-    var found = null;
-    for (var i = 0; i < rows.length; i++) {
-      if (
-        rows[i] &&
-        typeof rows[i] === 'object' &&
-        String(rows[i].id) === state.openSignalWithdraw
-      ) {
-        found = rows[i];
-        break;
-      }
-    }
-    if (!found || found.id == null) {
-      return;
-    }
-    var owner = { item: state.detail.item_code, site: state.detail.site_code };
-    var rowId = String(found.id);
-    var seq = ++writeSeq;
-    state.sendingSignalWithdraw = true;
-    state.signalWithdrawError = null;
-    render();
-    global.Api.request(
-      '/api/demand-signals/' + encodeURIComponent(rowId) + '/withdraw',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: reason }),
-      }
-    ).then(
-      function () {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingSignalWithdraw = false;
-        state.openSignalWithdraw = null;
-        state.signalWithdrawDraft = null;
-        state.signalWithdrawError = null;
-        startSignalsLoad(owner.item, owner.site);
-        startDetailLoad(owner.item, owner.site);
-        render();
-      },
-      function (error) {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingSignalWithdraw = false;
-        state.signalWithdrawError = signalErrorText(error);
-        render();
-      }
-    );
-  }
-
   // Choosing a chip narrows the list without a request. When the
   // chosen row is hidden, the first row still listed becomes the
   // chosen one — the tint, the aria-current and the detail pane move.
@@ -3299,11 +2829,11 @@
       var first = rows[0];
       state.selected = { item: first.item_code, site: first.site_code };
       closeOpenForms();
-      resetSignalsState();
+      resetPanels();
       startDetailLoad(first.item_code, first.site_code);
     } else if (!rows.length) {
       closeOpenForms();
-      resetSignalsState();
+      resetPanels();
       state.selected = null;
       state.detail = null;
       state.detailFor = null;
@@ -3367,41 +2897,13 @@
       submitWithdraw();
       return;
     }
-    // The demand signals section (issue #965): the fetch is on
-    // demand only — the button is the trigger, plus the reloads a
-    // save's or a withdrawal's success sends out.
-    if (target.closest('[data-testid="demand-signals-show"]')) {
-      if (state.selected) {
-        startSignalsLoad(state.selected.item, state.selected.site);
+    // The panels' sections: the target is offered to the panels in the
+    // view's panel order; the first that answers true has taken it.
+    var foundPanels = panels();
+    for (var pi = 0; pi < foundPanels.length; pi++) {
+      if (foundPanels[pi].click(target)) {
+        return;
       }
-      return;
-    }
-    if (target.closest('[data-testid="demand-signal-add"]')) {
-      openSignalForm();
-      return;
-    }
-    if (target.closest('[data-testid="demand-signal-cancel"]')) {
-      cancelSignalForms();
-      render();
-      return;
-    }
-    if (target.closest('[data-testid="demand-signal-save"]')) {
-      submitSignal();
-      return;
-    }
-    var signalWithdrawOpen = target.closest('[data-testid="demand-signal-withdraw"]');
-    if (signalWithdrawOpen) {
-      openSignalWithdrawForm(signalWithdrawOpen.getAttribute('data-signal-id'));
-      return;
-    }
-    if (target.closest('[data-testid="demand-signal-withdraw-cancel"]')) {
-      cancelSignalForms();
-      render();
-      return;
-    }
-    if (target.closest('[data-testid="demand-signal-withdraw-confirm"]')) {
-      submitSignalWithdraw();
-      return;
     }
     var row = target.closest('.d-row');
     if (row) {
@@ -3450,41 +2952,15 @@
       if (withdraw) {
         withdraw.disabled = withdrawSendDisabled();
       }
-    } else if (testid === 'demand-signal-kind') {
-      if (!state.signalFormOpen || !state.signalDraft) {
-        return;
-      }
-      state.signalDraft.kind = target.value;
-    } else if (
-      testid === 'demand-signal-start' ||
-      testid === 'demand-signal-end' ||
-      testid === 'demand-signal-quantity' ||
-      testid === 'demand-signal-reason'
-    ) {
-      if (!state.signalFormOpen || !state.signalDraft) {
-        return;
-      }
-      if (testid === 'demand-signal-start') {
-        state.signalDraft.start = target.value;
-      } else if (testid === 'demand-signal-end') {
-        state.signalDraft.end = target.value;
-      } else if (testid === 'demand-signal-quantity') {
-        state.signalDraft.quantity = target.value;
-      } else {
-        state.signalDraft.reason = target.value;
-      }
-      var signalSave = rootEl.querySelector('[data-testid="demand-signal-save"]');
-      if (signalSave) {
-        signalSave.disabled = signalSaveDisabled();
-      }
-    } else if (testid === 'demand-signal-withdraw-reason') {
-      if (state.openSignalWithdraw == null || !state.signalWithdrawDraft) {
-        return;
-      }
-      state.signalWithdrawDraft.reason = target.value;
-      var signalConfirm = rootEl.querySelector('[data-testid="demand-signal-withdraw-confirm"]');
-      if (signalConfirm) {
-        signalConfirm.disabled = signalWithdrawSaveDisabled();
+    } else {
+      // The panels' draft fields: the target is offered to the panels
+      // in the view's panel order; the first that answers true has
+      // taken it.
+      var foundPanels = panels();
+      for (var pi = 0; pi < foundPanels.length; pi++) {
+        if (foundPanels[pi].input(target)) {
+          return;
+        }
       }
     }
   }
@@ -3506,7 +2982,6 @@
     listSeq += 1;
     detailSeq += 1;
     overridesSeq += 1;
-    signalsSeq += 1;
     empiricalSeq += 1;
     accuracySeq += 1;
     meSeq += 1;
@@ -3546,19 +3021,8 @@
     state.withdrawDraft = null;
     state.withdrawError = null;
     state.sendingWithdraw = false;
-    state.signals = null;
-    state.signalsLoading = false;
-    state.signalsError = null;
-    state.signalsTried = false;
-    state.signalFormOpen = false;
-    state.signalDraft = null;
-    state.signalError = null;
-    state.sendingSignal = false;
-    state.openSignalWithdraw = null;
-    state.signalWithdrawDraft = null;
-    state.signalWithdrawError = null;
-    state.sendingSignalWithdraw = false;
     state.pendingFocus = null;
+    resetPanels();
     if (rootEl) {
       rootEl.innerHTML = '';
     }
@@ -3571,6 +3035,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
+    attachPanels();
 
     var appEl = document.getElementById('app');
     if (!appEl) {

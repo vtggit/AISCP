@@ -586,6 +586,8 @@ code is the authority for details.
 - The S&OP Pydantic models moved from the router to their own module (`app.sop.models`) (#1840).
 - The Demand view's signals section is now a separate panel module that loads independently, so the
   rest of the view works if its script fails to load (#1845).
+- Every admin refusal in the settings, replenishment, and guidance routes now goes through one logged
+  check, and the replenishment audit list route depends on `require_admin` directly (#1861).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -598,6 +598,7 @@ code is the authority for details.
   the view (#1883).
 - The Overview's Supply this week and Forecast overrides cards are now panel modules, loaded before the
   view and registered on `window.OverviewPanels` (#1879).
+- The Supplier terms section on the Suppliers screen is now a standalone panel module (#1884).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

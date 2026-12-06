@@ -11,9 +11,7 @@ is due within the ``exceptions.order_minimum_due_days`` setting
 rows and answers them.
 """
 
-import math
 import numbers
-from decimal import Decimal
 
 from app.ddmrp.zones import setting_value
 from app.inbox.rows import TITLES, ExceptionRow, as_date
@@ -194,19 +192,6 @@ def _money(value: float) -> str:
     return f"${value:,.2f}"
 
 
-def _plan_money(value: object) -> float | None:
-    """A plan amount (int, float or Decimal) as a finite float, None
-    for anything else — the plan answers its money as Decimals, which
-    ``finite_number`` does not take."""
-    if isinstance(value, bool) or not isinstance(value, (numbers.Real, Decimal)):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return number if math.isfinite(number) else None
-
-
 def order_below_minimum_rows(
     stored_settings: dict | None, plan: object
 ) -> list[ExceptionRow]:
@@ -257,9 +242,9 @@ def order_below_minimum_rows(
         source_system = group.get("source_system")
         if not isinstance(source_system, str) or not source_system:
             continue
-        total_value = _plan_money(group.get("total_value"))
-        minimum = _plan_money(group.get("minimum"))
-        shortfall = _plan_money(group.get("shortfall"))
+        total_value = finite_number(group.get("total_value"))
+        minimum = finite_number(group.get("minimum"))
+        shortfall = finite_number(group.get("shortfall"))
         if total_value is None or minimum is None or shortfall is None:
             continue
         if shortfall <= 0:
@@ -280,7 +265,7 @@ def order_below_minimum_rows(
         if order_by is None:
             continue
         due_in = [
-            _plan_money(line.get("due_in_days"))
+            finite_number(line.get("due_in_days"))
             for line in lines
             if isinstance(line, dict)
         ]

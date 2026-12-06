@@ -24,34 +24,9 @@
 // API value is inserted as text, never as markup. Sign-out resets
 // the view to its first-load state.
 //
-// Below the table the "Supplier terms" section
-// ([data-testid="suppliers-terms"]) offers a select
-// ([data-testid="suppliers-terms-supplier"]) — first "Choose a
-// supplier" (an empty value), then one option per row of the current
-// performance answer that has a non-empty supplier_code, in the
-// table's order, each labelled with the supplier name, else the
-// vendor code, else the supplier code, valued by the supplier_code —
-// and a "Show terms" button ([data-testid="suppliers-terms-show"]).
-// The section is not shown while the current answer carries no such
-// rows. Only a click with a supplier chosen sends GET
-// /api/supplier-terms?supplier_code=<code> (URL-encoded) through
-// app/js/api.js; activating the view, changing the window and a
-// click with nothing chosen send nothing. The answer renders as a
-// table ([data-testid="suppliers-terms-table"]) — one row per terms
-// row in the answer's order, columns Item, Minimum, Lot size,
-// Maximum, Lead time (d) and Default — with null numbers as em
-// dashes, numbers without trailing zeros, "Yes" where is_default is
-// true and a caption "<n> items for <the option's text>" (the
-// option's text is captured with the answer, so the caption tracks
-// the fetched answer, not the select's current choice); the rows
-// never carry the performance table's sp-row class. An empty answer
-// reads "No ordering terms are stored for this supplier."; a failed
-// request shows "Supplier terms could not be loaded." in
-// [data-testid="suppliers-terms-error"] and leaves the performance
-// table unchanged. The chosen supplier, the answer, the error and a
-// pending flag live in module state and survive a re-render (a
-// window change); sign-out clears them, and an answer arriving after
-// sign-out or after a newer click is discarded.
+// The "Supplier terms" section, below the second sources, is the
+// terms panel's section (app/js/suppliers-terms.js; see "Panels"
+// below).
 //
 // Between the performance table and the terms the "Supplier risk"
 // section ([data-testid="suppliers-risk"]) shows the 730-day risk
@@ -163,17 +138,17 @@
 // load(), which starts the section's reads for the load of the
 // screen; and reset(), which blanks the section's state without
 // rendering. The view lists its panels by name — PANEL_NAMES, today
-// ['minimums'] — and finds the registered ones in that order; a name
-// with no registered panel, or a panel without the four functions,
-// is left out, and the rest of the view works without it. At boot,
-// right after it adds the root's change and click listeners and
-// before its first render, the view attaches each registered panel
-// with one host object holding the view's rootEl and render. The
-// view calls the attached panels, in that order, where it handled
-// the section: shellHtml puts their sections right after the
-// supplier terms' section, where the section rendered, through
-// panelsHtml(); activate calls loadPanels(), which calls each
-// panel's load(), where it called the section's reads, after the
+// ['terms', 'minimums'] — and finds the registered ones in that
+// order; a name with no registered panel, or a panel without the
+// four functions, is left out, and the rest of the view works
+// without it. At boot, right after it adds the root's change and
+// click listeners and before its first render, the view attaches
+// each registered panel with one host object holding the view's
+// rootEl, render and performanceRows. The view calls the attached
+// panels, in that order, where it handled the section: shellHtml
+// puts their sections right after the second-sources section,
+// through panelsHtml(); activate calls loadPanels(), which calls
+// each panel's load(), where it called the section's reads, after
 // risk and second-sources reads; and reset calls resetPanels(),
 // which calls each panel's reset(), where it blanked the section's
 // state, before its render().
@@ -182,7 +157,6 @@
   'use strict';
 
   var LIST_PATH = '/api/suppliers/performance';
-  var TERMS_PATH = '/api/supplier-terms';
   var RISK_PATH = '/api/supplier-risk';
   var SECOND_PATH = '/api/second-sources';
   var ROOT_ID = 'suppliers-root';
@@ -192,8 +166,6 @@
   var EM_DASH = '\u2014';
   var GENERIC_ERROR = 'Supplier performance could not be loaded.';
   var EMPTY_NOTE = 'No receipts in this window.';
-  var TERMS_GENERIC_ERROR = 'Supplier terms could not be loaded.';
-  var TERMS_EMPTY_NOTE = 'No ordering terms are stored for this supplier.';
   var RISK_GENERIC_ERROR = 'Supplier risk could not be loaded.';
   var RISK_EMPTY_NOTE = 'No supplier has receipts to rate yet.';
   var SECOND_GENERIC_ERROR = 'Second sources could not be loaded.';
@@ -218,29 +190,13 @@
   var rootEl = null;
   // The screen's panels, by name, in the order the view lists
   // them.
-  var PANEL_NAMES = ['minimums'];
+  var PANEL_NAMES = ['terms', 'minimums'];
 
   var state = {
     data: null, // the newest successful answer: { as_of, window_days, suppliers }
     loading: false, // a fetch is out
     error: null, // the newest failed load: { status, message }
     windowDays: DEFAULT_WINDOW_DAYS,
-  };
-
-  // The Supplier terms section's own state: the chosen supplier's
-  // code, the option text its answer was fetched for, the newest
-  // answer (an array of terms rows), the newest failure and a
-  // pending flag. It survives a re-render (a window change re-fetches
-  // only the performance answer); sign-out clears it.
-  var termsState = {
-    supplierCode: null,
-    // The option text the current answer was fetched for: the caption
-    // names this supplier, so it tracks the fetched answer rather
-    // than the select's current choice.
-    label: null,
-    answer: null,
-    error: null,
-    loading: false,
   };
 
   // The Supplier risk section's own state: the newest answer (an
@@ -279,7 +235,6 @@
 
   // The request-sequence guard: only the newest fetch's answer renders.
   var seq = 0; // the performance fetches
-  var termsSeq = 0; // the terms fetches
   var riskSeq = 0; // the risk fetches
   var secondSeq = 0; // the second-sources fetches
 
@@ -307,21 +262,14 @@
 
   var nonEmptyString = window.Shared.nonEmptyString;
 
-  // A figure without trailing zeros (300 -> "300", 12.5 -> "12.5");
-  // an em dash when the server carries no usable figure.
-  function plainNumber(value) {
-    var number = value;
-    if (typeof number === 'string') {
-      number = number === '' ? NaN : Number(number);
-    }
-    if (typeof number !== 'number' || !isFinite(number)) {
-      return EM_DASH;
-    }
-    return String(number);
-  }
-
   function suppliersOf(data) {
     return data && Array.isArray(data.suppliers) ? data.suppliers : [];
+  }
+
+  // The rows of the current performance answer, an empty list before
+  // the first answer — the host's performanceRows for the panels.
+  function performanceRows() {
+    return suppliersOf(state.data);
   }
 
   // A well-formed answer: an object (never an array or a bare value)
@@ -615,51 +563,6 @@
     );
   }
 
-  // The on-demand terms fetch: only a "Show terms" click with a
-  // chosen supplier ever sends it. A sequence guard renders only the
-  // newest answer — one arriving after sign-out (reset bumped
-  // termsSeq) or after a newer click is discarded.
-  function loadTerms(supplierCode, label) {
-    termsSeq += 1;
-    var mySeq = termsSeq;
-    termsState.supplierCode = supplierCode;
-    termsState.label = null;
-    termsState.loading = true;
-    termsState.error = null;
-    render();
-    global.Api.get(TERMS_PATH + '?supplier_code=' + encodeURIComponent(supplierCode)).then(
-      function (payload) {
-        if (mySeq !== termsSeq) {
-          return; // sign-out or a newer click: this answer is stale
-        }
-        termsState.loading = false;
-        if (Array.isArray(payload)) {
-          termsState.answer = payload;
-          // The caption's supplier line is captured with the answer:
-          // it names the supplier this answer was fetched for.
-          termsState.label = label;
-        } else {
-          termsState.answer = null;
-          termsState.error = { status: 0, message: TERMS_GENERIC_ERROR };
-        }
-        render();
-      },
-      function (error) {
-        if (mySeq !== termsSeq) {
-          return;
-        }
-        termsState.loading = false;
-        termsState.answer = null;
-        termsState.label = null;
-        termsState.error = {
-          status: error && typeof error.status === 'number' ? error.status : 0,
-          message: TERMS_GENERIC_ERROR,
-        };
-        render();
-      }
-    );
-  }
-
   // The risk read: one GET /api/supplier-risk per load of the screen
   // (the view's activation), beside the performance read. A sequence
   // guard renders only the newest answer — one arriving after sign-out
@@ -776,16 +679,14 @@
     // out or has settled. The first in-flight load renders the risk
     // section and the second-sources section beside the skeleton —
     // each with its own short skeleton while its read is out, never
-    // the word "Loading" — and the terms section,
-    // which stands empty until a performance answer names suppliers;
-    // with nothing out or settled (the pre-sign-in render, the
-    // post-sign-out reset) the skeleton stands alone, as before.
+    // the word "Loading" — and the panels' sections; with nothing
+    // out or settled (the pre-sign-in render, the post-sign-out
+    // reset) the skeleton stands alone, as before.
     var bar = state.data || state.error ? barHtml() : '';
     var sections =
       state.data || state.error || state.loading
         ? riskSectionHtml() +
           secondSectionHtml() +
-          termsSectionHtml() +
           panelsHtml()
         : '';
     return (
@@ -914,149 +815,6 @@
       '<td class="sp-cell-date">' +
         esc(nonEmptyString(supplier.last_received_on) || EM_DASH) +
       '</td>' +
-      '</tr>'
-    );
-  }
-
-  // The Supplier terms section, below the performance table. It shows
-  // only while the current performance answer carries at least one
-  // row with a non-empty supplier_code; with no such rows it is not
-  // shown. Nothing is fetched until "Show terms" is clicked with a
-  // supplier chosen, so the section's select and button render
-  // without any terms request.
-  function termsSectionHtml() {
-    var options = termsOptions();
-    if (options.length === 0) {
-      return '';
-    }
-    var optionHtml = ['<option value="">Choose a supplier</option>'];
-    for (var i = 0; i < options.length; i++) {
-      var option = options[i];
-      optionHtml.push(
-        '<option value="' + esc(option.code) + '"' +
-        (option.code === termsState.supplierCode ? ' selected' : '') + '>' +
-        esc(option.text) +
-        '</option>'
-      );
-    }
-    var inner =
-      '<div class="sp-terms-controls">' +
-      '<select class="sp-terms-supplier" data-testid="suppliers-terms-supplier">' +
-        optionHtml.join('') +
-      '</select>' +
-      '<button type="button" class="btn btn-primary" data-testid="suppliers-terms-show">Show terms</button>' +
-      '</div>';
-    if (termsState.loading) {
-      inner +=
-        '<p class="sp-terms-note" data-testid="suppliers-terms-pending">Loading terms\u2026</p>';
-    } else if (termsState.error) {
-      inner +=
-        '<p class="sp-terms-error" role="alert" data-testid="suppliers-terms-error">' +
-        esc(termsState.error.message) +
-        '</p>';
-    } else if (termsState.answer !== null) {
-      inner += termsAnswerHtml();
-    }
-    return (
-      '<section class="sp-terms" data-testid="suppliers-terms" aria-label="Supplier terms">' +
-      '<h2 class="sp-terms-heading">Supplier terms</h2>' +
-      inner +
-      '</section>'
-    );
-  }
-
-  // One option per eligible row of the current performance answer, in
-  // the table's order: the text is the row's supplier name, else its
-  // vendor code, else its supplier code; the value is the
-  // supplier_code.
-  function termsOptions() {
-    var options = [];
-    if (!state.data) {
-      return options;
-    }
-    var suppliers = suppliersOf(state.data);
-    for (var i = 0; i < suppliers.length; i++) {
-      var supplier = suppliers[i];
-      if (!supplier || typeof supplier !== 'object') {
-        continue;
-      }
-      var code = nonEmptyString(supplier.supplier_code);
-      if (!code) {
-        continue;
-      }
-      options.push({
-        code: code,
-        text:
-          nonEmptyString(supplier.supplier_name) ||
-          nonEmptyString(supplier.vendor_code) ||
-          code,
-      });
-    }
-    return options;
-  }
-
-  // The option text for a supplier code: the row's supplier name,
-  // else its vendor code, else its code — the code when the current
-  // answer no longer lists the row.
-  function termsOptionText(supplierCode) {
-    var options = termsOptions();
-    for (var i = 0; i < options.length; i++) {
-      if (options[i].code === supplierCode) {
-        return options[i].text;
-      }
-    }
-    return supplierCode || '';
-  }
-
-  function termsAnswerHtml() {
-    var rows = [];
-    for (var i = 0; i < termsState.answer.length; i++) {
-      var row = termsState.answer[i];
-      if (!row || typeof row !== 'object') {
-        continue; // a malformed row never breaks the table
-      }
-      rows.push(termsRowHtml(row));
-    }
-    if (rows.length === 0) {
-      return (
-        '<p class="sp-terms-empty" data-testid="suppliers-terms-empty">' +
-        esc(TERMS_EMPTY_NOTE) +
-        '</p>'
-      );
-    }
-    return (
-      '<div class="sp-terms-region">' +
-      '<table class="sp-terms-table" data-testid="suppliers-terms-table">' +
-      '<caption class="sp-terms-caption">' +
-        esc(rows.length + ' items for ' + (termsState.label || '')) +
-      '</caption>' +
-      '<thead><tr>' +
-      '<th scope="col">Item</th>' +
-      '<th scope="col">Minimum</th>' +
-      '<th scope="col">Lot size</th>' +
-      '<th scope="col">Maximum</th>' +
-      '<th scope="col">Lead time (d)</th>' +
-      '<th scope="col">Default</th>' +
-      '</tr></thead>' +
-      '<tbody>' + rows.join('') + '</tbody>' +
-      '</table>' +
-      '</div>'
-    );
-  }
-
-  // A terms row: the item code as text, each figure without trailing
-  // zeros (an em dash when null) and "Yes" where is_default is true,
-  // else an empty cell. The rows never carry the performance table's
-  // sp-row class.
-  function termsRowHtml(row) {
-    return (
-      '<tr class="sp-terms-row">' +
-      '<td class="sp-terms-item">' + esc(nonEmptyString(row.item_code) || EM_DASH) + '</td>' +
-      '<td class="sp-terms-figure">' + esc(plainNumber(row.min_order_qty)) + '</td>' +
-      '<td class="sp-terms-figure">' + esc(plainNumber(row.lot_size)) + '</td>' +
-      '<td class="sp-terms-figure">' + esc(plainNumber(row.max_order_qty)) + '</td>' +
-      '<td class="sp-terms-figure">' + esc(plainNumber(row.lead_time_days)) + '</td>' +
-      '<td class="sp-terms-default">' + esc(row.is_default === true ? 'Yes' : '') + '</td>' +
       '</tr>'
     );
   }
@@ -1420,7 +1178,7 @@
 
   // The attached panels' sections, in the view's panel order: each
   // panel's render() joined — the screen's last sections, right
-  // after the supplier terms' section.
+  // after the second-sources section.
   function panelsHtml() {
     var found = panels();
     var html = '';
@@ -1451,10 +1209,10 @@
 
   // At boot, right after the root's change and click listeners and
   // before the first render: attach each registered panel with one
-  // host object — the view's rootEl and render.
+  // host object — the view's rootEl, render and performanceRows.
   function attachPanels() {
     var found = panels();
-    var host = { rootEl: rootEl, render: render };
+    var host = { rootEl: rootEl, render: render, performanceRows: performanceRows };
     for (var i = 0; i < found.length; i++) {
       found[i].attach(host);
     }
@@ -1475,12 +1233,6 @@
       }
       state.windowDays = days;
       load();
-      return;
-    }
-    if (testId === 'suppliers-terms-supplier') {
-      // The choice lives in module state so a re-render (a window
-      // change) keeps it; nothing is fetched until "Show terms".
-      termsState.supplierCode = target.value || null;
       return;
     }
     if (testId === 'suppliers-second-short-only') {
@@ -1509,18 +1261,6 @@
       }
       toggleRiskItems(rowIndex);
       return;
-    }
-    if (target.closest('[data-testid="suppliers-terms-show"]')) {
-      var section = rootEl.querySelector('[data-testid="suppliers-terms"]');
-      var select = section
-        ? section.querySelector('[data-testid="suppliers-terms-supplier"]')
-        : null;
-      var code = select ? select.value : '';
-      if (code === '') {
-        return; // nothing chosen: no request goes out
-      }
-      termsState.supplierCode = code;
-      loadTerms(code, termsOptionText(code));
     }
   }
 
@@ -1570,18 +1310,12 @@
 
   function reset() {
     seq += 1; // any answer still out the door belongs to a past session
-    termsSeq += 1; // and so does any terms answer still out the door
     riskSeq += 1; // and so does any risk answer still out the door
     secondSeq += 1; // and so does any second-sources answer still out
     state.data = null;
     state.loading = false;
     state.error = null;
     state.windowDays = DEFAULT_WINDOW_DAYS;
-    termsState.supplierCode = null;
-    termsState.label = null;
-    termsState.answer = null;
-    termsState.error = null;
-    termsState.loading = false;
     riskState.answer = null;
     riskState.error = null;
     riskState.loading = false;

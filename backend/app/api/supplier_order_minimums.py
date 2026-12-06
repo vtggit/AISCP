@@ -39,7 +39,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.exceptions import RequestValidationError
 
-from app.api.erp_mappings import (
+from app.auth.authorization import (
     require_admin,
     require_any_authenticated_user,
 )

@@ -25,8 +25,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.auth.authorization import require_any_authenticated_user
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.models.erp_code_mappings import ErpMappingIn, ErpMappingOut
 from app.recommend.item_matching import suggest_item_mappings
@@ -37,25 +36,6 @@ from app.repositories.erp_code_mappings_postgres_repository import (
 router = APIRouter(prefix="/api/erp-mappings", tags=["erp-mappings"])
 
 _repo = ErpCodeMappingPostgresRepository()
-
-
-def require_admin(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """PUT and DELETE need the admin role, exactly as a SYSTEM setting.
-
-    The user is taken from ``require_authenticated_user`` (401 without a
-    valid Bearer token, so this dependency answers 401 even when the
-    router is mounted without the app's include-time gate), and a
-    signed-in non-admin is refused with the 403 the settings routes use
-    when they refuse a SYSTEM setting.
-    """
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Role 'admin' is required to perform this action.",
-        )
-    return current_user
 
 
 @router.get("", response_model=list[ErpMappingOut])

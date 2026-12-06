@@ -12,7 +12,7 @@ any signed-in user.
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.erp_mappings import require_admin
+from app.auth.authorization import require_admin
 from app.auth.models import AuthUser
 from app.models.inventory_items import (
     InventoryItemCreate,

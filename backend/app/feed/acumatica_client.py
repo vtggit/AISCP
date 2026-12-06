@@ -184,13 +184,12 @@ import logging
 import math
 import os
 import re
-import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 
@@ -336,31 +335,14 @@ def _writes_enabled() -> bool:
 
 def _validate_base_url(base_url: str, allow_insecure: bool) -> str:
     """Return the instance URL with any trailing slash dropped, or raise."""
-    if base_url != base_url.strip():
-        raise AcumaticaConfigError(_BASE_URL_ERROR)
-    try:
-        parts = urlsplit(base_url)
-        hostname = parts.hostname
-        _ = parts.port  # raises ValueError on a malformed port
-    except ValueError:
-        raise AcumaticaConfigError(_BASE_URL_ERROR) from None
-    scheme = parts.scheme.lower()
-    path = parts.path[1:] if parts.path.startswith("/") else parts.path
-    path = path.rstrip("/")
-    path_ok = not path or _INSTANCE_PATH_RE.fullmatch(path) is not None
-    if (
-        scheme not in ("http", "https")
-        or not hostname
-        or parts.username is not None
-        or parts.password is not None
-        or parts.query
-        or parts.fragment
-        or not path_ok
-    ):
-        raise AcumaticaConfigError(_BASE_URL_ERROR)
-    if scheme == "http" and not allow_insecure:
-        raise AcumaticaConfigError(_INSECURE_URL_ERROR)
-    return base_url.rstrip("/")
+    return erp_env.validate_base_url(
+        base_url,
+        AcumaticaConfigError,
+        _BASE_URL_ERROR,
+        insecure_message=_INSECURE_URL_ERROR,
+        allow_insecure=allow_insecure,
+        path=_INSTANCE_PATH_RE,
+    )
 
 
 def _endpoint_version() -> str:
@@ -402,14 +384,13 @@ def _build_client(ca_bundle: str | None, timeout: float) -> httpx.Client:
     a redirected host. Tests replace this module-level function with a
     factory over ``httpx.MockTransport``.
     """
-    verify = ca_bundle if ca_bundle is not None else True
-    try:
-        return httpx.Client(verify=verify, timeout=timeout, follow_redirects=False)
-    except (ssl.SSLError, OSError) as exc:
-        raise AcumaticaConfigError(
-            f"{CA_BUNDLE_VAR} could not be applied to the Acumatica client "
-            f"({type(exc).__name__})"
-        ) from None
+    return erp_env.build_client(
+        ca_bundle,
+        timeout,
+        AcumaticaConfigError,
+        CA_BUNDLE_VAR,
+        "the Acumatica client",
+    )
 
 
 def _normalize_id(value: object, name: str) -> str:

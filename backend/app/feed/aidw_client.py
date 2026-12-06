@@ -103,25 +103,7 @@ def _require_env(name: str) -> str:
 
 def _validate_base_url(base_url: str) -> str:
     """Return the origin with any trailing slash dropped, or raise."""
-    if base_url != base_url.strip():
-        raise AidwFeedConfigError(_BASE_URL_ERROR)
-    try:
-        parts = urlsplit(base_url)
-        hostname = parts.hostname
-        _ = parts.port  # raises ValueError on a malformed port
-    except ValueError:
-        raise AidwFeedConfigError(_BASE_URL_ERROR) from None
-    if (
-        parts.scheme.lower() != "https"
-        or not hostname
-        or parts.username is not None
-        or parts.password is not None
-        or parts.path not in ("", "/")
-        or parts.query
-        or parts.fragment
-    ):
-        raise AidwFeedConfigError(_BASE_URL_ERROR)
-    return base_url.rstrip("/")
+    return erp_env.validate_base_url(base_url, AidwFeedConfigError, _BASE_URL_ERROR)
 
 
 def _ca_bundle_path() -> str | None:
@@ -145,14 +127,9 @@ def _ensure_ca_bundle_readable(ca_bundle: str | None) -> None:
 
 
 def _build_client(ca_bundle: str | None, timeout: float) -> httpx.Client:
-    verify = ca_bundle if ca_bundle is not None else True
-    try:
-        return httpx.Client(verify=verify, timeout=timeout)
-    except (ssl.SSLError, OSError) as exc:
-        raise AidwFeedConfigError(
-            f"{CA_BUNDLE_VAR} could not be applied to the feed client "
-            f"({type(exc).__name__})"
-        ) from None
+    return erp_env.build_client(
+        ca_bundle, timeout, AidwFeedConfigError, CA_BUNDLE_VAR, "the feed client"
+    )
 
 
 def _effective_port(scheme: str, port: int | None) -> int:

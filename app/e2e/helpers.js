@@ -87,15 +87,21 @@ function ensureTracker(page) {
 
 // Opens / and signs in through the development sign-in form with the
 // gate's E2E_TOKEN: fills #token-input, then clicks #signin-button.
-// Resolves once the signed-in shell, #app, is visible.
-async function signIn(page) {
+// An optional role is appended to the token as ":<role>", which the
+// development auth signs in as that role's identity (signIn(page,
+// 'admin') signs in as the admin); without one the bare token is
+// used. Resolves once the signed-in shell, #app, is visible.
+async function signIn(page, role) {
   // Track this page from before its first /api/ traffic, so every later
   // settled() sees the page's whole request history.
   ensureTracker(page);
   await page.goto('/');
   // fill() waits for the token field to be actionable, which covers
   // the sign-in card appearing only after the auth bootstrap ran.
-  await page.fill('#token-input', process.env.E2E_TOKEN);
+  var token = role
+    ? process.env.E2E_TOKEN + ':' + role
+    : process.env.E2E_TOKEN;
+  await page.fill('#token-input', token);
   await page.click('#signin-button');
   await page.waitForSelector('#app', { state: 'visible' });
 }

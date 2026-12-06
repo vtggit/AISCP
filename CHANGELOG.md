@@ -590,6 +590,8 @@ code is the authority for details.
   check, and the replenishment audit list route depends on `require_admin` directly (#1861).
 - The Demand view's empirical reorder point section now loads as its own panel module, so the rest of
   the view works if the module is unavailable (#1871).
+- The Overview's Work scorecard card is now a panel module in its own script, attached to the view
+  through a panel registry (#1874).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

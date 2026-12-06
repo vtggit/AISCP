@@ -125,8 +125,7 @@ from app.aggregate.release_groups import (
     preview_release_groups,
 )
 from app.aggregate.spend import spend_against_budget
-from app.api.erp_mappings import require_admin
-from app.auth.authorization import require_any_authenticated_user
+from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.feed.acumatica_client import (
     AcumaticaAuthError,

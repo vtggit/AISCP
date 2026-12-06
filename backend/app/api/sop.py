@@ -120,7 +120,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.api.erp_mappings import require_admin, require_any_authenticated_user
+from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.repositories.sop_signoffs_postgres_repository import (
     SopSignoffsPostgresRepository,

@@ -18,8 +18,8 @@ from datetime import datetime
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.api.erp_mappings import require_any_authenticated_user
 from app.api.exceptions import _reporting_currency, _stored_system_settings
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.repositories.erp_source_currencies_postgres_repository import (
     ErpSourceCurrencyPostgresRepository,

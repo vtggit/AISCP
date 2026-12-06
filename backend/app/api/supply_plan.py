@@ -258,8 +258,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.aggregate.release_groups import acumatica_config_complete
 from app.api.aggregate import ReleasePlan, release_groups
-from app.api.erp_mappings import require_admin
-from app.auth.authorization import require_any_authenticated_user
+from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once

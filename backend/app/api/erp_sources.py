@@ -12,7 +12,7 @@ Bearer token.
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from app.api.erp_mappings import require_any_authenticated_user
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,

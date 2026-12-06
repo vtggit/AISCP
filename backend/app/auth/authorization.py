@@ -76,3 +76,22 @@ def require_any_authenticated_user(
     authenticated user through unchanged.
     """
     return current_user
+
+
+def require_admin(
+    current_user: AuthUser = Depends(require_authenticated_user),
+) -> AuthUser:
+    """The signed-in user, who must hold the admin role.
+
+    The user is taken from ``require_authenticated_user`` (401 without a
+    valid Bearer token, so this dependency answers 401 even when the
+    router is mounted without the app's include-time gate), and a
+    signed-in non-admin is refused with the 403 the settings routes use
+    when they refuse a SYSTEM setting.
+    """
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Role 'admin' is required to perform this action.",
+        )
+    return current_user

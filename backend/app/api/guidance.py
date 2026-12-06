@@ -85,7 +85,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request
 from fastapi.exceptions import RequestValidationError
 
-from app.api.erp_mappings import require_admin
+from app.auth.authorization import require_admin
 from app.auth.dependencies import require_authenticated_user
 from app.auth.models import AuthUser
 from app.guidance_publish import find_unstoreable, publish

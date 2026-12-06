@@ -58,7 +58,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel
 
 from app.aggregate.spend import spend_against_budget
-from app.api.erp_mappings import (
+from app.auth.authorization import (
     require_admin,
     require_any_authenticated_user,
 )

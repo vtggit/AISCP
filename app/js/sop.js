@@ -137,33 +137,8 @@
 // them, and an answer arriving after sign-out is discarded.
 //
 // Directly above the Scenarios section, the Demand signals
-// section ([data-testid="sop-signals"]), headed "Demand signals",
-// is visible to every signed-in user, whether or not the review has
-// loaded. Its "Show demand signals" / "Refresh demand signals"
-// button ([data-testid="sop-signals-show"]) is the only trigger of
-// GET /api/demand-signals?limit=200 through app/js/api.js — opening
-// the view sends no such request, and once an answer has landed the
-// button reads "Refresh demand signals". While a request is out the
-// button is disabled, so a double click sends one request, and a
-// request-sequence guard renders only the newest answer. The table
-// ([data-testid="sop-signals-table"]) has one row per signal,
-// sorted by start_date ascending and then by id, with the columns
-// "Item" (linking #/demand), "Site", "Kind" ("Promotion", "Deal" or
-// "Event"), "From" and "To" (the API's start_date and end_date as
-// raw ISO date strings, without locale formatting), "Units" (with
-// thousands separators), "Reason" and "Added by". An empty answer
-// reads "No demand signals.", and when the answer has 200 rows
-// [data-testid="sop-signals-more"] reads "Showing the first 200
-// demand signals." A failed fetch shows "Demand signals could not
-// be loaded." in [data-testid="sop-signals-error"] and leaves the
-// rest of the screen unchanged. The section is read-only: it adds
-// and withdraws nothing, those controls stay on the Demand screen.
-// The answer, the error and the pending flag live in module state
-// and survive a re-render; sign-out clears them, and an answer
-// arriving after sign-out is discarded. Every API value is escaped
-// or set as text, the colours come only from tokens.css, the table
-// scrolls inside its own region, and at 390x844 the page does not
-// scroll sideways.
+// section is the signals panel's section (app/js/sop-signals.js;
+// see "Panels" at the end of this header).
 //
 // Directly above the Sign-offs section, the Scenarios section
 // ([data-testid="sop-scenarios"]), headed "Scenarios", is visible to
@@ -298,6 +273,26 @@
 // module state: sign-out clears them, and an answer arriving after
 // sign-out is discarded. Every API value is inserted as text, never
 // as markup.
+//
+// Panels: a section of the screen can live in a module of its
+// own, a panel: it registers itself on window.SopPanels under
+// its name, and the demand signals panel
+// (app/js/sop-signals.js) is the first. The panel is an object
+// with three functions: attach(host), which binds the panel to
+// the view; render(), which returns the section's HTML; and
+// reset(), which blanks the section's state without rendering.
+// The view lists its panels by name — PANEL_NAMES, today
+// ['signals'] — and finds the registered ones in that order; a
+// name with no registered panel, or a panel without the three
+// functions, is left out, and the rest of the screen works
+// without it. At boot, right after the view adds its three
+// listeners and before its first render, it attaches each panel
+// whose script loaded, with one host object holding the view's
+// rootEl, render, wholeNumber and displayValue. The view puts
+// the panels' sections where the section stood — directly above
+// the Scenarios section — through panelsHtml(), and on sign-out
+// it calls each panel's reset(), through resetPanels(), before
+// it renders.
 (function (global) {
   'use strict';
 
@@ -305,7 +300,6 @@
   var ME_PATH = '/api/auth/me';
   var SIGNOFF_PATH = '/api/sop/signoffs';
   var SCENARIOS_PATH = '/api/sop/scenarios';
-  var SIGNALS_PATH = '/api/demand-signals';
   var FORECAST_SIGNALS_PATH = '/api/forecast/accuracy/signals';
   var PROPOSAL_STATS_PATH = '/api/sop/signoffs/proposals';
   var ROOT_ID = 'sop-root';
@@ -331,14 +325,6 @@
   var SCENARIOS_BUSY = 'Comparing\u2026';
   var SCENARIOS_ERROR = 'The comparison could not be loaded.';
   var SCENARIOS_SAME_AS_PLAN = 'Same as the plan';
-  var SIGNALS_TITLE = 'Demand signals';
-  var SIGNALS_LIMIT = 200;
-  var SIGNALS_SHOW = 'Show demand signals';
-  var SIGNALS_REFRESH = 'Refresh demand signals';
-  var SIGNALS_EMPTY = 'No demand signals.';
-  var SIGNALS_ERROR = 'Demand signals could not be loaded.';
-  var SIGNALS_MORE = 'Showing the first ' + SIGNALS_LIMIT + ' demand signals.';
-  var SIGNAL_KINDS = { promotion: 'Promotion', deal: 'Deal', event: 'Event' };
   var NO_FORECAST = 'No forecast accuracy yet';
   var FORECAST_HEADING = 'Forecast accuracy';
   var SINCE_HEADING = 'Since the last sign-off';
@@ -386,10 +372,6 @@
     scenariosError: null, // the newest failed comparison load
     scenariosLoaded: false, // a comparison answer has landed at least once
     scenariosPending: false, // a comparison request is out
-    signalsRows: null, // the newest successful demand-signals answer
-    signalsError: null, // the newest failed demand-signals load
-    signalsLoaded: false, // an answer has landed at least once
-    signalsPending: false, // a demand-signals request is out
     forecastSignals: null, // the newest forecast-signals answer (fetched with the review)
     proposalStats: null, // the newest usable signoffs-proposals answer (fetched with the review)
   };
@@ -420,10 +402,6 @@
   // The scenarios comparison's own sequence: sign-out advances it,
   // so a comparison answer arriving after sign-out is discarded.
   var scenariosSeq = 0;
-
-  // The demand-signals list's own sequence: sign-out advances it,
-  // so a list answer arriving after sign-out is discarded.
-  var signalsSeq = 0;
 
   // The forecast-signals request's own sequence: sign-out advances
   // it, so an answer arriving after sign-out is discarded.
@@ -947,100 +925,6 @@
     );
   }
 
-  /* ------------------------- the demand signals ---------------------- */
-
-  // The demand signals, fetched on demand only: the Show/Refresh
-  // button is the sole trigger, through app/js/api.js, with the
-  // screen's fixed limit of 200 rows — opening the view sends no
-  // request. The pending flag (the button's disabled state) makes a
-  // double click send one request, a request-sequence guard renders
-  // only the newest answer, and an answer arriving after sign-out is
-  // discarded. A failed load shows its error with the rest of the
-  // screen unchanged. The section is read-only: it adds and
-  // withdraws nothing, those controls stay on the Demand screen.
-  function loadSignals() {
-    if (state.signalsPending) {
-      return; // a request is already out the door: one at a time
-    }
-    signalsSeq += 1;
-    var mySeq = signalsSeq;
-    state.signalsPending = true;
-    state.signalsError = null;
-    render();
-    global.Api.get(SIGNALS_PATH + '?limit=' + SIGNALS_LIMIT).then(
-      function (payload) {
-        if (mySeq !== signalsSeq) {
-          return; // signed out in the meantime: the answer is discarded
-        }
-        state.signalsPending = false;
-        if (Array.isArray(payload)) {
-          state.signalsRows = payload;
-          state.signalsLoaded = true;
-        } else {
-          state.signalsError = SIGNALS_ERROR;
-        }
-        render();
-      },
-      function () {
-        if (mySeq !== signalsSeq) {
-          return;
-        }
-        state.signalsPending = false;
-        state.signalsError = SIGNALS_ERROR;
-        render();
-      }
-    );
-  }
-
-  // The rows in display order: start_date ascending, then id. A
-  // usable ISO date string always sorts before a missing one, a
-  // missing id sorts after any id; the answer's own array is never
-  // mutated.
-  function sortSignals(rows) {
-    var sorted = rows.slice();
-    sorted.sort(function (a, b) {
-      var left = a && typeof a === 'object' ? a : {};
-      var right = b && typeof b === 'object' ? b : {};
-      var leftHasDate = typeof left.start_date === 'string' && left.start_date !== '';
-      var rightHasDate = typeof right.start_date === 'string' && right.start_date !== '';
-      if (leftHasDate && rightHasDate) {
-        if (left.start_date !== right.start_date) {
-          return left.start_date < right.start_date ? -1 : 1;
-        }
-      } else if (leftHasDate !== rightHasDate) {
-        return leftHasDate ? -1 : 1;
-      }
-      var leftId = asNumber(left.id);
-      var rightId = asNumber(right.id);
-      if (!isFinite(leftId) && !isFinite(rightId)) {
-        return 0;
-      }
-      if (!isFinite(leftId)) {
-        return 1;
-      }
-      if (!isFinite(rightId)) {
-        return -1;
-      }
-      return leftId - rightId;
-    });
-    return sorted;
-  }
-
-  // "promotion" -> "Promotion" (the table's Kind column); an unknown
-  // kind is capitalised, an empty one reads an em dash — never raw
-  // markup.
-  function signalKindLabel(value) {
-    var key = String(value == null ? '' : value).toLowerCase();
-    if (SIGNAL_KINDS[key]) {
-      return SIGNAL_KINDS[key];
-    }
-    var text = String(value == null ? '' : value).trim();
-    if (!text) {
-      return EM_DASH;
-    }
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
   /* ------------------------------ rendering ---------------------------- */
 
   function render() {
@@ -1073,7 +957,7 @@
     if (!state.data && !state.error) {
       return (
         '<div class="sop">' + barHtml() + signoffPanelHtml() +
-        '<div class="sop-body">' + skeletonHtml() + signalsHtml() + scenariosHtml() + historyHtml() + '</div></div>'
+        '<div class="sop-body">' + skeletonHtml() + panelsHtml() + scenariosHtml() + historyHtml() + '</div></div>'
       );
     }
     var body;
@@ -1086,7 +970,7 @@
     }
     return (
       '<div class="sop">' + barHtml() + signoffPanelHtml() +
-      '<div class="sop-body">' + body + signalsHtml() + scenariosHtml() + historyHtml() + '</div></div>'
+      '<div class="sop-body">' + body + panelsHtml() + scenariosHtml() + historyHtml() + '</div></div>'
     );
   }
 
@@ -1650,110 +1534,6 @@
     );
   }
 
-  // The Demand signals section: directly above the Scenarios
-  // section, for every signed-in user, whether or not the review has
-  // loaded. The button's label stands for the module state (an
-  // answer that has landed reads "Refresh demand signals"), the
-  // pending flag disables it, and the answer, the error and the
-  // label survive a re-render. The section holds no add or withdraw
-  // control: those stay on the Demand screen.
-  function signalsHtml() {
-    var label = state.signalsLoaded ? SIGNALS_REFRESH : SIGNALS_SHOW;
-    var disabled = state.signalsPending ? ' disabled' : '';
-    var error = state.signalsError
-      ? '<p class="sop-signals-error" data-testid="sop-signals-error">' +
-        esc(SIGNALS_ERROR) + '</p>'
-      : '';
-    var content;
-    if (!state.signalsRows) {
-      content = '';
-    } else if (state.signalsRows.length === 0) {
-      content =
-        '<p class="sop-signals-empty" data-testid="sop-signals-empty">' +
-        esc(SIGNALS_EMPTY) + '</p>';
-    } else {
-      content = signalsTableHtml(state.signalsRows);
-    }
-    return (
-      '<section class="sop-card sop-signals" data-testid="sop-signals" aria-label="' +
-      esc(SIGNALS_TITLE) + '">' +
-      '<div class="sop-signals-head">' +
-      '<h2 class="sop-card-title">' + esc(SIGNALS_TITLE) + '</h2>' +
-      '<button type="button" class="btn btn-secondary sop-signals-show" data-testid="sop-signals-show"' +
-      disabled + '>' +
-      esc(label) + '</button>' +
-      '</div>' +
-      error + content +
-      '</section>'
-    );
-  }
-
-  // One row per signal, sorted by start_date ascending and then by
-  // id: Item (linking #/demand), Site, Kind, From and To (the API's
-  // start_date and end_date as raw ISO date strings, without locale
-  // formatting), Units with separators, Reason and Added by. Every
-  // API value is escaped; a malformed row renders nothing and
-  // nothing throws. When the answer has the full limit of rows, the
-  // "more" note follows the table.
-  function signalsTableHtml(rows) {
-    var sorted = sortSignals(rows);
-    var trs = [];
-    for (var i = 0; i < sorted.length; i++) {
-      var row = sorted[i];
-      if (!row || typeof row !== 'object') {
-        continue;
-      }
-      var item = displayValue(row.item_code) || EM_DASH;
-      trs.push(
-        '<tr>' +
-        '<td class="sop-signals-item">' +
-        '<a class="sop-signals-link" href="#/demand">' + esc(item) + '</a>' +
-        '</td>' +
-        '<td class="sop-signals-code">' +
-        esc(displayValue(row.site_code) || EM_DASH) +
-        '</td>' +
-        '<td class="sop-signals-kind">' + esc(signalKindLabel(row.kind)) + '</td>' +
-        '<td class="sop-signals-date">' +
-        esc(row.start_date == null ? EM_DASH : String(row.start_date)) +
-        '</td>' +
-        '<td class="sop-signals-date">' +
-        esc(row.end_date == null ? EM_DASH : String(row.end_date)) +
-        '</td>' +
-        '<td class="sop-signals-units">' + esc(wholeNumber(row.quantity)) + '</td>' +
-        '<td class="sop-signals-reason">' +
-        esc(nonEmptyString(row.reason) || EM_DASH) +
-        '</td>' +
-        '<td class="sop-signals-by">' +
-        esc(nonEmptyString(row.created_by_name) || EM_DASH) +
-        '</td>' +
-        '</tr>'
-      );
-    }
-    var more =
-      sorted.length >= SIGNALS_LIMIT
-        ? '<p class="sop-signals-more" data-testid="sop-signals-more">' +
-          esc(SIGNALS_MORE) + '</p>'
-        : '';
-    return (
-      '<div class="sop-signals-region" role="region" aria-label="' +
-      esc(SIGNALS_TITLE) + '">' +
-      '<table class="sop-signals-table" data-testid="sop-signals-table">' +
-      '<thead><tr>' +
-      '<th scope="col">Item</th>' +
-      '<th scope="col">Site</th>' +
-      '<th scope="col">Kind</th>' +
-      '<th scope="col">From</th>' +
-      '<th scope="col">To</th>' +
-      '<th scope="col">Units</th>' +
-      '<th scope="col">Reason</th>' +
-      '<th scope="col">Added by</th>' +
-      '</tr></thead>' +
-      '<tbody>' + trs.join('') + '</tbody>' +
-      '</table>' +
-      '</div>' +
-      more
-    );
-  }
 
   // The Scenarios section: directly above the Sign-offs section, for
   // every signed-in user, whether or not the review has loaded. The
@@ -2003,6 +1783,64 @@
     );
   }
 
+  /* ------------------------------ panels ------------------------------ */
+
+  // The view's panels, by name, in the order the view lists
+  // them — today the demand signals panel is the first.
+  var PANEL_NAMES = ['signals'];
+
+  // The panels attached at boot, in the view's panel order: a
+  // name with no registered panel, or a panel without the
+  // attach, render and reset functions, is left out, and the
+  // rest of the screen works without it.
+  var panels = [];
+
+  // The attached panels' sections, in the view's panel order:
+  // each panel's render() joined — where the section stood,
+  // directly above the Scenarios section.
+  function panelsHtml() {
+    var html = '';
+    for (var i = 0; i < panels.length; i++) {
+      html += panels[i].render();
+    }
+    return html;
+  }
+
+  // Each attached panel's reset, in the view's panel order: the
+  // panel's state blanks and its sequence moves on, so any
+  // answer still out the door belongs to a past session.
+  function resetPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].reset();
+    }
+  }
+
+  // At boot, right after the three root listeners and before
+  // the first render: attach each registered panel whose script
+  // loaded, with one host object — the view's rootEl, render,
+  // wholeNumber and displayValue.
+  function attachPanels() {
+    var registry = global.SopPanels;
+    var host = {
+      rootEl: rootEl,
+      render: render,
+      wholeNumber: wholeNumber,
+      displayValue: displayValue,
+    };
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var panel = registry && registry[PANEL_NAMES[i]];
+      if (
+        panel &&
+        typeof panel.attach === 'function' &&
+        typeof panel.render === 'function' &&
+        typeof panel.reset === 'function'
+      ) {
+        panel.attach(host);
+        panels.push(panel);
+      }
+    }
+  }
+
   /* ------------------------------ events ------------------------------- */
 
   function onRootClick(event) {
@@ -2028,10 +1866,6 @@
     }
     if (target.closest('[data-testid="sop-history-show"]')) {
       loadSignoffs();
-      return;
-    }
-    if (target.closest('[data-testid="sop-signals-show"]')) {
-      loadSignals();
       return;
     }
     if (target.closest('[data-testid="sop-scenarios-show"]')) {
@@ -2114,7 +1948,6 @@
     historySeq += 1; // ... and so does any sign-offs list answer
     figuresSeq += 1; // ... and so does any frozen-figures answer
     scenariosSeq += 1; // ... and so does any comparison answer
-    signalsSeq += 1; // ... and so does any demand-signals answer
     forecastSignalsSeq += 1; // ... and so does any forecast-signals answer
     proposalStatsSeq += 1; // ... and so does any signoffs-proposals answer
     isAdmin = null;
@@ -2136,12 +1969,10 @@
     state.scenariosError = null;
     state.scenariosLoaded = false;
     state.scenariosPending = false;
-    state.signalsRows = null;
-    state.signalsError = null;
-    state.signalsLoaded = false;
-    state.signalsPending = false;
     state.forecastSignals = null;
     state.proposalStats = null;
+    resetPanels(); // the panels' state, and their answers still out
+
     render();
   }
 
@@ -2163,6 +1994,7 @@
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
+    attachPanels();
     render();
 
     var appEl = document.getElementById(APP_ID);

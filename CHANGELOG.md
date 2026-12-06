@@ -429,6 +429,8 @@ code is the authority for details.
   sign-in flow (#1780).
 - A shared module of tagged seeders for backend proofs writes item-site, demand, lead-time and on-hand
   rows through the caller's cursor and deletes them by tag (#1794).
+- An end-to-end test that runs the order plan journey against the real backend on a seeded database,
+  checking the plan follows the seed and the screen spells it back figure for figure (#1841).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

@@ -58,27 +58,8 @@
 //     same_direction each no greater than proposed and proposed no
 //     greater than overrides — removes the card — no error text,
 //     no Retry, no skeleton survives.
-//   * GET /api/work/scorecard, the "Work scorecard" card's answer,
-//     the card's own read beside the Forecast overrides card: the
-//     intro line and one row per usable entry in the answer's
-//     order, each row the entry's step above its counts; an entry
-//     may carry an automatic — a missing automatic and a null one
-//     change nothing, a number for which isMoney holds is usable
-//     only while it is no greater than the entry's decisions, and
-//     an entry with any other automatic is left out, like any other
-//     unusable entry, the failed-entry rule (its four counts all
-//     null) unchanged; a row whose automatic is a number reads its
-//     counts "Decisions: <decisions>; by a standing grant:
-//     <automatic>; by a person: <decisions - automatic>", with
-//     "; unchanged in the ERP: <at_proposal> of <with_proposal>
-//     read back (<pct>%)" following while at_proposal is a number
-//     and with_proposal is above 0, every number through countLabel,
-//     "Not available" and "No decisions yet" unchanged, and every
-//     other row reads exactly as before;
-//     a failed read — any status, a network error, or a body that
-//     is not an object whose processes is an array holding at least
-//     one usable entry — removes the card — no error text, no
-//     Retry, no skeleton survives.
+//   * GET /api/work/scorecard — the work panel's read; the panel is
+//     a module of its own, app/js/overview-work.js,
 //   * GET /api/standing-grants/record, the "Standing grants"
 //     card's answer, the card's own read beside the Work scorecard
 //     card, sent when the scorecard read is sent: the intro line and
@@ -167,16 +148,8 @@
 //     <without_proposal> of <overrides>") while without_proposal
 //     is above 0, and the link to #/demand; a failed read removes
 //     the card — no error text, no Retry, no skeleton survives;
-//   * the "Work scorecard" card — GET /api/work/scorecard, the
-//     last card above the attention region: the intro line and one
-//     row per usable entry in the answer's order, each row the
-//     entry's step above its counts — "Not available" while the
-//     entry's decisions is null, "No decisions yet" while it is 0,
-//     otherwise "Decisions: <decisions>; with a proposal:
-//     <with_proposal>", with "; proposal taken: <at_proposal>
-//     (<pct>%)" following while at_proposal is a number and
-//     with_proposal is above 0; a failed read removes the card —
-//     no error text, no Retry, no skeleton survives;
+//   * Work — the work panel's card; the panel is a module of its
+//     own, app/js/overview-work.js,
 //   * the "Standing grants" card — GET
 //     /api/standing-grants/record, the card's own read beside the
 //     Work scorecard card, directly after it and the last card
@@ -201,6 +174,33 @@
 // an inline message with a Retry button in the failed region; Retry
 // re-fetches only that region's endpoints. A failed load never leaves
 // a blank page: every region ends in data, a skeleton or an error.
+//
+// Panels: a panel is a card in a module of its own. It registers
+// itself on window.OverviewPanels under its name, as an object with
+// a string regionId and four functions: attach(host), which binds
+// the host's regionEls and countLabel to module variables of the
+// same names; ensure(), which creates the card if it is not in the
+// DOM; remove(), which drops the card from the DOM; and load(),
+// which starts the card's read and answers that read's promise.
+// The view lists its panels by name — PANEL_NAMES, today ['work'] —
+// and holds the attached panels in panelsByRegion, by their
+// region's id. At boot, where it ensured the work card's section,
+// the view calls attachPanels(): it looks up each name on
+// window.OverviewPanels and attaches each registered panel in that
+// order with one host object — the view's regionEls and
+// countLabel; a name with no registered panel, or a panel without a
+// string regionId and the four functions attach, ensure, remove and
+// load, is left out, and the rest of the view works without it. It
+// records each attached panel in panelsByRegion under its regionId
+// and calls the panel's ensure(). For a region with an attached
+// panel, the region dispatch calls the panel in place of the work
+// card's branches: showSkeleton calls the panel's ensure() before
+// its other branches; loadRegion takes the panel's load() as the
+// region's read ahead of its other branches; the read's failure
+// handler calls the panel's remove() ahead of its other branches;
+// activate loads the region on every activation where it named the
+// work card's region; and reset calls the panel's remove() ahead of
+// its other branches.
 (function (global) {
   'use strict';
 
@@ -212,12 +212,16 @@
   var EXCEPTIONS_PROPOSALS_PATH = '/api/exceptions/proposals';
   var SUPPLY_PATH = '/api/supply-plan/summary';
   var OVERRIDES_PROPOSALS_PATH = '/api/forecast/overrides/proposals';
-  var WORK_SCORECARD_PATH = '/api/work/scorecard';
   var STANDING_GRANTS_PATH = '/api/standing-grants/record';
   var STOCKOUT_PROPOSALS_PATH = '/api/stockout/proposals';
   var EXCESS_PROPOSALS_PATH = '/api/excess/proposals';
   var DRIFT_ACCEPTANCE_PATH = '/api/drift/decisions/acceptance';
   var WRITEBACK_RECORD_PATH = '/api/parameter-writeback/record';
+
+  // The view's panels, by name: the view looks each up on
+  // window.OverviewPanels in this order; a name with no registered
+  // panel is left out, and the rest of the view works without it.
+  var PANEL_NAMES = ['work'];
 
   var KINDS = [
     {
@@ -279,6 +283,9 @@
   };
 
   var regionEls = {};
+  // The attached panels, by their region's id: the region dispatch
+  // calls them in place of the work card's branches.
+  var panelsByRegion = {};
   var started = false;
   var stale = false;
 
@@ -446,7 +453,45 @@
     return !!active && active.getAttribute('data-view') === 'overview';
   }
 
+  // The panels attach with one host object — the view's regionEls
+  // and countLabel, the names the panels' code reads. A name
+  // PANEL_NAMES lists with no registered panel, or a panel without a
+  // string regionId and the four functions attach, ensure, remove
+  // and load, is left out. Each attached panel is recorded in
+  // panelsByRegion under its regionId, and its ensure() runs, so
+  // its section stands before the first skeleton.
+  function attachPanels() {
+    window.OverviewPanels = window.OverviewPanels || {};
+    var host = {
+      regionEls: regionEls,
+      countLabel: countLabel,
+    };
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var name = PANEL_NAMES[i];
+      var panel = window.OverviewPanels[name];
+      if (
+        !panel ||
+        typeof panel.regionId !== 'string' ||
+        typeof panel.attach !== 'function' ||
+        typeof panel.ensure !== 'function' ||
+        typeof panel.remove !== 'function' ||
+        typeof panel.load !== 'function'
+      ) {
+        continue;
+      }
+      panel.attach(host);
+      panelsByRegion[panel.regionId] = panel;
+      panel.ensure();
+    }
+  }
+
   function showSkeleton(regionId) {
+    // A region with an attached panel — the work panel's, today:
+    // the panel's section stands before the skeleton.
+    var panel = panelsByRegion[regionId];
+    if (panel) {
+      panel.ensure();
+    }
     if (regionId === ABC_REGION_ID) {
       ensureAbcSection();
     }
@@ -458,9 +503,6 @@
     }
     if (regionId === OVERRIDES_REGION_ID) {
       ensureOverridesSection();
-    }
-    if (regionId === WORK_REGION_ID) {
-      ensureWorkSection();
     }
     if (regionId === GRANTS_REGION_ID) {
       ensureGrantsSection();
@@ -534,8 +576,13 @@
 
   function loadRegion(regionId) {
     showSkeleton(regionId);
+    // A region with an attached panel — the work panel's, today —
+    // takes the panel's load() as the region's read.
+    var panel = panelsByRegion[regionId];
     var work;
-    if (regionId === 'ov-region-tiles') {
+    if (panel) {
+      work = panel.load();
+    } else if (regionId === 'ov-region-tiles') {
       work = global.Api.get(SUMMARY_PATH).then(function (summary) {
         renderTiles(summary);
       });
@@ -567,10 +614,6 @@
     } else if (regionId === OVERRIDES_REGION_ID) {
       work = global.Api.get(OVERRIDES_PROPOSALS_PATH).then(function (answer) {
         renderOverrides(answer);
-      });
-    } else if (regionId === WORK_REGION_ID) {
-      work = global.Api.get(WORK_SCORECARD_PATH).then(function (answer) {
-        renderWork(answer);
       });
     } else if (regionId === GRANTS_REGION_ID) {
       work = global.Api.get(STANDING_GRANTS_PATH).then(function (answer) {
@@ -642,7 +685,12 @@
       });
     }
     work.catch(function (error) {
-      if (regionId === ABC_REGION_ID) {
+      // A region with an attached panel — the work panel's, today —
+      // drops the panel's card when its read fails.
+      var panel = panelsByRegion[regionId];
+      if (panel) {
+        panel.remove();
+      } else if (regionId === ABC_REGION_ID) {
         removeAbcSection();
       } else if (regionId === EXCEPTIONS_REGION_ID) {
         removeExceptionsSection();
@@ -650,8 +698,6 @@
         removeSupplySection();
       } else if (regionId === OVERRIDES_REGION_ID) {
         removeOverridesSection();
-      } else if (regionId === WORK_REGION_ID) {
-        removeWorkSection();
       } else if (regionId === GRANTS_REGION_ID) {
         removeGrantsSection();
       } else if (regionId === 'ov-region-releases') {
@@ -677,15 +723,16 @@
     stale = false;
     REGION_IDS.forEach(function (regionId) {
       // The "Value by class", "Exceptions today", "Supply this
-      // week", "Forecast overrides", "Work scorecard" and "Standing
-      // grants" sections are dropped from the DOM when their read
-      // fails, so they are (re)created on every activation.
+      // week", "Forecast overrides" and "Standing grants" sections
+      // and the attached panels' regions — the work panel's, today
+      // — are dropped from the DOM when their read fails, so they
+      // are (re)created on every activation.
       if (
         regionId === ABC_REGION_ID ||
         regionId === EXCEPTIONS_REGION_ID ||
         regionId === SUPPLY_REGION_ID ||
         regionId === OVERRIDES_REGION_ID ||
-        regionId === WORK_REGION_ID ||
+        panelsByRegion[regionId] ||
         regionId === GRANTS_REGION_ID ||
         regionEls[regionId]
       ) {
@@ -707,7 +754,12 @@
     started = false;
     stale = false;
     REGION_IDS.forEach(function (regionId) {
-      if (regionId === ABC_REGION_ID) {
+      // A region with an attached panel — the work panel's, today —
+      // drops the panel's card with the rest.
+      var panel = panelsByRegion[regionId];
+      if (panel) {
+        panel.remove();
+      } else if (regionId === ABC_REGION_ID) {
         removeAbcSection();
       } else if (regionId === EXCEPTIONS_REGION_ID) {
         removeExceptionsSection();
@@ -715,8 +767,6 @@
         removeSupplySection();
       } else if (regionId === OVERRIDES_REGION_ID) {
         removeOverridesSection();
-      } else if (regionId === WORK_REGION_ID) {
-        removeWorkSection();
       } else if (regionId === GRANTS_REGION_ID) {
         removeGrantsSection();
       } else if (regionEls[regionId]) {
@@ -2055,213 +2105,6 @@
     section.appendChild(open);
   }
 
-  /* --------------------------- work scorecard --------------------------- */
-
-  // The "Work scorecard" card: directly before the attention region,
-  // so that it is the last card above it; with no attention region in
-  // .ov it is appended to .ov. A failed read — any status, a
-  // network error, or a body that is not an object whose processes
-  // is an array holding at least one usable entry — removes the
-  // card: no error text, no Retry and no skeleton survive; the next
-  // load recreates the section before the attention region. An entry
-  // is usable when its key and step are non-empty strings and either
-  // its decisions, with_proposal, at_proposal and without_proposal
-  // are all null (a failed source), or its decisions, with_proposal
-  // and without_proposal are each a number for which isMoney holds
-  // and its at_proposal is null or such a number; the entry may
-  // carry an automatic — a missing automatic and a null one change
-  // nothing, a number for which isMoney holds is usable only while
-  // it is no greater than the entry's decisions, and any other
-  // automatic leaves the entry out, like any other unusable entry;
-  // a row whose automatic is a number reads its counts "Decisions:
-  // <decisions>; by a standing grant: <automatic>; by a person:
-  // <decisions - automatic>", "Not available" and "No decisions
-  // yet" unchanged and every other row exactly as before. Every
-  // number goes through countLabel, the words stay the same for a
-  // count of 1, and every API value is set as text.
-
-  var WORK_REGION_ID = 'ov-region-work';
-
-  function ensureWorkSection() {
-    var existing = document.getElementById(WORK_REGION_ID);
-    if (existing) {
-      return existing;
-    }
-    var section = document.createElement('section');
-    section.id = WORK_REGION_ID;
-    section.className = 'card ov-work';
-    section.setAttribute('aria-label', 'Work scorecard');
-    // Directly before the attention region, so that it is the last
-    // card above it; with no attention region in .ov, appended to .ov.
-    var container = document.querySelector('#view-overview .ov');
-    if (container) {
-      var attention = container.querySelector('.ov-attention');
-      if (attention) {
-        attention.insertAdjacentElement('beforebegin', section);
-      } else {
-        container.appendChild(section);
-      }
-    }
-    regionEls[WORK_REGION_ID] = section;
-    return section;
-  }
-
-  function removeWorkSection() {
-    var section = regionEls[WORK_REGION_ID];
-    regionEls[WORK_REGION_ID] = null;
-    if (section && section.parentNode) {
-      section.parentNode.removeChild(section);
-    }
-  }
-
-  // The answer is usable only when it is an object whose processes is
-  // an array; an entry is usable as documented above the region id.
-  function workEntryValid(entry) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return false;
-    }
-    if (typeof entry.key !== 'string' || entry.key === '') {
-      return false;
-    }
-    if (typeof entry.step !== 'string' || entry.step === '') {
-      return false;
-    }
-    var countsUsable;
-    if (
-      entry.decisions === null && entry.with_proposal === null &&
-      entry.at_proposal === null && entry.without_proposal === null
-    ) {
-      // A failed source: the rule is unchanged.
-      countsUsable = true;
-    } else {
-      countsUsable =
-        isMoney(entry.decisions) &&
-        isMoney(entry.with_proposal) &&
-        isMoney(entry.without_proposal) &&
-        (entry.at_proposal === null || isMoney(entry.at_proposal));
-    }
-    if (!countsUsable) {
-      return false;
-    }
-    // A missing automatic and a null one change nothing; any other
-    // automatic than a number for which isMoney holds leaves the
-    // entry out, and such a number is usable only while it is no
-    // greater than the entry's decisions.
-    return (
-      entry.automatic === undefined || entry.automatic === null ||
-      (isMoney(entry.automatic) && isMoney(entry.decisions) &&
-        entry.automatic <= entry.decisions)
-    );
-  }
-
-  // The row's counts: "Not available" while decisions is null
-  // (a failed source), "No decisions yet" while it is 0, and for a
-  // row whose automatic is a number "Decisions: <decisions>; by a
-  // standing grant: <automatic>; by a person: <decisions -
-  // automatic>", with "; unchanged in the ERP: <at_proposal> of
-  // <with_proposal> read back (<pct>%)" following while at_proposal
-  // is a number and with_proposal is above 0; every number through
-  // countLabel; otherwise "Decisions: <decisions>; with a proposal:
-  // <with_proposal>", with "; proposal taken: <at_proposal>
-  // (<pct>%)" following while at_proposal is a number and
-  // with_proposal is above 0 — pct, in both, the rounded share
-  // 100 * at_proposal / with_proposal of the with-proposal
-  // decisions. The words stay the same for a count of 1.
-  function workCountsText(entry) {
-    if (entry.decisions === null) {
-      return 'Not available';
-    }
-    if (entry.decisions === 0) {
-      return 'No decisions yet';
-    }
-    if (isMoney(entry.automatic)) {
-      var text =
-        'Decisions: ' + countLabel(entry.decisions) +
-        '; by a standing grant: ' + countLabel(entry.automatic) +
-        '; by a person: ' + countLabel(entry.decisions - entry.automatic);
-      if (isMoney(entry.at_proposal) && entry.with_proposal > 0) {
-        var pct = Math.round(100 * entry.at_proposal / entry.with_proposal);
-        text +=
-          '; unchanged in the ERP: ' + countLabel(entry.at_proposal) +
-          ' of ' + countLabel(entry.with_proposal) +
-          ' read back (' + countLabel(pct) + '%)';
-      }
-      return text;
-    }
-    var text =
-      'Decisions: ' + countLabel(entry.decisions) +
-      '; with a proposal: ' + countLabel(entry.with_proposal);
-    if (isMoney(entry.at_proposal) && entry.with_proposal > 0) {
-      var pct = Math.round(100 * entry.at_proposal / entry.with_proposal);
-      text +=
-        '; proposal taken: ' + countLabel(entry.at_proposal) +
-        ' (' + countLabel(pct) + '%)';
-    }
-    return text;
-  }
-
-  function renderWork(answer) {
-    if (
-      !answer || typeof answer !== 'object' || Array.isArray(answer) ||
-      !Array.isArray(answer.processes)
-    ) {
-      removeWorkSection();
-      return;
-    }
-    var entries = [];
-    for (var i = 0; i < answer.processes.length; i++) {
-      if (workEntryValid(answer.processes[i])) {
-        entries.push(answer.processes[i]);
-      }
-    }
-    if (!entries.length) {
-      removeWorkSection();
-      return;
-    }
-    var section = ensureWorkSection();
-
-    // Every API value is set as text: the DOM is built node by node,
-    // nothing goes through innerHTML.
-    while (section.firstChild) {
-      section.removeChild(section.firstChild);
-    }
-
-    var title = document.createElement('h2');
-    title.className = 'ov-work-title';
-    title.textContent = 'Work scorecard';
-    section.appendChild(title);
-
-    var intro = document.createElement('p');
-    intro.className = 'ov-work-intro';
-    intro.setAttribute('data-testid', 'ov-work-intro');
-    intro.textContent =
-      'For each step: how many decisions were made, how many had a ' +
-      'proposal, and how many took the proposal as it stood.';
-    section.appendChild(intro);
-
-    var list = document.createElement('ul');
-    list.className = 'ov-work-list';
-    list.setAttribute('data-testid', 'ov-work-list');
-    entries.forEach(function (entry) {
-      var row = document.createElement('li');
-      row.className = 'ov-work-row';
-      row.setAttribute('data-key', entry.key);
-
-      var step = document.createElement('span');
-      step.className = 'ov-work-step';
-      step.textContent = entry.step;
-      row.appendChild(step);
-
-      var counts = document.createElement('span');
-      counts.className = 'ov-work-counts';
-      counts.textContent = workCountsText(entry);
-      row.appendChild(counts);
-
-      list.appendChild(row);
-    });
-    section.appendChild(list);
-  }
-
   /* --------------------------- standing grants -------------------------- */
 
   // The "Standing grants" card: directly after the Work scorecard
@@ -2468,26 +2311,27 @@
       }
     });
     // The "Value by class", "Exceptions today", "Supply this week",
-    // "Forecast overrides", "Work scorecard" and "Standing grants"
-    // cards are not in the markup: they are created after the
-    // Released orders card (the supply card after the exceptions
-    // card, where that card would stand when its read failed; the
-    // overrides card after the supply card, where that card would
-    // stand when its read failed; the work card and the standing
-    // grants card directly before the attention region, the grants
-    // card after the work card, or appended to .ov without it) and
-    // again after any failed read removed them (see
+    // "Forecast overrides" and "Standing grants" cards and the
+    // attached panels' sections — the work panel's, today — are not
+    // in the markup: they are created after the Released orders card
+    // (the supply card after the exceptions card, where that card
+    // would stand when its read failed; the overrides card after the
+    // supply card, where that card would stand when its read failed;
+    // the work panel's card and the standing grants card directly
+    // before the attention region, the grants card after the work
+    // card, or appended to .ov without it) and again after any
+    // failed read removed them (see
     // ensureAbcSection / removeAbcSection,
     // ensureExceptionsSection / removeExceptionsSection,
     // ensureSupplySection / removeSupplySection,
     // ensureOverridesSection / removeOverridesSection,
-    // ensureWorkSection / removeWorkSection,
+    // attachPanels for the attached panels,
     // ensureGrantsSection / removeGrantsSection).
     ensureAbcSection();
     ensureExceptionsSection();
     ensureSupplySection();
     ensureOverridesSection();
-    ensureWorkSection();
+    attachPanels();
     ensureGrantsSection();
 
     var appEl = document.getElementById('app');

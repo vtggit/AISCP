@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from app.ddmrp.zones import setting_value
 from app.inbox.rows import TITLES, ExceptionRow, as_date
-from app.numeric import finite_number
+from app.numeric import finite_number, parsed_finite_number
 from app.settings.registry import get_setting
 
 # The system settings the forecast-bias measure and filter apply:
@@ -44,13 +44,7 @@ def forecast_bias(value: object) -> float | None:
     nor is a non-finite one (nan or infinity: the whole-percent
     it would round to does not exist).  Booleans are not numbers
     here: true is not a 100% bias."""
-    if isinstance(value, bool):
-        return None
-    try:
-        bias = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return None
-    return bias if math.isfinite(bias) else None
+    return parsed_finite_number(value)
 
 
 def _compared_bucket_count(value: object) -> int:

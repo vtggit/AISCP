@@ -37,6 +37,28 @@ ROLE_ADMIN = "admin"
 ROLE_USER = "user"
 
 
+def refuse_without_role(current_user: AuthUser, required_role: str) -> None:
+    """Refuse *current_user* unless they hold *required_role*.
+
+    When they do not hold it, one WARNING naming the user's subject and
+    the role they lack is written to this module's logger and the 403
+    the role checks answer with is raised.  Otherwise it returns
+    ``None`` and logs nothing.
+    """
+    if required_role not in current_user.roles:
+        logger.warning(
+            "authz: forbidden — user %s lacks role '%s' (has %s)%s",
+            current_user.sub,
+            required_role,
+            current_user.roles,
+            _req(),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{required_role}' is required to perform this action.",
+        )
+
+
 def require_role(required_role: str):
     """
     Return a FastAPI dependency that enforces the caller holds
@@ -49,18 +71,7 @@ def require_role(required_role: str):
     def _check(
         current_user: AuthUser = Depends(require_authenticated_user),
     ) -> AuthUser:
-        if required_role not in current_user.roles:
-            logger.warning(
-                "authz: forbidden — user %s lacks role '%s' (has %s)%s",
-                current_user.sub,
-                required_role,
-                current_user.roles,
-                _req(),
-            )
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{required_role}' is required to perform this action.",
-            )
+        refuse_without_role(current_user, required_role)
         return current_user
 
     return _check
@@ -86,12 +97,8 @@ def require_admin(
     The user is taken from ``require_authenticated_user`` (401 without a
     valid Bearer token, so this dependency answers 401 even when the
     router is mounted without the app's include-time gate), and a
-    signed-in non-admin is refused with the 403 the settings routes use
-    when they refuse a SYSTEM setting.
+    signed-in non-admin is refused by ``refuse_without_role`` with the
+    same logged 403 as ``require_role("admin")``.
     """
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Role 'admin' is required to perform this action.",
-        )
+    refuse_without_role(current_user, "admin")
     return current_user

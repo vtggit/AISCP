@@ -85,8 +85,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request
 from fastapi.exceptions import RequestValidationError
 
-from app.auth.authorization import require_admin
-from app.auth.dependencies import require_authenticated_user
+from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.guidance_publish import find_unstoreable, publish
 from app.models.guidance import (
@@ -160,21 +159,6 @@ _TYPE_ORDER = {
 }
 
 _repo = GuidancePostgresRepository()
-
-
-def require_signed_in(
-    current_user: AuthUser = Depends(require_authenticated_user),
-) -> AuthUser:
-    """The GET route's own authentication dependency.
-
-    The route is open to any signed-in user — admin or not, the
-    answer is the same for both.  The user is taken from
-    ``require_authenticated_user`` (401 without a valid Bearer
-    token, so this dependency answers 401 even when the router is
-    mounted without the app's include-time gate) and is passed
-    through unchanged.
-    """
-    return current_user
 
 
 def _utc(value: datetime) -> datetime:
@@ -256,7 +240,7 @@ def _version(row: dict, newest_id: int | None) -> dict:
 
 @router.get("", response_model=GuidanceGetOut)
 def read_guidance(
-    current_user: AuthUser = Depends(require_signed_in),
+    current_user: AuthUser = Depends(require_any_authenticated_user),
 ) -> dict:
     """The current guidance, for any signed-in user (401 without a token).
 
@@ -350,7 +334,7 @@ def publish_guidance(
 @router.get("/items/{key}", response_model=GuidanceItemHistoryOut)
 def read_item_history(
     key: Annotated[str, Path(pattern=KEY_PATTERN)],
-    current_user: AuthUser = Depends(require_signed_in),
+    current_user: AuthUser = Depends(require_any_authenticated_user),
 ) -> dict:
     """The history of one item, for any signed-in user (401 without a token).
 
@@ -382,7 +366,7 @@ def read_item_history(
 @router.get("/stamps/{stamp}", response_model=GuidanceStampOut)
 def read_stamp(
     stamp: Annotated[str, Path(pattern=STAMP_PATTERN)],
-    current_user: AuthUser = Depends(require_signed_in),
+    current_user: AuthUser = Depends(require_any_authenticated_user),
 ) -> dict:
     """What one stamp names, for any signed-in user (401 without a token).
 

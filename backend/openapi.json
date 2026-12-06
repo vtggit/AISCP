@@ -9617,7 +9617,7 @@
           "replenishment"
         ],
         "summary": "List Draft Po Actions",
-        "description": "List stored draft-PO confirm audit rows, newest first.\n\nADMIN-ONLY, checked via ``current_user.is_admin`` exactly like the\nsettings routes: a signed-in non-admin is refused with 403 and\nwithout a token with 401.  ``limit`` defaults to 50 and is bounded\n1..200 (else 422).  Rows are ordered by ``created_at`` DESC,\n``id`` DESC, so equal timestamps order deterministically, and every\ncolumn of the row is returned (``created_at`` as ISO-8601).",
+        "description": "List stored draft-PO confirm audit rows, newest first.\n\nADMIN-ONLY through ``require_admin``: a signed-in non-admin is\nrefused with 403 and without a token with 401.  ``limit`` defaults\nto 50 and is bounded 1..200 (else 422).  Rows are ordered by\n``created_at`` DESC, ``id`` DESC, so equal timestamps order\ndeterministically, and every column of the row is returned\n(``created_at`` as ISO-8601).",
         "operationId": "list_draft_po_actions_api_replenishment_actions_draft_po_audit_get",
         "security": [
           {

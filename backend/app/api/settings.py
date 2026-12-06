@@ -18,7 +18,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.auth.authorization import require_any_authenticated_user
+from app.auth.authorization import (
+    refuse_without_role,
+    require_any_authenticated_user,
+)
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.repositories.settings_postgres_repository import (
@@ -101,11 +104,8 @@ def _owner(setting: Setting, user: AuthUser) -> str:
 
 def _require_admin_for(setting: Setting, user: AuthUser) -> None:
     """A system setting needs the admin role; a user setting never does."""
-    if setting.scope == "system" and not user.is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Role 'admin' is required to perform this action.",
-        )
+    if setting.scope == "system":
+        refuse_without_role(user, "admin")
 
 
 def _validate_value(setting: Setting, value: Any) -> None:

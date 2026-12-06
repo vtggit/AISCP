@@ -643,6 +643,8 @@ code is the authority for details.
   a NUL byte in a text field, now answer 422 instead of 500 (#1769).
 - The lone-surrogate check now skips routes that take no body and no longer answers 500 for JSON bodies
   it cannot decode (#1796).
+- Odoo's and AIDW's base URL validation now rejects a path of only slashes, which a previous
+  refactoring had let through (#1850).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

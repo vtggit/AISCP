@@ -22,8 +22,8 @@ default timeout, and the error class — as arguments:
   surrounding whitespace, a malformed port, a scheme other than
   ``http`` or ``https``, no host, user info, a query or a fragment, or a
   bad path raises ``error(message)`` — with ``path`` None the path must
-  be empty or ``/``, and with ``path`` given the path without its
-  leading and trailing slashes must be empty or fully match ``path``; a
+  be empty or ``/``, and with ``path`` given the path without its first
+  slash and its trailing slashes must be empty or fully match ``path``; a
   passing ``http`` URL raises ``error(insecure_message)``, or
   ``error(message)`` when ``insecure_message`` is None, unless
   ``allow_insecure``; the returned URL has any trailing slash dropped.
@@ -115,7 +115,8 @@ def validate_base_url(
     if path is None:
         path_ok = parts.path in ("", "/")
     else:
-        path_part = parts.path.strip("/")
+        path_part = parts.path[1:] if parts.path.startswith("/") else parts.path
+        path_part = path_part.rstrip("/")
         path_ok = not path_part or path.fullmatch(path_part) is not None
     if (
         scheme not in ("http", "https")

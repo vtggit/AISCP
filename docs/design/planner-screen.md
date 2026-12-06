@@ -110,10 +110,14 @@ one-sentence description; only registered settings can be stored.
 - **Defaults are safe:** a missing or unreadable setting falls back to its default, and every
   screen still works if the settings request fails.
 - **Audited:** every change and every reset is recorded with who made it and when.
-- **The view** (`#/settings`) has two cards, System and Personal. Each row shows the description, a
-  control (a switch for on/off, a segmented choice for options), where the value comes from
-  ("Default" or "Set by <user> on <date>") and "Reset to default" when it differs. A non-admin
-  sees system settings read-only, with "Only an admin can change this."
+- **The view** (`#/settings`) opens with two cards, System and Personal. Each row shows the
+  description, a control (a switch for on/off, a segmented choice for options), where the value
+  comes from ("Default" or "Set by <user> on <date>") and "Reset to default" when it differs. A
+  non-admin sees system settings read-only, with "Only an admin can change this." After them come
+  the ERP code mappings card, which lists the stored cross-ERP code mappings and the suggested
+  matches, then the Purchasing budget, Intermittent and lumpy items, Service levels and their cost,
+  and Demand basis cards. The ERP code mappings card is a panel module of its own: if its script
+  fails to load, the rest of the view still works.
 
 | Setting | Scope | Default | Effect |
 |---|---|---|---|

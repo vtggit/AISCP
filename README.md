@@ -210,7 +210,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Settings screen's Purchasing budget card shows the proposed budgets below the stored rows
   (or the empty note): a margin note and one row per month with the proposed budget and spend;
   an admin's Use button fills the set form with that month and proposed budget without sending
-  a request (`app/js/settings.js`).
+  a request (`app/js/settings-budgets.js`).
 - Each budget save records the proposal that stood at that moment, in the append-only
   `purchase_budget_proposals` table, and `GET /api/purchase-budgets/proposals` reports how many
   months were last saved at the proposal, below it or above it
@@ -225,7 +225,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`app/js/sop.js`).
 - `GET /api/sop/signoffs/proposals` reports the stored sign-off proposal of the latest sign-off of each
   signed month, counting the months as proposed, not proposed, or without a proposal
-  (`backend/app/api/sop.py`).
+  (`backend/app/sop.py`).
 - The S&OP screen's status card shows how often signed months were signed while proposed: after
   the sign-off proposal line (or where that line would be when there is none), a record line
   reads how many of the sign-offs compared with a proposal were signed while proposed, or that

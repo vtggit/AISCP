@@ -78,7 +78,7 @@ import re
 import ssl
 from datetime import UTC, date, datetime
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 
@@ -210,28 +210,13 @@ def _writes_enabled() -> bool:
 
 def _validate_base_url(base_url: str, allow_insecure: bool) -> str:
     """Return the origin with any trailing slash dropped, or raise."""
-    if base_url != base_url.strip():
-        raise OdooConfigError(_BASE_URL_ERROR)
-    try:
-        parts = urlsplit(base_url)
-        hostname = parts.hostname
-        _ = parts.port  # raises ValueError on a malformed port
-    except ValueError:
-        raise OdooConfigError(_BASE_URL_ERROR) from None
-    scheme = parts.scheme.lower()
-    if (
-        scheme not in ("http", "https")
-        or not hostname
-        or parts.username is not None
-        or parts.password is not None
-        or parts.path not in ("", "/")
-        or parts.query
-        or parts.fragment
-    ):
-        raise OdooConfigError(_BASE_URL_ERROR)
-    if scheme == "http" and not allow_insecure:
-        raise OdooConfigError(_INSECURE_URL_ERROR)
-    return base_url.rstrip("/")
+    return erp_env.validate_base_url(
+        base_url,
+        OdooConfigError,
+        _BASE_URL_ERROR,
+        insecure_message=_INSECURE_URL_ERROR,
+        allow_insecure=allow_insecure,
+    )
 
 
 def _ca_bundle_path() -> str | None:
@@ -253,14 +238,9 @@ def _ensure_ca_bundle_readable(ca_bundle: str | None) -> None:
 
 
 def _build_client(ca_bundle: str | None, timeout: float) -> httpx.Client:
-    verify = ca_bundle if ca_bundle is not None else True
-    try:
-        return httpx.Client(verify=verify, timeout=timeout)
-    except (ssl.SSLError, OSError) as exc:
-        raise OdooConfigError(
-            f"{CA_BUNDLE_VAR} could not be applied to the Odoo client "
-            f"({type(exc).__name__})"
-        ) from None
+    return erp_env.build_client(
+        ca_bundle, timeout, OdooConfigError, CA_BUNDLE_VAR, "the Odoo client"
+    )
 
 
 def _validate_model(model: object) -> None:

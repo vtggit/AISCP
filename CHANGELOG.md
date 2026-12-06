@@ -576,6 +576,8 @@ code is the authority for details.
 - The demand-basis card on the Settings screen now loads as its own panel, so if its script fails to
   load the rest of the Settings view still renders (#1809).
 - The aggregate models moved out of the router into their own module (#1838).
+- The service-level card on the Settings screen is now a panel module of its own, loaded as a separate
+  script (#1810).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

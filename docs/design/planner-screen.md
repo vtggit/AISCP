@@ -116,9 +116,9 @@ one-sentence description; only registered settings can be stored.
   non-admin sees system settings read-only, with "Only an admin can change this." After them come
   the ERP code mappings card, which lists the stored cross-ERP code mappings and the suggested
   matches, then the Purchasing budget, Intermittent and lumpy items, Service levels and their cost,
-  and Demand basis cards. The ERP code mappings, Purchasing budget and Intermittent and lumpy items
-  cards are panel modules of their own: if a panel's script fails to load, its card is absent and
-  the rest of the view still works.
+  and Demand basis cards. The ERP code mappings, Purchasing budget, Intermittent and lumpy items,
+  Service levels and their cost, and Demand basis cards are panel modules of their own: if a
+  panel's script fails to load, its card is absent and the rest of the view still works.
 
 | Setting | Scope | Default | Effect |
 |---|---|---|---|

@@ -50,8 +50,9 @@ limit" while no group was left out for ``no_value`` and the reason
 "every due document is over a limit or has no value" when one was.
 The send: the chosen groups
 go out through the very same confirm path a person's release uses —
-``app.api.aggregate.confirm_release_groups`` with the plan's
-``month`` and ``unreleasable``, the chosen groups and their summed
+``app.aggregate.release_groups.confirm_release_groups`` with the
+plan's ``month`` and ``unreleasable``, the chosen groups and their
+summed
 ``total_value``, the actor ``standing-grant:<id>`` — an
 ``HTTPException`` records ``failed`` with its ``detail`` as the
 reason; any other exception while sending records ``failed`` with
@@ -162,7 +163,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 
-from app.api.aggregate import confirm_release_groups
+from app.aggregate.release_groups import confirm_release_groups
 from app.api.supply_plan import build_transfer_suggestions, confirm_transfer_release
 from app.db.connection import get_cursor
 from app.feed.status import FEED_TABLES

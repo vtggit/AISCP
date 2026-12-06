@@ -80,15 +80,15 @@ decimal strings in the JSON body.  ``GET
 /api/aggregate/release/audit`` is admin only (403 otherwise) and lists
 the stored rows newest first.
 The preview and confirm body of the release is the shared
-function ``release_groups(plan, confirm, current_user)`` — the
-confirm half of it is the standalone ``confirm_release_groups(plan,
-actor)``, one confirm path for a person and for a grant, the
-standing-grant run confirming through it with
-``standing-grant:<id>`` as its actor: the
-order-plan release route ``POST /api/supply-plan/release`` (in
-``app.api.supply_plan``) feeds it the plan of
-``app.supply.release.order_plan_release`` — same lock, same
-``plan_releases`` rows, same audit.
+function ``release_groups(plan, confirm, current_user)``, whose two
+halves live in ``app.aggregate.release_groups``: a preview runs
+``preview_release_groups(plan)``, a confirm the standalone
+``confirm_release_groups(plan, actor)`` — one confirm path for a
+person and for a grant, the standing-grant run confirming through it
+with ``standing-grant:<id>`` as its actor: the order-plan release
+route ``POST /api/supply-plan/release`` (in ``app.api.supply_plan``)
+feeds it the plan of ``app.supply.release.order_plan_release`` —
+same lock, same ``plan_releases`` rows, same audit.
 ``GET /api/aggregate/releases`` answers the tracking view of
 ``app.aggregate.tracking.release_tracking``: the newest stored
 ``plan_releases`` row per released order number (outcomes ``created``
@@ -111,7 +111,7 @@ the earliest late line's expected date.
 """
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, model_serializer
@@ -119,10 +119,10 @@ from pydantic import BaseModel, ConfigDict, model_serializer
 from app.aggregate import tracking
 from app.aggregate.deferral import deferral_candidates
 from app.aggregate.projection import aggregate_projection
-from app.aggregate.release import (
-    exact_decimal,
-    plan_release,
-    round_half_up_cents,
+from app.aggregate.release import plan_release
+from app.aggregate.release_groups import (
+    confirm_release_groups,
+    preview_release_groups,
 )
 from app.aggregate.spend import spend_against_budget
 from app.api.erp_mappings import require_admin
@@ -130,15 +130,11 @@ from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.feed.acumatica_client import (
     AcumaticaAuthError,
-    AcumaticaClient,
     AcumaticaConfigError,
     AcumaticaError,
-    AcumaticaWritesDisabledError,
 )
 from app.repositories.plan_releases_postgres_repository import (
     PlanReleasePostgresRepository,
-    acquire_release_lock,
-    release_lock,
 )
 
 router = APIRouter(prefix="/api/aggregate", tags=["aggregate"])
@@ -430,99 +426,6 @@ class PlanReleaseRow(BaseModel):
     updated_at: str
 
 
-def _acumatica_config_complete() -> bool:
-    """Whether the Acumatica configuration is complete enough to call.
-
-    Runs the client's own call-time configuration check (no request):
-    True when ``ACUMATICA_BASE_URL``, ``ACUMATICA_TENANT``,
-    ``ACUMATICA_USERNAME`` and ``ACUMATICA_PASSWORD`` are all present
-    and valid, False otherwise.
-    """
-    try:
-        AcumaticaClient()._load_config()
-        return True
-    except AcumaticaConfigError:
-        return False
-
-
-def _client_orders(groups: list[dict]) -> list[dict]:
-    """The release groups as the Acumatica batch function's orders.
-
-    The plan's exact decimals are rendered in the client's wire
-    format, which validates ints and floats only: whole quantities as
-    ints, unit costs as the floats they name.
-    """
-    return [
-        {
-            "site_id": group["site_code"],
-            "vendor_id": group["supplier_code"],
-            "origin": group["origin"],
-            "lines": [
-                {
-                    "item_code": line["item_code"],
-                    "quantity": int(line["quantity"]),
-                    "unit_cost": (
-                        float(line["unit_cost"])
-                        if isinstance(line["unit_cost"], Decimal)
-                        else line["unit_cost"]
-                    ),
-                }
-                for line in group["lines"]
-            ],
-        }
-        for group in groups
-    ]
-
-
-def _canonical_lines(lines: list[dict]) -> tuple:
-    """One line snapshot as a comparable value.
-
-    The monetary fields compare as exact decimals — the stored jsonb
-    snapshot keeps them as decimal strings while the live plan carries
-    Decimals — and the quantity as a whole number, so a changed line
-    is detected across both shapes.  Both sides first get the same
-    half-up rounding to two decimal places the release applies to
-    unit costs, so a snapshot recorded before that rounding —
-    unrounded unit costs and values — compares equal to a current
-    plan that differs from it only by rounding; a field that is not a
-    number at all compares as itself and can never equal a canonical
-    one.
-    """
-
-    def _money(value: object) -> object:
-        try:
-            return round_half_up_cents(exact_decimal(value))
-        except (ValueError, InvalidOperation):
-            return value
-
-    def _units(value: object) -> object:
-        if isinstance(value, Decimal):
-            return int(value) if value == value.to_integral_value() else value
-        if isinstance(value, float):
-            return int(value) if value.is_integer() else value
-        return value
-
-    return tuple(
-        (
-            line["item_code"],
-            _units(line["quantity"]),
-            _money(line["unit_cost"]),
-            _money(line["value"]),
-        )
-        for line in lines
-    )
-
-
-def _apply_results(groups: list[dict], results: list[dict]) -> None:
-    """Copy each client per-order result onto its group, in order."""
-    for group, result in zip(groups, results):
-        group["outcome"] = result["outcome"]
-        group["warehouse_code"] = result["warehouse_code"]
-        group["vendor_code"] = result["vendor_code"]
-        group["order_nbr"] = result["order_nbr"]
-        group["error"] = result["error"]
-
-
 def release_groups(plan: dict, confirm: bool, current_user: AuthUser) -> dict:
     """The shared preview and confirm body of the release routes.
 
@@ -534,184 +437,19 @@ def release_groups(plan: dict, confirm: bool, current_user: AuthUser) -> dict:
     it the plan of ``app.supply.release.order_plan_release``, whose
     groups carry the order-plan origin tag instead of the month's.
 
-    Preview (``confirm`` false or absent, any signed-in user): the
-    plan with ``acumatica_available`` false and null outcomes and
-    codes when the Acumatica configuration is incomplete (no client
-    call), otherwise ``preview_draft_purchase_orders`` called once and
-    each group's ``outcome``, ``warehouse_code``, ``vendor_code``,
-    ``order_nbr`` and ``error`` copied from the per-order results; an
-    Acumatica auth or transport failure is 502.
-
-    Confirm (``confirm`` true): a non-admin gets 403
-    (``require_admin``) and the confirm half then runs as
-    :func:`confirm_release_groups` with the caller's username (or
-    subject) as its actor — the standing-grant run confirms through
-    the very same function, so a person and a grant share one confirm
-    path.
+    A preview (``confirm`` false or absent, any signed-in user) runs
+    the preview half of ``app.aggregate.release_groups``,
+    ``preview_release_groups(plan)``; a confirm (``confirm`` true) is
+    refused with 403 for a non-admin (``require_admin``) and otherwise
+    runs its confirm half, ``confirm_release_groups(plan, actor)``,
+    with the caller's username (or subject) as its actor — the
+    standing-grant run confirms through the very same function, so a
+    person and a grant share one confirm path.
     """
     if confirm:
         require_admin(current_user)
         return confirm_release_groups(plan, current_user.username or current_user.sub)
-    if not _acumatica_config_complete():
-        return {**plan, "acumatica_available": False}
-    client = AcumaticaClient()
-    try:
-        results = client.preview_draft_purchase_orders(_client_orders(plan["groups"]))
-    except AcumaticaAuthError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    except AcumaticaConfigError:
-        # The configuration changed between the check and the
-        # call: report it as unavailable, not as a failure.
-        return {**plan, "acumatica_available": False}
-    except AcumaticaError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    _apply_results(plan["groups"], results)
-    return {**plan, "acumatica_available": True}
-
-
-def confirm_release_groups(plan: dict, actor: str) -> dict:
-    """The confirm half of the release body, one path for a person and
-    for a grant.
-
-    ``plan`` is the plan dict to release — the same shape
-    :func:`release_groups` takes — and ``actor`` the actor the
-    release's ``plan_releases`` rows record (the caller's username or
-    subject for a person's confirm, ``standing-grant:<id>`` for the
-    standing-grant run's).  Checked in order with nothing written to
-    Acumatica before every check passes: the whole release holds the
-    PostgreSQL advisory lock on its own connection (a second confirm
-    while one is running gets 409), released in a ``finally`` so the
-    guarantee holds across several API worker processes; incomplete
-    Acumatica configuration gets 503; switched-off writes get 409
-    saying writes are off.  Otherwise one ``pending`` ``plan_releases``
-    row per group is written (``actor`` as its actor, the group's
-    exact lines), ``create_draft_purchase_orders`` is called once with
-    every group — the drafts are created on hold, committing the spend
-    still requires releasing the hold under Acumatica's own approval
-    process — and each row is updated to the group's outcome
-    (``created``, ``exists`` or ``error``) with its order number, codes
-    and error, returning the plan with each group's outcome.  An
-    Acumatica auth or transport failure that aborts the batch is 502
-    and marks the release's rows ``aborted``, so the audit always shows
-    every release attempt.  An ``exists`` outcome is refused — 409, the
-    group's row ``error`` — when the current plan's lines differ from
-    the stored snapshot of the same origin — a difference of rounding
-    alone is not a difference, the stored line's ``unit_cost`` and
-    ``value`` are rounded the same half-up way before the comparison —
-    so a changed plan is never reported as already bought.  A confirm
-    with no releasable groups is 200 with empty groups and calls
-    Acumatica not at all.
-    """
-    if not plan["groups"]:
-        # Nothing to release: no lock, no configuration consultation,
-        # no call of any kind.
-        return {**plan, "acumatica_available": _acumatica_config_complete()}
-    lock_conn = acquire_release_lock()
-    if lock_conn is None:
-        raise HTTPException(
-            status_code=409, detail="Another release is already in progress"
-        )
-    try:
-        if not _acumatica_config_complete():
-            raise HTTPException(
-                status_code=503, detail="Acumatica configuration is incomplete"
-            )
-        client = AcumaticaClient()
-        try:
-            # The write switch, consulted the way the client
-            # consults it — before any request, no write.
-            client.create_draft_purchase_orders([])
-        except AcumaticaWritesDisabledError:
-            raise HTTPException(
-                status_code=409, detail="Acumatica writes are disabled"
-            ) from None
-        release_ids = [
-            _repo.insert_pending(
-                month=plan["month"],
-                site_code=group["site_code"],
-                supplier_code=group["supplier_code"],
-                origin=group["origin"],
-                lines=group["lines"],
-                value=group["value"],
-                actor=actor,
-            )
-            for group in plan["groups"]
-        ]
-        try:
-            results = client.create_draft_purchase_orders(
-                _client_orders(plan["groups"])
-            )
-        except AcumaticaAuthError as exc:
-            for release_id in release_ids:
-                _repo.update_outcome(release_id, outcome="aborted", error=str(exc))
-            raise HTTPException(status_code=502, detail=str(exc)) from None
-        except AcumaticaError as exc:
-            for release_id in release_ids:
-                _repo.update_outcome(release_id, outcome="aborted", error=str(exc))
-            raise HTTPException(status_code=502, detail=str(exc)) from None
-        except ValueError as exc:
-            for release_id in release_ids:
-                _repo.update_outcome(release_id, outcome="error", error=str(exc))
-            raise HTTPException(status_code=422, detail=str(exc)) from None
-        # An ``exists`` outcome is only accepted when the current
-        # plan's snapshot matches every stored snapshot of the same
-        # origin — otherwise the existing PO was planned with other
-        # lines and the release fails with a conflict instead.
-        stale: set[int] = set()
-        snapshots_by_origin: dict[str, list] = {}
-        for index, (group, result) in enumerate(zip(plan["groups"], results)):
-            if result["outcome"] != "exists":
-                continue
-            if group["origin"] not in snapshots_by_origin:
-                snapshots_by_origin[group["origin"]] = _repo.list_snapshots_for_origins(
-                    [group["origin"]]
-                ).get(group["origin"], [])
-            current = _canonical_lines(group["lines"])
-            if any(
-                _canonical_lines(stored) != current
-                for stored in snapshots_by_origin[group["origin"]]
-            ):
-                stale.add(index)
-        for index, (
-            group,
-            release_id,
-            result,
-        ) in enumerate(zip(plan["groups"], release_ids, results)):
-            if index in stale:
-                _repo.update_outcome(
-                    release_id,
-                    outcome="error",
-                    error=(
-                        f"the existing PO for origin {group['origin']} "
-                        "no longer matches the planned lines; "
-                        "re-confirm is required"
-                    ),
-                )
-            else:
-                _repo.update_outcome(
-                    release_id,
-                    outcome=result["outcome"],
-                    order_nbr=result["order_nbr"],
-                    warehouse_code=result["warehouse_code"],
-                    vendor_code=result["vendor_code"],
-                    error=result["error"],
-                )
-        if stale:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "the planned lines no longer match the existing "
-                    "Acumatica PO(s) for "
-                    + ", ".join(sorted(plan["groups"][i]["origin"] for i in stale))
-                    + "; the release requires re-confirmation"
-                ),
-            )
-        _apply_results(plan["groups"], results)
-        return {**plan, "acumatica_available": True}
-    finally:
-        release_lock(lock_conn)
+    return preview_release_groups(plan)
 
 
 @router.post("/release", response_model=ReleasePlan)

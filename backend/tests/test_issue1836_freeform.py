@@ -129,8 +129,10 @@ def _erp_mappings_imports(source: str, package: str) -> set[str]:
             target = _effective_module(node, package)
             if target == "app.api.erp_mappings":
                 imported.update(alias.name for alias in node.names)
-            elif not node.module and node.level:
-                # ``from . import erp_mappings``: a name of the package.
+            else:
+                # ``from app.api import erp_mappings``, ``from . import
+                # erp_mappings`` or ``from ..api import erp_mappings``:
+                # the router taken as a name of its package.
                 for alias in node.names:
                     if f"{target}.{alias.name}" == "app.api.erp_mappings":
                         imported.add(alias.name)

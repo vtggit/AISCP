@@ -160,25 +160,7 @@
 //     overrides' effect — "X points better" (accent colour), "X
 //     points worse" (risk colour), "no change", or an em dash for a
 //     null value_added; the words stay in the text, so the colour is
-//     never the only signal; and "Reorder point from past demand" —
-//     for a chosen item-site whose demand class is "intermittent" or
-//     "lumpy" only, the empirical block of
-//     GET /api/recommendations/by-key (the row's item_code and
-//     site_code, through app/js/api.js, with each detail load — the
-//     selectRow and the setFilter selection paths alike). The
-//     section goes after every existing section of the pane and
-//     holds "Reorder point <reorder_point_units> · safety stock
-//     <safety_stock_units> · service level <percent>" (the
-//     service_level × 100, trailing zeros dropped), "ERP reorder
-//     point now: <n>" from the answer's current settings'
-//     reorder_point — "not set" when it is not a number — the
-//     empirical arithmetic string, and "For review: <spans_with_demand>
-//     of <spans> spans had demand. Not yet used as the
-//     recommendation." Every value reaches the page escaped. The
-//     request never delays or changes the rendering of any existing
-//     element; an answer for a superseded item-site changes nothing
-//     on screen; a non-200 answer, a network failure or a null
-//     empirical renders no element and no message at all.
+//     never the only signal.
 //   * a summary line above the list and the detail panes
 //     ([data-testid="demand-realised"]): "Realised accuracy. One
 //     period ahead: … error, … bias, … periods compared. All
@@ -255,26 +237,42 @@
 // view), registered on window.DemandPanels under the name "signals";
 // that module's header describes the section.
 //
+// The "Reorder point from past demand" section of the detail pane is
+// a panel: a module of its own, app/js/demand-empirical.js (loaded
+// before this view), registered on window.DemandPanels under the
+// name "empirical"; that module's header describes the section.
+//
 // Panels: a panel is a section of the detail pane in a module of its
 // own. It registers itself on window.DemandPanels under its name, as
-// an object with six functions: attach(host); render(), which returns
-// the section's HTML; reset() and closeForms(); click(target) and
-// input(target), each answering true when the event was the
-// section's. The view lists its panels by name — PANEL_NAMES, today
-// ['signals'] — and finds the registered ones in that order; a panel
-// whose script did not load is left out, and the rest of the view
-// works without it. At boot, once the view has found #demand-root
-// and added its listeners, the view attaches each registered panel
-// with one host object: the view's state, rootEl, EM_DASH,
-// QUANTITY_PATTERN, render, startDetailLoad and stillOn, plus the two
+// an object with six functions: attach(host); render(detail), which
+// takes the detail the pane renders and returns the section's HTML;
+// reset() and closeForms(); click(target) and input(target), each
+// answering true when the event was the section's — and may also
+// have a seventh, load(item, site), which starts the section's read
+// for the chosen item-site. The view lists its panels by name —
+// PANEL_NAMES, today ['signals', 'empirical'] — and finds the
+// registered ones in that order; a panel whose script did not load is
+// left out, and the rest of the view works without it. At boot, once
+// the view has found #demand-root and added its listeners, the view
+// attaches each registered panel with one host object: the view's
+// state, rootEl, EM_DASH, QUANTITY_PATTERN, render, startDetailLoad
+// and stillOn, the view's sameCode and quantityText, plus the two
 // functions of the write sequence the panels share with the view's
 // own forms — nextWriteSeq() bumps writeSeq and returns it,
 // writeSeqNow() returns it. The view calls the panels where it called
-// the section: renderDetailBody puts each panel's render() after
-// "Current overrides", where the "Demand signals" section used to
-// render; selectRow and both branches of setFilter call each panel's
-// reset(); reset() calls each panel's reset() where it bumped the
-// signals sequence and cleared the panel's state fields;
+// the section: renderDetailBody puts each panel's section at that
+// section's own place, by name, through panelHtml(name, detail) —
+// the render(detail) of the panel registered on window.DemandPanels
+// under that name, an empty string when there is none:
+// panelHtml('signals', detail) after "Current overrides", where the
+// "Demand signals" section used to render, and
+// panelHtml('empirical', detail) last, where the "Reorder point from
+// past demand" section used to render; startDetailLoad calls
+// loadPanels(item, site), which calls the load of each panel that
+// panels() finds and that has one; selectRow, both branches of
+// setFilter, the list load's branch with no rows and reset() call
+// each panel's reset(), and the panel's reset() clears its own state
+// fields — the view no longer clears the section's fields itself;
 // closeOpenForms() calls each panel's closeForms() where it cleared
 // the panel's form fields, before it bumps writeSeq; the root's click
 // handler gives each target to the panels' click after its override
@@ -359,8 +357,6 @@
     overrides: null, // the stored override rows for the chosen item-site
     overridesLoading: false, // its request still in flight
     overridesError: false, // its request failed
-    empirical: null, // the by-key recommendation answer for empiricalFor
-    empiricalFor: null, // { item, site } that answer belongs to
     scrollToTop: false, // the next render shows the list from its top
     accuracyAhead: null, // the bucket_index=1 accuracy response
     accuracyAll: null, // the all-horizons accuracy response
@@ -388,7 +384,6 @@
   var listSeq = 0;
   var detailSeq = 0;
   var overridesSeq = 0; // an overrides response after a newer detail load is ignored
-  var empiricalSeq = 0; // an empirical answer after a newer detail load is ignored
   var accuracySeq = 0; // a response after a newer load is ignored
   var meSeq = 0; // the view's /me answer after a newer view load is ignored
   var writeSeq = 0; // a save/withdrawal answer after a newer write or a
@@ -396,7 +391,7 @@
   var rootEl = null;
   // The detail pane's panels, by name, in the order the view lists
   // them.
-  var PANEL_NAMES = ['signals'];
+  var PANEL_NAMES = ['signals', 'empirical'];
 
   // The one-period-ahead item_sites of every settled page, one entry
   // per page in page order; the first page sits in it even when the
@@ -503,17 +498,6 @@
     }
     var rounded = Math.round(value * 100);
     return (rounded > 0 ? '+' : '') + rounded.toLocaleString('en-US') + '%';
-  }
-
-  // A service level as a percent with trailing zeros dropped:
-  // 0.95 -> "95%", 0.975 -> "97.5%" (the level × 100, up to two
-  // decimals — a level is a fraction, never whole units).
-  // null/undefined renders an em dash.
-  function serviceLevelText(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return (value * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%';
   }
 
   // The overrides' effect size: |value_added| x 100 with exactly one
@@ -1620,7 +1604,7 @@
         renderPeriods(detail) +
         renderCorrection(detail) +
         renderOverrides() +
-        renderPanels() +
+        panelHtml('signals', detail) +
         '<section class="d-section" aria-label="How this forecast was made">' +
           '<h3>How this forecast was made</h3>' +
           '<dl class="d-facts">' +
@@ -1632,7 +1616,7 @@
         '</section>' +
         renderBacktest(detail.backtest) +
         renderRealisedDetail(detail.item_code, detail.site_code) +
-        renderEmpirical(detail) +
+        panelHtml('empirical', detail) +
       '</div>'
     );
   }
@@ -2027,67 +2011,6 @@
     );
   }
 
-  // The empirical reorder point section (issue #684): the pane's
-  // last section, drawn only for a 200 answer whose empirical block
-  // is an object and only while the pane shows the item-site the
-  // answer belongs to. A non-200 answer, a network failure or a null
-  // empirical renders no element and no message at all — the state
-  // is cleared when the load starts, so there is nothing to draw
-  // until the answer lands.
-  function renderEmpirical(detail) {
-    var rec = state.empirical;
-    var forPair = state.empiricalFor;
-    if (!rec || !forPair) {
-      return '';
-    }
-    if (
-      !sameCode(forPair.item, detail.item_code) ||
-      !sameCode(forPair.site, detail.site_code)
-    ) {
-      return '';
-    }
-    var block = rec.empirical;
-    if (!block || typeof block !== 'object' || Array.isArray(block)) {
-      return '';
-    }
-    var current =
-      rec.current && typeof rec.current === 'object' && !Array.isArray(rec.current)
-        ? rec.current
-        : null;
-    var currentRop = current ? current.reorder_point : null;
-    return (
-      '<section class="d-section d-empirical" data-testid="demand-empirical" ' +
-        'aria-label="Reorder point from past demand">' +
-        '<h3>Reorder point from past demand</h3>' +
-        '<p data-testid="demand-empirical-summary">' +
-          esc(
-            'Reorder point ' +
-              units(block.reorder_point_units) +
-              ' \u00b7 safety stock ' +
-              units(block.safety_stock_units) +
-              ' \u00b7 service level ' +
-              serviceLevelText(block.service_level)
-          ) +
-        '</p>' +
-        '<p data-testid="demand-empirical-current">' +
-          esc('ERP reorder point now: ' + (isNumber(currentRop) ? quantityText(currentRop) : 'not set')) +
-        '</p>' +
-        '<pre class="d-arithmetic" data-testid="demand-empirical-arithmetic">' +
-          esc(block.arithmetic == null ? '' : String(block.arithmetic)) +
-        '</pre>' +
-        '<p class="d-empirical-note" data-testid="demand-empirical-note">' +
-          esc(
-            'For review: ' +
-              units(block.spans_with_demand) +
-              ' of ' +
-              units(block.spans) +
-              ' spans had demand. Not yet used as the recommendation.'
-          ) +
-        '</p>' +
-      '</section>'
-    );
-  }
-
   /* -------------------------------- data -------------------------------- */
 
   function startLoad() {
@@ -2124,9 +2047,7 @@
           state.detail = null;
           state.detailFor = null;
           state.detailLoading = false;
-          empiricalSeq += 1;
-          state.empirical = null;
-          state.empiricalFor = null;
+          resetPanels();
           render();
         }
       },
@@ -2347,7 +2268,7 @@
     state.detailFor = { item: item, site: site };
     state.detailLoading = true;
     startOverridesLoad(item, site);
-    startEmpiricalLoad(item, site);
+    loadPanels(item, site);
     var seq = ++detailSeq;
     var path =
       '/api/forecast/by-key?item_code=' +
@@ -2415,63 +2336,6 @@
         state.overridesLoading = false;
         state.overridesError = true;
         render();
-      }
-    );
-  }
-
-  // The chosen item-site's empirical reorder point
-  // (GET /api/recommendations/by-key with the row's item_code and
-  // site_code): one request per detail load, through the shared API
-  // layer, for an "intermittent" or a "lumpy" demand class only —
-  // the class of the list row the selection came from. The detail
-  // never waits for the answer; an answer that arrives after another
-  // item-site has been chosen changes nothing on screen; a failed
-  // answer or a null empirical shows no section and no message.
-  function startEmpiricalLoad(item, site) {
-    state.empirical = null;
-    state.empiricalFor = null;
-    var seq = ++empiricalSeq;
-    var row = null;
-    for (var i = 0; i < state.rows.length; i++) {
-      if (
-        sameCode(state.rows[i].item_code, item) &&
-        sameCode(state.rows[i].site_code, site)
-      ) {
-        row = state.rows[i];
-        break;
-      }
-    }
-    var cls = row && row.demand_class == null ? '' : String(row.demand_class);
-    if (cls !== 'intermittent' && cls !== 'lumpy') {
-      return; // no request for any other demand class
-    }
-    var path =
-      '/api/recommendations/by-key?item_code=' +
-      encodeURIComponent(String(item)) +
-      '&site_code=' +
-      encodeURIComponent(String(site));
-    global.Api.get(path).then(
-      function (payload) {
-        if (seq !== empiricalSeq) {
-          return; // another item-site was chosen in the meantime
-        }
-        var block =
-          payload && typeof payload === 'object' && !Array.isArray(payload)
-            ? payload.empirical
-            : null;
-        if (!block || typeof block !== 'object' || Array.isArray(block)) {
-          return; // a null empirical shows nothing at all
-        }
-        state.empirical = payload;
-        state.empiricalFor = { item: item, site: site };
-        render();
-      },
-      function () {
-        if (seq !== empiricalSeq) {
-          return; // another item-site was chosen in the meantime
-        }
-        // A failed request shows no section and no message; the
-        // state was cleared when this load started.
       }
     );
   }
@@ -2545,20 +2409,29 @@
     return found;
   }
 
-  // The panels' sections for the detail pane, in the view's panel
-  // order: after "Current overrides", where the "Demand signals"
-  // section used to render.
-  function renderPanels() {
+  // One panel's section for the detail pane, by name: the render
+  // (detail) of the panel registered on window.DemandPanels under
+  // that name — the detail the pane renders — an empty string when
+  // there is none.
+  function panelHtml(name, detail) {
+    var registry = global.DemandPanels;
+    var panel = registry && registry[name];
+    return panel ? panel.render(detail) : '';
+  }
+
+  // Each panel's read for the chosen item-site: the load of each
+  // panel that has one.
+  function loadPanels(item, site) {
     var found = panels();
-    var html = '';
     for (var i = 0; i < found.length; i++) {
-      html += found[i].render();
+      if (typeof found[i].load === 'function') {
+        found[i].load(item, site);
+      }
     }
-    return html;
   }
 
   // Each panel's reset: a new choice, a filter that moves the choice,
-  // and sign-out.
+  // a list with no rows, and sign-out.
   function resetPanels() {
     var found = panels();
     for (var i = 0; i < found.length; i++) {
@@ -2577,8 +2450,8 @@
   // At boot, once the root and its listeners are in place: attach each
   // registered panel with one host object — the view's state, rootEl,
   // EM_DASH, QUANTITY_PATTERN, render, startDetailLoad and stillOn,
-  // plus the two functions of the write sequence the panels share with
-  // the view's own forms.
+  // the view's sameCode and quantityText, plus the two functions of
+  // the write sequence the panels share with the view's own forms.
   function attachPanels() {
     var found = panels();
     var host = {
@@ -2589,6 +2462,8 @@
       render: render,
       startDetailLoad: startDetailLoad,
       stillOn: stillOn,
+      sameCode: sameCode,
+      quantityText: quantityText,
       nextWriteSeq: function () {
         writeSeq += 1;
         return writeSeq;
@@ -2840,9 +2715,6 @@
       state.detailLoading = false;
       detailSeq += 1;
       overridesSeq += 1;
-      empiricalSeq += 1;
-      state.empirical = null;
-      state.empiricalFor = null;
       state.overrides = null;
       state.overridesLoading = false;
       state.overridesError = false;
@@ -2982,7 +2854,6 @@
     listSeq += 1;
     detailSeq += 1;
     overridesSeq += 1;
-    empiricalSeq += 1;
     accuracySeq += 1;
     meSeq += 1;
     writeSeq += 1;
@@ -3009,8 +2880,6 @@
     state.overrides = null;
     state.overridesLoading = false;
     state.overridesError = false;
-    state.empirical = null;
-    state.empiricalFor = null;
     state.scrollToTop = false;
     state.admin = null;
     state.openOverride = null;

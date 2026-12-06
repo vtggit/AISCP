@@ -573,6 +573,8 @@ code is the authority for details.
 - The Settings screen's intermittent and lumpy items card now lives in its own panel module (#1808).
 - The parameter write-back request and response models now live in their own module
   (`app.writeback.models`) rather than in the router (#1837).
+- The demand-basis card on the Settings screen now loads as its own panel, so if its script fails to
+  load the rest of the Settings view still renders (#1809).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

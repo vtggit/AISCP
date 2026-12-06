@@ -568,6 +568,8 @@ code is the authority for details.
   `ddmrp_item_site_stats`) moved from the DDMRP router into `app.ddmrp.zone_rows`, which the router and
   other readers now import from (#1832).
 - The purchasing budget card on the Settings screen is now a panel module of its own (#1807).
+- The admin-role authorization dependency now lives in the shared authorization module rather than the
+  ERP mappings router (#1836).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

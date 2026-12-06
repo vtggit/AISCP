@@ -117,7 +117,9 @@ one-sentence description; only registered settings can be stored.
   the ERP code mappings card, which lists the stored cross-ERP code mappings and the suggested
   matches, then the Purchasing budget, Intermittent and lumpy items, Service levels and their cost,
   and Demand basis cards. The ERP code mappings card is a panel module of its own: if its script
-  fails to load, the rest of the view still works.
+  fails to load, the rest of the view still works. The Intermittent and lumpy items card is a panel
+  module of its own: if its script fails to load, the card is absent and the cards after it still
+  render.
 
 | Setting | Scope | Default | Effect |
 |---|---|---|---|

@@ -570,6 +570,7 @@ code is the authority for details.
 - The purchasing budget card on the Settings screen is now a panel module of its own (#1807).
 - The admin-role authorization dependency now lives in the shared authorization module rather than the
   ERP mappings router (#1836).
+- The Settings screen's intermittent and lumpy items card now lives in its own panel module (#1808).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

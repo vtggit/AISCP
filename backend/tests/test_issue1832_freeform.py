@@ -4,10 +4,11 @@ module's functions.
 
 Where the code lives: the router's top level defines none of the four
 moved names — ``ddmrp_zone_rows``, ``ddmrp_plan_as_of``,
-``ddmrp_stat_context`` and ``ddmrp_item_site_stats`` — and neither
-old private name (``_ddmrp_stat_context`` and
-``_ddmrp_item_site_stats``), while ``app/ddmrp/zone_rows.py`` defines
-all four, each with the new module as its ``__module__``.
+``ddmrp_stat_context`` and ``ddmrp_item_site_stats`` — and has
+neither old private name (``_ddmrp_stat_context`` and
+``_ddmrp_item_site_stats``), not even as an alias, while
+``app/ddmrp/zone_rows.py`` defines all four, each with the new module
+as its ``__module__``.
 
 One function for every reader: the ``ddmrp_zone_rows``,
 ``ddmrp_stat_context`` and ``ddmrp_item_site_stats`` of
@@ -21,8 +22,10 @@ The settings read: the ``_stored_system_settings`` of
 repository's ``stored_system_settings``.
 
 Who imports the router: no module under ``app`` outside ``app/api``
-and ``app/main.py`` imports ``app.api.ddmrp``, and no router imports
-from it the moved names, the old private names or
+and ``app/main.py`` imports ``app.api.ddmrp``, in any form
+(``import app.api.ddmrp``, ``from app.api.ddmrp import ...``,
+``from app.api import ddmrp`` or a relative import), and no router
+imports from it the moved names, the old private names or
 ``_stored_system_settings``.
 
 The plan for one date, with no database: ``ddmrp_zone_rows`` and
@@ -97,8 +100,9 @@ def _ddmrp_router_imports(source: str, package: str) -> set[str]:
             target = _effective_module(node, package)
             if target == ROUTER_MODULE:
                 imported.update(alias.name for alias in node.names)
-            elif not node.module and node.level:
-                # ``from app.api import ddmrp``: a name of the package.
+            else:
+                # ``from app.api import ddmrp`` or ``from . import ddmrp``:
+                # the router taken as a name of its package.
                 for alias in node.names:
                     if f"{target}.{alias.name}" == ROUTER_MODULE:
                         imported.add(alias.name)
@@ -148,6 +152,8 @@ def test_issue1832_freeform(monkeypatch) -> None:
         value = vars(ddmrp_router).get(name)
         if value is not None:
             assert value.__module__ != ROUTER_MODULE, f"the router still defines {name}"
+    for name in OLD_PRIVATE_NAMES:
+        assert name not in vars(ddmrp_router), f"the router still has {name}"
 
     for name in MOVED_NAMES:
         value = getattr(zone_rows_module, name, None)

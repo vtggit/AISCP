@@ -555,6 +555,7 @@ code is the authority for details.
   `app.odata.query` (#1802).
 - The OData feed's row models and their flatteners now live in a dedicated module rather than in the
   router (#1803).
+- The three ERP feed clients now share a common base URL validator and HTTP client builder (#1804).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

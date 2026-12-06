@@ -210,7 +210,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Settings screen's Purchasing budget card shows the proposed budgets below the stored rows
   (or the empty note): a margin note and one row per month with the proposed budget and spend;
   an admin's Use button fills the set form with that month and proposed budget without sending
-  a request (`app/js/settings.js`).
+  a request (`app/js/settings-budgets.js`).
 - Each budget save records the proposal that stood at that moment, in the append-only
   `purchase_budget_proposals` table, and `GET /api/purchase-budgets/proposals` reports how many
   months were last saved at the proposal, below it or above it

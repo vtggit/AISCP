@@ -567,6 +567,7 @@ code is the authority for details.
 - The DDMRP zone-rows functions (`ddmrp_zone_rows`, `ddmrp_plan_as_of`, `ddmrp_stat_context`,
   `ddmrp_item_site_stats`) moved from the DDMRP router into `app.ddmrp.zone_rows`, which the router and
   other readers now import from (#1832).
+- The purchasing budget card on the Settings screen is now a panel module of its own (#1807).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

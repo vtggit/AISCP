@@ -556,6 +556,9 @@ code is the authority for details.
 - The OData feed's row models and their flatteners now live in a dedicated module rather than in the
   router (#1803).
 - The three ERP feed clients now share a common base URL validator and HTTP client builder (#1804).
+- The order-minimum rows and the forecast-bias reading now read their values through the shared
+  finite-number coercion, so an integer too large for a float in the bias reads as None instead of
+  raising (#1818).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

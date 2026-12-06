@@ -599,6 +599,8 @@ code is the authority for details.
 - The Overview's Supply this week and Forecast overrides cards are now panel modules, loaded before the
   view and registered on `window.OverviewPanels` (#1879).
 - The Supplier terms section on the Suppliers screen is now a standalone panel module (#1884).
+- The S&OP review's Demand signals section now lives in its own panel module, so the rest of the review
+  works if its script fails to load (#1885).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

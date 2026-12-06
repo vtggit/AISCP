@@ -179,7 +179,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `backend/app/repositories/forecast_override_proposals_postgres_repository.py`).
 - The Overview's "Forecast overrides" card shows those counts: how often an override took the
   proposed quantity, how often it moved the same way, and how many overrides had no proposal, with
-  a link to Demand (`app/js/overview.js`).
+  a link to Demand (`app/js/overview-overrides.js`).
 - Demand signals: known extra demand (a promotion, deal or event) for one item-site and date
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason

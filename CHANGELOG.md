@@ -596,6 +596,8 @@ code is the authority for details.
   renders if it fails to load (#1878).
 - The Suppliers view's Order minimums section now lives in its own module that registers as a panel on
   the view (#1883).
+- The Overview's Supply this week and Forecast overrides cards are now panel modules, loaded before the
+  view and registered on `window.OverviewPanels` (#1879).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

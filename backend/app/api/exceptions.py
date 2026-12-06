@@ -11,7 +11,7 @@ row of the current review month, once each):
 
 * the DDMRP buffers — the rows of the plan the DDMRP plan route
   builds, through the very same shared code
-  (``app.api.ddmrp.ddmrp_plan_as_of``), not a copy:
+  (``app.ddmrp.zone_rows.ddmrp_plan_as_of``), not a copy:
   ``on_hand_status`` "stocked_out" is
   kind "buffer_stocked_out" (severity high) and "critical" is kind
   "buffer_critical" (severity medium); the ref is the item/site and
@@ -508,12 +508,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.aggregate import projection
-from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
 from app.api.supply_plan import build_supply_plan
 from app.auth.authorization import require_role
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
+from app.ddmrp.zone_rows import ddmrp_plan_as_of
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import basis_accuracy, realised_accuracy
 from app.inbox.erp import (
@@ -639,6 +639,9 @@ from app.repositories.parameter_writebacks_postgres_repository import (
 )
 from app.repositories.plan_releases_postgres_repository import (
     PlanReleasePostgresRepository,
+)
+from app.repositories.settings_postgres_repository import (
+    stored_system_settings as _stored_system_settings,
 )
 from app.repositories.sop_signoffs_postgres_repository import (
     SopSignoffsPostgresRepository,

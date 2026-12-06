@@ -225,7 +225,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`app/js/sop.js`).
 - `GET /api/sop/signoffs/proposals` reports the stored sign-off proposal of the latest sign-off of each
   signed month, counting the months as proposed, not proposed, or without a proposal
-  (`backend/app/sop.py`).
+  (`backend/app/api/sop.py`).
 - The S&OP screen's status card shows how often signed months were signed while proposed: after
   the sign-off proposal line (or where that line would be when there is none), a record line
   reads how many of the sign-offs compared with a proposal were signed while proposed, or that

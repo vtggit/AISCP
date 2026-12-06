@@ -579,6 +579,7 @@ code is the authority for details.
 - The service-level card on the Settings screen is now a panel module of its own, loaded as a separate
   script (#1810).
 - Recommendation models moved from the API router into a dedicated module (#1839).
+- The S&OP Pydantic models moved from the router to their own module (`app.sop.models`) (#1840).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

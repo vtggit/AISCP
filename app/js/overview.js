@@ -49,15 +49,11 @@
 //     not an object whose acknowledged and proposed hold the finite
 //     numbers with proposed no greater than acknowledged — leaves
 //     the line out, the card renders exactly as before;
-//   * GET /api/supply-plan/summary, the "Supply this week" card's answer.
-//   * GET /api/forecast/overrides/proposals, the "Forecast
-//     overrides" card's answer; a failed read — any status, a
-//     network error, or a body that is not an object whose
-//     overrides, proposed, taken, same_direction and
-//     without_proposal hold the finite numbers with taken and
-//     same_direction each no greater than proposed and proposed no
-//     greater than overrides — removes the card — no error text,
-//     no Retry, no skeleton survives.
+//   * GET /api/supply-plan/summary — the supply panel's read; the
+//     panel is a module of its own, app/js/overview-supply.js,
+//   * GET /api/forecast/overrides/proposals — the overrides
+//     panel's read; the panel is a module of its own,
+//     app/js/overview-overrides.js,
 //   * GET /api/work/scorecard — the work panel's read; the panel is
 //     a module of its own, app/js/overview-work.js,
 //   * GET /api/standing-grants/record — the grants panel's read; the
@@ -117,24 +113,10 @@
 //     before, no error text, no Retry, no skeleton survives;
 //     a failed list read removes the card — no error text, no
 //     Retry, no skeleton survives;
-//   * the "Supply this week" card — GET /api/supply-plan/summary:
-//     the orders line (the lines, the whole-dollar value and the
-//     suppliers), the transfers line ("No transfers suggested"
-//     without any), the in-flight line while transfers are in flight
-//     and the link to #/orders;
-//     a failed read removes the card — no error text, no Retry, no
-//     skeleton survives;
-//   * the "Forecast overrides" card — GET
-//     /api/forecast/overrides/proposals, the card's own read beside
-//     the Supply this week card: the line ("Proposed quantity taken
-//     in <taken> of <proposed> overrides (<pct>%)" while proposed
-//     is above 0, "No proposed corrections measured yet." when it
-//     is 0), the direction line ("Moved the same way as the
-//     proposal in <same_direction> of <proposed>") while proposed
-//     is above 0, the note ("Without a proposed correction:
-//     <without_proposal> of <overrides>") while without_proposal
-//     is above 0, and the link to #/demand; a failed read removes
-//     the card — no error text, no Retry, no skeleton survives;
+//   * Supply this week — the supply panel's card; the panel is a
+//     module of its own, app/js/overview-supply.js,
+//   * Forecast overrides — the overrides panel's card; the panel
+//     is a module of its own, app/js/overview-overrides.js,
 //   * Work — the work panel's card; the panel is a module of its
 //     own, app/js/overview-work.js,
 //   * Standing grants — the grants panel's card; the panel is a
@@ -156,12 +138,16 @@
 // same names; ensure(), which creates the card if it is not in the
 // DOM; remove(), which drops the card from the DOM; and load(),
 // which starts the card's read and answers that read's promise.
-// The view lists its panels by name — PANEL_NAMES, today ['work',
-// 'grants'] — and holds the attached panels in panelsByRegion, by
-// their region's id: it lists the grants panel after the work
-// panel, so that the grants panel's card stands after the work
-// panel's card. At boot, where it ensured the work card's section,
-// the view calls attachPanels(): it looks up each name on
+// The view lists its panels by name — PANEL_NAMES, today
+// ['supply', 'overrides', 'work', 'grants'] — and holds the
+// attached panels in panelsByRegion, by their region's id:
+// PANEL_NAMES lists the panels in the order their cards stand —
+// the supply panel's card after the "Exceptions today" card, the
+// overrides panel's card after the supply panel's, the work
+// panel's card directly before the attention region, the grants
+// panel's card after the work panel's. At boot, where it ensured
+// the supply card's section, the view calls attachPanels(): it
+// looks up each name on
 // window.OverviewPanels and attaches each registered panel in that
 // order with one host object — the view's regionEls and
 // countLabel; a name with no registered panel, or a panel without a
@@ -186,8 +172,6 @@
   var ABC_PATH = '/api/abc';
   var EXCEPTIONS_PATH = '/api/exceptions';
   var EXCEPTIONS_PROPOSALS_PATH = '/api/exceptions/proposals';
-  var SUPPLY_PATH = '/api/supply-plan/summary';
-  var OVERRIDES_PROPOSALS_PATH = '/api/forecast/overrides/proposals';
   var STOCKOUT_PROPOSALS_PATH = '/api/stockout/proposals';
   var EXCESS_PROPOSALS_PATH = '/api/excess/proposals';
   var DRIFT_ACCEPTANCE_PATH = '/api/drift/decisions/acceptance';
@@ -196,7 +180,7 @@
   // The view's panels, by name: the view looks each up on
   // window.OverviewPanels in this order; a name with no registered
   // panel is left out, and the rest of the view works without it.
-  var PANEL_NAMES = ['work', 'grants'];
+  var PANEL_NAMES = ['supply', 'overrides', 'work', 'grants'];
 
   var KINDS = [
     {
@@ -473,12 +457,6 @@
     if (regionId === EXCEPTIONS_REGION_ID) {
       ensureExceptionsSection();
     }
-    if (regionId === SUPPLY_REGION_ID) {
-      ensureSupplySection();
-    }
-    if (regionId === OVERRIDES_REGION_ID) {
-      ensureOverridesSection();
-    }
     if (regionId === 'ov-region-tiles') {
       var tiles = '';
       for (var i = 0; i < 3; i++) {
@@ -579,14 +557,6 @@
       ]).then(function (results) {
         renderExceptions(results[0], results[1]);
       });
-    } else if (regionId === SUPPLY_REGION_ID) {
-      work = global.Api.get(SUPPLY_PATH).then(function (answer) {
-        renderSupply(answer);
-      });
-    } else if (regionId === OVERRIDES_REGION_ID) {
-      work = global.Api.get(OVERRIDES_PROPOSALS_PATH).then(function (answer) {
-        renderOverrides(answer);
-      });
     } else if (regionId === 'ov-attention-body') {
       work = Promise.all([
         global.Api.get(KINDS_BY_KIND.drift.endpoint),
@@ -662,10 +632,6 @@
         removeAbcSection();
       } else if (regionId === EXCEPTIONS_REGION_ID) {
         removeExceptionsSection();
-      } else if (regionId === SUPPLY_REGION_ID) {
-        removeSupplySection();
-      } else if (regionId === OVERRIDES_REGION_ID) {
-        removeOverridesSection();
       } else if (regionId === 'ov-region-releases') {
         showReleasesError(error);
       } else {
@@ -688,16 +654,14 @@
     started = true;
     stale = false;
     REGION_IDS.forEach(function (regionId) {
-      // The "Value by class", "Exceptions today", "Supply this
-      // week" and "Forecast overrides" sections and the attached
-      // panels' regions — the work panel's and the grants panel's —
-      // are dropped from the DOM when their read fails, so they are
-      // (re)created on every activation.
+      // The "Value by class" and "Exceptions today" sections and
+      // the attached panels' regions — the supply panel's and the
+      // overrides panel's, the work panel's and the grants
+      // panel's — are dropped from the DOM when their read fails,
+      // so they are (re)created on every activation.
       if (
         regionId === ABC_REGION_ID ||
         regionId === EXCEPTIONS_REGION_ID ||
-        regionId === SUPPLY_REGION_ID ||
-        regionId === OVERRIDES_REGION_ID ||
         panelsByRegion[regionId] ||
         regionEls[regionId]
       ) {
@@ -728,10 +692,6 @@
         removeAbcSection();
       } else if (regionId === EXCEPTIONS_REGION_ID) {
         removeExceptionsSection();
-      } else if (regionId === SUPPLY_REGION_ID) {
-        removeSupplySection();
-      } else if (regionId === OVERRIDES_REGION_ID) {
-        removeOverridesSection();
       } else if (regionEls[regionId]) {
         regionEls[regionId].innerHTML = '';
       }
@@ -1738,336 +1698,6 @@
     }
   }
 
-  /* --------------------------- supply this week ------------------------- */
-
-  // The "Supply this week" card is a load region like the "Exceptions
-  // today" card, with the same silent failure: a failed read — any
-  // status, a network error, or a body without numeric line_count,
-  // supplier_count and transfer_count — removes the section from the
-  // DOM. No error text, no Retry and no skeleton survive; the next
-  // load recreates the section after the "Exceptions today" card, or
-  // where that card would stand. The whole-dollar figures come from
-  // the answer's total_value and transfer_value (a number or its
-  // numeric string), and every API value is set as text.
-
-  var SUPPLY_REGION_ID = 'ov-region-supply';
-
-  function ensureSupplySection() {
-    var existing = document.getElementById(SUPPLY_REGION_ID);
-    if (existing) {
-      return existing;
-    }
-    var section = document.createElement('section');
-    section.id = SUPPLY_REGION_ID;
-    section.className = 'card ov-supply';
-    section.setAttribute('aria-label', 'Supply this week');
-    // After the "Exceptions today" card when it is in the DOM,
-    // otherwise where that card would stand: after the "Value by
-    // class" card, after the Released orders card, or before the
-    // attention region.
-    var exceptions = document.querySelector('.ov-exceptions');
-    var anchor = exceptions && exceptions.parentNode ? exceptions : null;
-    if (!anchor) {
-      var abc = document.querySelector('.ov-abc');
-      anchor = abc && abc.parentNode ? abc : null;
-    }
-    if (!anchor) {
-      var releases = document.getElementById('ov-region-releases');
-      anchor = releases && releases.parentNode ? releases : null;
-    }
-    if (anchor) {
-      anchor.insertAdjacentElement('afterend', section);
-    } else {
-      var container = document.querySelector('#view-overview .ov');
-      if (container) {
-        var attention = container.querySelector('.ov-attention');
-        if (attention) {
-          attention.insertAdjacentElement('beforebegin', section);
-        } else {
-          container.appendChild(section);
-        }
-      }
-    }
-    regionEls[SUPPLY_REGION_ID] = section;
-    return section;
-  }
-
-  function removeSupplySection() {
-    var section = regionEls[SUPPLY_REGION_ID];
-    regionEls[SUPPLY_REGION_ID] = null;
-    if (section && section.parentNode) {
-      section.parentNode.removeChild(section);
-    }
-  }
-
-  // The answer is usable only with numeric line_count, supplier_count
-  // and transfer_count; anything else fails the region.
-  function supplyAnswerValid(answer) {
-    return (
-      !!answer && typeof answer === 'object' && !Array.isArray(answer) &&
-      isMoney(answer.line_count) &&
-      isMoney(answer.supplier_count) &&
-      isMoney(answer.transfer_count)
-    );
-  }
-
-  // The card's whole-dollar figure: the answer carries the money as a
-  // number or its numeric string, and anything else is without a
-  // figure (moneyLabel then renders the em dash).
-  function supplyMoney(value) {
-    if (typeof value === 'number') {
-      return isFinite(value) ? value : null;
-    }
-    if (typeof value === 'string') {
-      var text = value.trim();
-      if (text === '') {
-        return null;
-      }
-      var parsed = Number(text);
-      return isFinite(parsed) ? parsed : null;
-    }
-    return null;
-  }
-
-  function renderSupply(answer) {
-    if (!supplyAnswerValid(answer)) {
-      removeSupplySection();
-      return;
-    }
-    var section = ensureSupplySection();
-
-    // Every API value is set as text: the DOM is built node by node,
-    // nothing goes through innerHTML.
-    while (section.firstChild) {
-      section.removeChild(section.firstChild);
-    }
-
-    var title = document.createElement('h2');
-    title.className = 'ov-supply-title';
-    title.textContent = 'Supply this week';
-    section.appendChild(title);
-
-    // "<n> lines · $<value> across <n> suppliers", with "1 line"
-    // and "1 supplier" when a count is exactly 1.
-    var ordersLine = document.createElement('p');
-    ordersLine.className = 'ov-supply-orders';
-    ordersLine.textContent =
-      countLabel(answer.line_count) +
-      (answer.line_count === 1 ? ' line' : ' lines') +
-      ' · ' +
-      moneyLabel(supplyMoney(answer.total_value)) +
-      ' across ' +
-      countLabel(answer.supplier_count) +
-      (answer.supplier_count === 1 ? ' supplier' : ' suppliers');
-    section.appendChild(ordersLine);
-
-    // "<n> transfers could cover $<value>", "1 transfer could cover
-    // $<value>" for exactly one, "No transfers suggested" without any.
-    var transfersLine = document.createElement('p');
-    transfersLine.className = 'ov-supply-transfers';
-    if (answer.transfer_count > 0) {
-      transfersLine.textContent =
-        countLabel(answer.transfer_count) +
-        (answer.transfer_count === 1 ? ' transfer could cover' : ' transfers could cover') +
-        ' ' +
-        moneyLabel(supplyMoney(answer.transfer_value));
-    } else {
-      transfersLine.textContent = 'No transfers suggested';
-    }
-    section.appendChild(transfersLine);
-
-    // The in-flight line: only while the answer carries transfers in
-    // flight — a missing or non-numeric count renders nothing.
-    var inFlight = isMoney(answer.transfers_in_flight) ? answer.transfers_in_flight : 0;
-    if (inFlight > 0) {
-      var inflightLine = document.createElement('p');
-      inflightLine.className = 'ov-supply-inflight';
-      inflightLine.textContent =
-        countLabel(inFlight) +
-        (inFlight === 1 ? ' transfer in flight' : ' transfers in flight') +
-        ' · ' +
-        countLabel(answer.transfers_awaiting_release) +
-        ' awaiting release';
-      section.appendChild(inflightLine);
-    }
-
-    var open = document.createElement('a');
-    open.className = 'ov-supply-open';
-    open.setAttribute('href', '#/orders');
-    open.textContent = 'Open the order plan';
-    section.appendChild(open);
-  }
-
-  /* ------------------------ forecast overrides ------------------------ */
-
-  // The "Forecast overrides" card is a load region like the "Supply
-  // this week" card, with the same silent failure: a failed read —
-  // any status, a network error, or a body that is not an object
-  // whose overrides, proposed, taken, same_direction and
-  // without_proposal hold the finite numbers with taken and
-  // same_direction each no greater than proposed and proposed no
-  // greater than overrides — removes the section from the DOM. No
-  // error text, no Retry and no skeleton survive; the next load
-  // recreates the section after the "Supply this week" card, or,
-  // where that card would stand, using the Supply card's own
-  // anchors in order: after the "Exceptions today" card, after the
-  // "Value by class" card, after the Released orders card, or before
-  // the attention region. Every number goes through countLabel, the
-  // words stay the same for a count of 1, and every API value is
-  // set as text.
-
-  var OVERRIDES_REGION_ID = 'ov-region-overrides';
-
-  function ensureOverridesSection() {
-    var existing = document.getElementById(OVERRIDES_REGION_ID);
-    if (existing) {
-      return existing;
-    }
-    var section = document.createElement('section');
-    section.id = OVERRIDES_REGION_ID;
-    section.className = 'card ov-overrides';
-    section.setAttribute('aria-label', 'Forecast overrides');
-    // After the "Supply this week" card when it is in the DOM,
-    // otherwise where that card would stand: after the "Exceptions
-    // today" card, after the "Value by class" card, after the
-    // Released orders card, or before the attention region.
-    var supply = document.querySelector('.ov-supply');
-    var anchor = supply && supply.parentNode ? supply : null;
-    if (!anchor) {
-      var exceptions = document.querySelector('.ov-exceptions');
-      anchor = exceptions && exceptions.parentNode ? exceptions : null;
-    }
-    if (!anchor) {
-      var abc = document.querySelector('.ov-abc');
-      anchor = abc && abc.parentNode ? abc : null;
-    }
-    if (!anchor) {
-      var releases = document.getElementById('ov-region-releases');
-      anchor = releases && releases.parentNode ? releases : null;
-    }
-    if (anchor) {
-      anchor.insertAdjacentElement('afterend', section);
-    } else {
-      var container = document.querySelector('#view-overview .ov');
-      if (container) {
-        var attention = container.querySelector('.ov-attention');
-        if (attention) {
-          attention.insertAdjacentElement('beforebegin', section);
-        } else {
-          container.appendChild(section);
-        }
-      }
-    }
-    regionEls[OVERRIDES_REGION_ID] = section;
-    return section;
-  }
-
-  function removeOverridesSection() {
-    var section = regionEls[OVERRIDES_REGION_ID];
-    regionEls[OVERRIDES_REGION_ID] = null;
-    if (section && section.parentNode) {
-      section.parentNode.removeChild(section);
-    }
-  }
-
-  // The answer is usable only with the finite numbers overrides,
-  // proposed, taken, same_direction and without_proposal, taken and
-  // same_direction each no greater than proposed and proposed no
-  // greater than overrides; anything else fails the region.
-  function overridesAnswerValid(answer) {
-    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) {
-      return false;
-    }
-    return (
-      isMoney(answer.overrides) &&
-      isMoney(answer.proposed) &&
-      isMoney(answer.taken) &&
-      isMoney(answer.same_direction) &&
-      isMoney(answer.without_proposal) &&
-      answer.taken <= answer.proposed &&
-      answer.same_direction <= answer.proposed &&
-      answer.proposed <= answer.overrides
-    );
-  }
-
-  function renderOverrides(answer) {
-    if (!overridesAnswerValid(answer)) {
-      removeOverridesSection();
-      return;
-    }
-    var section = ensureOverridesSection();
-
-    // Every API value is set as text: the DOM is built node by node,
-    // nothing goes through innerHTML.
-    while (section.firstChild) {
-      section.removeChild(section.firstChild);
-    }
-
-    var title = document.createElement('h2');
-    title.className = 'ov-overrides-title';
-    title.textContent = 'Forecast overrides';
-    section.appendChild(title);
-
-    // "Proposed quantity taken in <taken> of <proposed> overrides
-    // (<pct>%)" while proposed is above 0 — pct the rounded share of
-    // the proposed overrides whose quantity was taken — "No proposed
-    // corrections measured yet." when it is 0. The words stay the
-    // same for a count of 1.
-    var line = document.createElement('p');
-    line.className = 'ov-overrides-line';
-    line.setAttribute('data-testid', 'ov-overrides-line');
-    if (answer.proposed > 0) {
-      var pct = Math.round(100 * answer.taken / answer.proposed);
-      line.textContent =
-        'Proposed quantity taken in ' +
-        countLabel(answer.taken) +
-        ' of ' +
-        countLabel(answer.proposed) +
-        ' overrides (' +
-        countLabel(pct) +
-        '%)';
-    } else {
-      line.textContent = 'No proposed corrections measured yet.';
-    }
-    section.appendChild(line);
-
-    // The direction line: only while proposed is above 0 — "Moved
-    // the same way as the proposal in <same_direction> of
-    // <proposed>".
-    if (answer.proposed > 0) {
-      var direction = document.createElement('p');
-      direction.className = 'ov-overrides-direction';
-      direction.setAttribute('data-testid', 'ov-overrides-direction');
-      direction.textContent =
-        'Moved the same way as the proposal in ' +
-        countLabel(answer.same_direction) +
-        ' of ' +
-        countLabel(answer.proposed);
-      section.appendChild(direction);
-    }
-
-    // The note: only while without_proposal is above 0 — "Without a
-    // proposed correction: <without_proposal> of <overrides>".
-    if (answer.without_proposal > 0) {
-      var note = document.createElement('p');
-      note.className = 'ov-overrides-note';
-      note.setAttribute('data-testid', 'ov-overrides-note');
-      note.textContent =
-        'Without a proposed correction: ' +
-        countLabel(answer.without_proposal) +
-        ' of ' +
-        countLabel(answer.overrides);
-      section.appendChild(note);
-    }
-
-    var open = document.createElement('a');
-    open.className = 'ov-overrides-open';
-    open.setAttribute('href', '#/demand');
-    open.setAttribute('data-testid', 'ov-overrides-open');
-    open.textContent = 'Open Demand';
-    section.appendChild(open);
-  }
-
   /* -------------------------------- boot -------------------------------- */
 
   (function boot() {
@@ -2077,26 +1707,23 @@
         regionEls[regionId] = regionEl;
       }
     });
-    // The "Value by class", "Exceptions today", "Supply this week"
-    // and "Forecast overrides" cards and the attached panels'
-    // sections — the work panel's and the grants panel's — are not
-    // in the markup: they are created after the Released orders card
-    // (the supply card after the exceptions card, where that card
-    // would stand when its read failed; the overrides card after the
-    // supply card, where that card would stand when its read failed;
-    // the panels' cards directly before the attention region, the
-    // grants panel's card after the work panel's, or appended to
-    // .ov without it) and again after any failed read removed them
-    // (see
+    // The "Value by class" and "Exceptions today" cards and the
+    // attached panels' sections — the supply panel's and the
+    // overrides panel's, the work panel's and the grants panel's —
+    // are not in the markup: they are created after the Released
+    // orders card (the supply card after the exceptions card, where
+    // that card would stand when its read failed; the overrides
+    // card after the supply card, where that card would stand when
+    // its read failed; the work panel's card directly before the
+    // attention region, the grants panel's card after the work
+    // panel's, or appended to .ov without it) and again after any
+    // failed read removed them (see
     // ensureAbcSection / removeAbcSection,
     // ensureExceptionsSection / removeExceptionsSection,
-    // ensureSupplySection / removeSupplySection,
-    // ensureOverridesSection / removeOverridesSection,
-    // attachPanels for the attached panels).
+    // attachPanels for the supply, overrides, work and grants
+    // cards).
     ensureAbcSection();
     ensureExceptionsSection();
-    ensureSupplySection();
-    ensureOverridesSection();
     attachPanels();
 
     var appEl = document.getElementById('app');

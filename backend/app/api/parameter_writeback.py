@@ -10,8 +10,8 @@ differs from the recommendation by more than 1) — a row with
 ``recommended_reorder_point_units`` and whose proposed max quantity
 keeps the item's order quantity and never drops below the reorder
 point — every designated DDMRP buffer whose zone row from
-``app.api.ddmrp.ddmrp_zone_rows()`` has status "ok" (a row with
-``basis`` "ddmrp", ``decision_id``, ``decided_at`` and
+``app.ddmrp.zone_rows.ddmrp_zone_rows()`` has status "ok" (a row
+with ``basis`` "ddmrp", ``decision_id``, ``decided_at`` and
 ``money_at_stake`` null), outstanding when the pair's
 ``item_sites.reorder_point`` or ``max_qty`` is null or differs from
 the proposal (the top of yellow, the top of green) by more than 1 —
@@ -131,11 +131,11 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 import app.feed.acumatica_client as _acumatica_client_module
 import app.feed.odoo_client as _odoo_client_module
-from app.api.ddmrp import ddmrp_zone_rows
 from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor
+from app.ddmrp.zone_rows import ddmrp_zone_rows
 from app.feed.acumatica_client import AcumaticaClient, AcumaticaError
 from app.feed.odoo_client import OdooClient, OdooError
 from app.recommend.excess import excess_ranked
@@ -505,8 +505,8 @@ def _ddmrp_buffer_rows() -> tuple[list[dict], set[tuple[str, str]]]:
 
     The preview's second source, read once per call: every designated
     item-site whose zone row from
-    ``app.api.ddmrp.ddmrp_zone_rows()`` has status "ok", with the
-    values a writeback would push — the top of yellow as the
+    ``app.ddmrp.zone_rows.ddmrp_zone_rows()`` has status "ok", with
+    the values a writeback would push — the top of yellow as the
     proposed reorder point and the top of green as the proposed max
     quantity.  A buffer row appears only when the pair is
     outstanding: the pair's ``item_sites.reorder_point`` or

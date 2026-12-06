@@ -2,14 +2,14 @@
 
 ``capture_ddmrp_snapshot`` stores, in ``ddmrp_status_snapshots``, one
 row per plan row of ``GET /api/ddmrp/plan`` — built with the very
-same shared code the plan route uses (``ddmrp_zone_rows`` over
-``plan_ddmrp``), as of the plan's own as-of date (the demand
-statistics' default as-of date) when the caller names no ``as_of``
-date and as of the named date otherwise.  Each stored row carries the
-pair, the plan row's ``planning_zone`` ("red", "yellow", "green" or
-"over") and ``on_hand_status`` ("stocked_out", "critical", "low" or
-"ok"), and the plan's ``net_flow``, ``on_hand`` and the three zone
-tops.
+same shared code the plan route uses
+(``app.ddmrp.zone_rows.ddmrp_zone_rows`` over ``plan_ddmrp``), as of
+the plan's own as-of date (the demand statistics' default as-of
+date) when the caller names no ``as_of`` date and as of the named
+date otherwise.  Each stored row carries the pair, the plan row's
+``planning_zone`` ("red", "yellow", "green" or "over") and
+``on_hand_status`` ("stocked_out", "critical", "low" or "ok"), and
+the plan's ``net_flow``, ``on_hand`` and the three zone tops.
 
 A capture replaces the captured date's rows wholesale: the stored
 rows of the date are removed and one row per plan row is written, so
@@ -24,9 +24,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.api.ddmrp import ddmrp_zone_rows
 from app.db.connection import get_cursor
 from app.ddmrp.plan import plan_ddmrp
+from app.ddmrp.zone_rows import ddmrp_zone_rows
 
 _SNAPSHOT_SQL = (
     "INSERT INTO ddmrp_status_snapshots "
@@ -40,9 +40,10 @@ def capture_ddmrp_snapshot(as_of: date | None = None) -> dict:
     """Store one DDMRP plan status snapshot.
 
     Builds the plan rows with the same shared code
-    ``GET /api/ddmrp/plan`` uses (``ddmrp_zone_rows`` over
-    ``plan_ddmrp``), as of the plan's own as-of date when ``as_of`` is
-    None and as of the named date otherwise, and replaces every
+    ``GET /api/ddmrp/plan`` uses
+    (``app.ddmrp.zone_rows.ddmrp_zone_rows`` over ``plan_ddmrp``), as
+    of the plan's own as-of date when ``as_of`` is None and as of the
+    named date otherwise, and replaces every
     ``ddmrp_status_snapshots`` row of that date with one row per plan
     row: the pair, the plan's ``planning_zone`` and ``on_hand_status``
     and the plan's ``net_flow``, ``on_hand`` and zone tops.  A buffer

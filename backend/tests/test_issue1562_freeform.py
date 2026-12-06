@@ -16,11 +16,11 @@ the way ``tests/test_issue1548_freeform.py`` seeds its A, B and C.
 rows ``demand_stats_for_all(as_of)`` answers for A and B, in the same
 order; ``pairs=()`` answers ``[]`` and opens no connection, counted
 through ``psycopg2.connect``.  ``GET /api/ddmrp/zones`` gets the same
-answer whether ``app.api.ddmrp.demand_stats_for_all`` is the real
-function or a spy that ignores ``pairs`` and answers every pair's
-statistics — the spy records one call, with ``pairs`` equal to A and
-B, sorted — and ``GET /api/ddmrp/candidates`` answers C among its
-candidates, as today (the candidates' context still passes none).
+answer whether ``app.ddmrp.zone_rows.demand_stats_for_all`` is the
+real function or a spy that ignores ``pairs`` and answers every
+pair's statistics — the spy records one call, with ``pairs`` equal to
+A and B, sorted — and ``GET /api/ddmrp/candidates`` answers C among
+its candidates, as today (the candidates' context still passes none).
 
 AC-4 — the demand statistics' cache key carries the normalized pair
 set: inside one ``read_once`` block the all-pair and the
@@ -35,7 +35,7 @@ from datetime import UTC, date, datetime, timedelta
 import psycopg2
 from fastapi.testclient import TestClient
 
-import app.api.ddmrp as ddmrp_module
+import app.ddmrp.zone_rows as zone_rows_module
 from app.api.supply_plan import build_supply_plan
 from app.db.connection import get_connection, one_connection
 from app.db.read_cache import read_once
@@ -274,14 +274,14 @@ def test_issue1562_freeform(client, admin_token, monkeypatch):
         # the zones route still gets the same answer, and the spy
         # records one call, with pairs equal to A and B, sorted.
         calls: list[dict] = []
-        real_stats = ddmrp_module.demand_stats_for_all
+        real_stats = zone_rows_module.demand_stats_for_all
 
         def spy_stats(*args, **kwargs):
             calls.append({"args": args, "kwargs": dict(kwargs)})
             kwargs.pop("pairs", None)
             return real_stats(*args, **kwargs)
 
-        monkeypatch.setattr(ddmrp_module, "demand_stats_for_all", spy_stats)
+        monkeypatch.setattr(zone_rows_module, "demand_stats_for_all", spy_stats)
         resp = client.get(ZONES_URL)
         assert resp.status_code == 200, resp.text
         assert resp.json() == zones_real

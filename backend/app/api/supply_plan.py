@@ -57,9 +57,9 @@ true) plans a designated item-site from its DDMRP buffer's order
 signal instead of its reorder point: with the setting on (the stored
 value, else the default), ``build_supply_plan`` reads the DDMRP plan
 once per call through the module's ``_buffer_rows`` —
-``app.api.ddmrp.ddmrp_plan_as_of`` with the plan's as-of, answering
-``{(item_code, site_code): row}`` for every row of that plan's
-``rows`` — and a raised read builds the plan exactly
+``app.ddmrp.zone_rows.ddmrp_plan_as_of`` with the plan's as-of,
+answering ``{(item_code, site_code): row}`` for every row of that
+plan's ``rows`` — and a raised read builds the plan exactly
 as with the setting off, the way a raised risk read does.  A
 designated item-site is one in those rows; when the plan's input has
 a recommendation for it with status "ok", the item-site is planned by
@@ -258,12 +258,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.aggregate.release_groups import acumatica_config_complete
 from app.api.aggregate import ReleasePlan, release_groups
-from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
 from app.api.erp_mappings import require_admin
 from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
+from app.ddmrp.zone_rows import ddmrp_plan_as_of
 from app.ddmrp.zones import setting_value
 from app.feed.acumatica_client import (
     AcumaticaAuthError,
@@ -286,6 +286,9 @@ from app.recommend.reorder import (
 from app.recommend.supplier_risk import supplier_risk
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
+)
+from app.repositories.settings_postgres_repository import (
+    stored_system_settings as _stored_system_settings,
 )
 from app.repositories.supplier_order_minimums_postgres_repository import (
     SupplierOrderMinimumPostgresRepository,

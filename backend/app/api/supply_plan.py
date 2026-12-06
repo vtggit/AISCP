@@ -256,14 +256,11 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.aggregate import (
-    ReleasePlan,
-    _acumatica_config_complete,
-    release_groups,
-    require_any_authenticated_user,
-)
+from app.aggregate.release_groups import acumatica_config_complete
+from app.api.aggregate import ReleasePlan, release_groups
 from app.api.ddmrp import _stored_system_settings, ddmrp_plan_as_of
 from app.api.erp_mappings import require_admin
+from app.auth.authorization import require_any_authenticated_user
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
 from app.db.read_cache import read_once
@@ -1233,7 +1230,7 @@ def confirm_transfer_release(
             # Nothing to release: no configuration consultation, no
             # call of any kind.
             return plan
-        if not _acumatica_config_complete():
+        if not acumatica_config_complete():
             raise HTTPException(
                 status_code=503, detail="Acumatica configuration is incomplete"
             )
@@ -1391,7 +1388,7 @@ def release_transfer_suggestions(
     entries = [entry.model_dump() for entry in body.transfers]
     if not body.confirm:
         plan = transfer_release_plan(entries)
-        if not _acumatica_config_complete():
+        if not acumatica_config_complete():
             return plan
         try:
             results = preview_transfer_release(plan["groups"])

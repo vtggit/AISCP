@@ -8,11 +8,11 @@ from pydantic import BaseModel
 
 from app.api import queue_rows
 from app.api.planner_decisions import PlannerDecision
-from app.api.recommendations import OrderQuantity, ServiceLevelSource
 from app.api.validation import reject_nul_bytes
 from app.db.connection import get_cursor
 from app.recommend.drift import drift_ranked
 from app.recommend.export import drift_csv
+from app.recommend.models import OrderQuantity, ServiceLevelSource
 from app.repositories.planner_decisions_postgres_repository import (
     PlannerDecisionPostgresRepository,
 )

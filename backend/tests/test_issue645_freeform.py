@@ -65,8 +65,8 @@ from pathlib import Path
 
 import pytest
 
-from app.api.recommendations import OrderQuantity, RecommendationResponse
 from app.db.connection import get_connection
+from app.recommend.models import OrderQuantity, RecommendationResponse
 from app.recommend.order_quantity import (
     ASSUMED_COVER_DAYS,
     DEFAULT_HOLDING_RATE,

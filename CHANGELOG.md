@@ -564,6 +564,9 @@ code is the authority for details.
   going through the aggregate router (#1831).
 - The ERP code mappings card on the Settings screen is now a separate panel module, so the rest of the
   view works if its script fails to load (#1806).
+- The DDMRP zone-rows functions (`ddmrp_zone_rows`, `ddmrp_plan_as_of`, `ddmrp_stat_context`,
+  `ddmrp_item_site_stats`) moved from the DDMRP router into `app.ddmrp.zone_rows`, which the router and
+  other readers now import from (#1832).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

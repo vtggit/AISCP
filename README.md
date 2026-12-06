@@ -341,7 +341,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/recommend/second_source.py`).
 - An Order minimums section on the Suppliers screen lets an admin store, change and remove a
   supplier's minimum order value, and lists the stored minimums by supplier, source, amount
-  and last update (`app/js/suppliers.js`).
+  and last update (`app/js/suppliers-minimums.js`).
 
 ### Several ERPs
 

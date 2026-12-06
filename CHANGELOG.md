@@ -594,6 +594,8 @@ code is the authority for details.
   through a panel registry (#1874).
 - The Overview's Standing grants card is now a separate panel module, so the rest of the Overview
   renders if it fails to load (#1878).
+- The Suppliers view's Order minimums section now lives in its own module that registers as a panel on
+  the view (#1883).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

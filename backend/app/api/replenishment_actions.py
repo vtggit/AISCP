@@ -104,7 +104,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, model_validator
 
-from app.auth.authorization import require_any_authenticated_user
+from app.auth.authorization import (
+    refuse_without_role,
+    require_admin,
+    require_any_authenticated_user,
+)
 from app.auth.dependencies import require_authenticated_user
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
@@ -452,11 +456,8 @@ def draft_po(
     mapped — or a generic upstream message; a client ``ValueError`` is
     a 422.
     """
-    if body.confirm and not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Role 'admin' is required to perform this action.",
-        )
+    if body.confirm:
+        refuse_without_role(current_user, "admin")
     targets, mapped = _translate_codes(body)
     target_codes = {
         "item_code": targets["item_code"],
@@ -574,20 +575,15 @@ def draft_po(
 @router.get("/draft-po/audit", response_model=list[DraftPoAction])
 def list_draft_po_actions(
     limit: int = Query(default=50, ge=1, le=200),
-    current_user: AuthUser = Depends(require_any_authenticated_user),
+    current_user: AuthUser = Depends(require_admin),
 ) -> list[dict]:
     """List stored draft-PO confirm audit rows, newest first.
 
-    ADMIN-ONLY, checked via ``current_user.is_admin`` exactly like the
-    settings routes: a signed-in non-admin is refused with 403 and
-    without a token with 401.  ``limit`` defaults to 50 and is bounded
-    1..200 (else 422).  Rows are ordered by ``created_at`` DESC,
-    ``id`` DESC, so equal timestamps order deterministically, and every
-    column of the row is returned (``created_at`` as ISO-8601).
+    ADMIN-ONLY through ``require_admin``: a signed-in non-admin is
+    refused with 403 and without a token with 401.  ``limit`` defaults
+    to 50 and is bounded 1..200 (else 422).  Rows are ordered by
+    ``created_at`` DESC, ``id`` DESC, so equal timestamps order
+    deterministically, and every column of the row is returned
+    (``created_at`` as ISO-8601).
     """
-    if not current_user.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Role 'admin' is required to perform this action.",
-        )
     return _actions_repo.list_recent(limit)

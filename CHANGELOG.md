@@ -605,6 +605,8 @@ code is the authority for details.
   even if it fails to load (#1889).
 - The S&OP review's Scenarios section now lives in its own panel module, registered alongside the
   Demand signals panel (#1887).
+- The Aggregate view's spend and deferral blocks now live in a separate panel module, and the view
+  renders without them if the panel's script does not load (#1890).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

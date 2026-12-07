@@ -603,6 +603,8 @@ code is the authority for details.
   works if its script fails to load (#1885).
 - The Buffers screen's performance section is now in its own module, so the rest of the screen works
   even if it fails to load (#1889).
+- The S&OP review's Scenarios section now lives in its own panel module, registered alongside the
+  Demand signals panel (#1887).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

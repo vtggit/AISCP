@@ -108,12 +108,9 @@
 //     where a factor was proposed (<below> below it, <above> above
 //     it)" for a with_proposal above zero, or "No adjustment has
 //     been saved where a factor was proposed yet." without.
-//   * "Buffer performance (last 90 days)"
-//     ([data-testid="buffers-performance"]) — GET
-//     /api/ddmrp/performance: one row per buffer (item / site, days
-//     observed, a stacked bar whose red, yellow, green and over
-//     segments are proportional to the four percentages, "<n>%
-//     stocked out").
+//   * "Buffer performance (last 90 days)", the performance panel's
+//     section (app/js/buffers-performance.js; see "Panels" at the
+//     end of this header).
 // Each section fails on its own: a failed fetch shows that section's
 // one-line note ("Suggestions could not be loaded." / "Adjustments
 // could not be loaded." / "Performance could not be loaded."), never
@@ -126,6 +123,17 @@
 // buffers could not be loaded." with Retry. Every API value is
 // inserted as text, never as markup. Sign-out resets the view to its
 // first-load state.
+//
+// Panels: a section can live in a module of its own — a panel,
+// registered on window.BuffersPanels under its name; the
+// performance panel is the first. The view lists its panels by name
+// — PANEL_NAMES, today ['performance'] — and at boot, right after it
+// adds its two listeners and before its first render, it attaches
+// each panel whose script loaded, with one host object. It puts the
+// panels' sections where the section stood, calls each one's load()
+// with its other section reads and its reset() on sign-out, before
+// it renders. A panel whose script did not load is left out, and the
+// rest of the screen works without it.
 (function (global) {
   'use strict';
 
@@ -136,7 +144,6 @@
   var ADJUSTMENTS_PATH = '/api/ddmrp/adjustments';
   var PROPOSALS_PATH = '/api/ddmrp/adjustments/proposals';
   var RECORD_PATH = '/api/ddmrp/adjustments/record';
-  var PERFORMANCE_PATH = '/api/ddmrp/performance';
   var ME_PATH = '/api/auth/me';
 
   var ROOT_ID = 'buffers-root';
@@ -155,14 +162,11 @@
   var CANDIDATES_TITLE = 'Suggested buffers';
   var ADJUSTMENTS_TITLE = 'Planned adjustments';
   var PROPOSALS_LEAD = 'Proposed from the forecast';
-  var PERFORMANCE_TITLE = 'Buffer performance (last 90 days)';
   var CANDIDATES_EMPTY =
     'No suggestions: every A and B item-site with a lead time of a week or more is already buffered, or none qualifies.';
   var ADJUSTMENTS_EMPTY = 'No planned adjustments.';
-  var PERFORMANCE_EMPTY = 'No history yet: buffer status is captured daily.';
   var CANDIDATES_LOAD_ERROR = 'Suggestions could not be loaded.';
   var ADJUSTMENTS_LOAD_ERROR = 'Adjustments could not be loaded.';
-  var PERFORMANCE_LOAD_ERROR = 'Performance could not be loaded.';
   var ALL_BUFFERS_SCOPE = 'All buffers';
   var DELETE_ADJUSTMENT_QUESTION = 'Delete this adjustment?';
   var TIMES = '\u00d7'; // ×
@@ -207,9 +211,6 @@
       adjustments: null, // the newest successful adjustments answer
       adjustmentsLoading: false, // an adjustments fetch is out
       adjustmentsError: null, // the newest failed adjustments fetch's note
-      performance: null, // the newest successful performance answer
-      performanceLoading: false, // a performance fetch is out
-      performanceError: null, // the newest failed performance fetch's note
       adjustDraft: freshAdjustDraft(), // the six in-progress form fields
       adjustSaving: false, // an adjustment POST or DELETE is out
       adjustError: null, // the last failed adjustment add's message
@@ -251,7 +252,6 @@
   // blank, the other sections.
   var candidatesSeq = 0;
   var adjustmentsSeq = 0;
-  var performanceSeq = 0;
   var proposalsSeq = 0;
   var recordSeq = 0;
 
@@ -289,18 +289,6 @@
       return EM_DASH;
     }
     return String(Math.round(value * 10000) / 10000);
-  }
-
-  // The performance row's stocked-out share, one decimal
-  // (5 -> "5.0% stocked out"), an em dash without.
-  function stockedOutText(value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    if (!isFiniteNumber(value)) {
-      return EM_DASH;
-    }
-    return value.toFixed(1) + '% stocked out';
   }
 
   // A zone width for the bar: whole units, never negative, zero when
@@ -418,13 +406,6 @@
       return Array.isArray(state.adjustments.rows) ? state.adjustments.rows : [];
     }
     return [];
-  }
-
-  function performanceRows() {
-    if (!state.performance || typeof state.performance !== 'object' || Array.isArray(state.performance)) {
-      return [];
-    }
-    return Array.isArray(state.performance.rows) ? state.performance.rows : [];
   }
 
   function adjustmentById(id) {
@@ -664,7 +645,7 @@
   function loadSections() {
     loadCandidates();
     loadAdjustments();
-    loadPerformance();
+    loadPanels();
     loadProposals();
     loadRecord();
   }
@@ -739,41 +720,6 @@
         }
         state.adjustmentsError = ADJUSTMENTS_LOAD_ERROR;
         state.adjustmentsLoading = false;
-        render();
-      }
-    );
-  }
-
-  function loadPerformance() {
-    performanceSeq += 1;
-    var mySeq = performanceSeq;
-    state.performanceLoading = true;
-    state.performanceError = null;
-    render();
-    global.Api.get(PERFORMANCE_PATH).then(
-      function (payload) {
-        if (mySeq !== performanceSeq) {
-          return;
-        }
-        if (
-          !payload ||
-          typeof payload !== 'object' ||
-          Array.isArray(payload) ||
-          !Array.isArray(payload.rows)
-        ) {
-          state.performanceError = PERFORMANCE_LOAD_ERROR;
-        } else {
-          state.performance = payload;
-        }
-        state.performanceLoading = false;
-        render();
-      },
-      function () {
-        if (mySeq !== performanceSeq) {
-          return;
-        }
-        state.performanceError = PERFORMANCE_LOAD_ERROR;
-        state.performanceLoading = false;
         render();
       }
     );
@@ -1299,7 +1245,7 @@
       (state.isAdmin ? addFormHtml() : '') +
       candidatesSectionHtml() +
       adjustmentsSectionHtml() +
-      performanceSectionHtml() +
+      panelsHtml() +
       '</div>' +
       '</div>'
     );
@@ -2068,97 +2014,71 @@
     );
   }
 
-  function performanceSectionHtml() {
-    var inner;
-    if (state.performanceError) {
-      inner =
-        '<p class="bf-section-error" role="alert" data-testid="buffers-performance-error">' +
-        esc(PERFORMANCE_LOAD_ERROR) +
-        '</p>';
-    } else if (state.performance) {
-      inner =
-        performanceRows().length === 0
-          ? '<p class="bf-section-empty" data-testid="buffers-performance-empty">' +
-            esc(PERFORMANCE_EMPTY) +
-            '</p>'
-          : performanceTableHtml();
-    } else {
-      inner = '';
-    }
-    return sectionShellHtml('buffers-performance', PERFORMANCE_TITLE, inner);
-  }
+  /* ------------------------------ panels ------------------------------ */
 
-  function performanceTableHtml() {
-    var rows = performanceRows();
-    var body = [];
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row || typeof row !== 'object') {
-        continue; // a malformed row never breaks the table
+  // The screen's panels, by name in the view's panel order.
+  var PANEL_NAMES = ['performance'];
+
+  // The panels attached at boot, in the view's panel order: a name
+  // with no registered panel, or a panel without the four functions
+  // attach, render, load and reset, is left out, and the rest of the
+  // screen works without it.
+  var panels = [];
+
+  // At boot, right after the root's two listeners and before the
+  // first render: attach each registered panel with one host object
+  // — the view's render, sectionShellHtml, pairText and zoneValue —
+  // and keep the panel in the list; any other name is skipped.
+  function attachPanels() {
+    var host = {
+      render: render,
+      sectionShellHtml: sectionShellHtml,
+      pairText: pairText,
+      zoneValue: zoneValue,
+    };
+    var registry = global.BuffersPanels;
+    panels = [];
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var panel = registry && registry[PANEL_NAMES[i]];
+      if (
+        panel &&
+        typeof panel.attach === 'function' &&
+        typeof panel.render === 'function' &&
+        typeof panel.load === 'function' &&
+        typeof panel.reset === 'function'
+      ) {
+        panel.attach(host);
+        panels.push(panel);
       }
-      body.push(performanceRowHtml(row));
     }
-    return (
-      '<table class="bf-perf-table">' +
-      '<thead><tr>' +
-      '<th scope="col">Item and Site</th>' +
-      '<th scope="col">Days observed</th>' +
-      '<th scope="col">Time in zone</th>' +
-      '<th scope="col">Stocked out</th>' +
-      '</tr></thead>' +
-      '<tbody>' +
-      body.join('') +
-      '</tbody>' +
-      '</table>'
-    );
   }
 
-  function performanceRowHtml(row) {
-    return (
-      '<tr class="bf-row">' +
-      '<td class="bf-cell-item">' +
-      '<span class="bf-pair">' +
-      esc(pairText(row.item_code, row.site_code)) +
-      '</span>' +
-      '</td>' +
-      '<td class="bf-cell-num">' +
-      esc(wholeNumber(row.days_observed)) +
-      '</td>' +
-      '<td class="bf-cell-zones">' +
-      perfBarHtml(row) +
-      '</td>' +
-      '<td class="bf-cell-num">' +
-      esc(stockedOutText(row.stocked_out_pct)) +
-      '</td>' +
-      '</tr>'
-    );
+  // The attached panels' sections, in the view's panel order: each
+  // panel's render() joined — the screen's last section, right after
+  // the planned adjustments section, where the section stood.
+  function panelsHtml() {
+    var html = '';
+    for (var i = 0; i < panels.length; i++) {
+      html += panels[i].render();
+    }
+    return html;
   }
 
-  // The stacked bar: red, yellow, green and over segments whose
-  // flex-grow carries the four percentages, so the segment widths
-  // keep their ratio; the "over" fill is the neutral token (excess
-  // stock, not a shortage risk).
-  function perfBarHtml(row) {
-    return (
-      '<div class="bf-perf-barwrap">' +
-      '<div class="bf-perf-bar" data-testid="buffers-perf-bar">' +
-      perfSegHtml('red', row.red_pct) +
-      perfSegHtml('yellow', row.yellow_pct) +
-      perfSegHtml('green', row.green_pct) +
-      perfSegHtml('over', row.over_pct) +
-      '</div>' +
-      '</div>'
-    );
+  // Each attached panel's read for the load of the screen, in the
+  // view's panel order.
+  function loadPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].load();
+    }
   }
 
-  function perfSegHtml(zone, pct) {
-    return (
-      '<div class="bf-perf-seg bf-perf-seg--' +
-      zone +
-      '" style="flex-grow: ' +
-      zoneValue(pct) +
-      ';"></div>'
-    );
+  // Each attached panel's reset, in the view's panel order: the
+  // panel's state blanks and its sequence moves on, so any answer
+  // still out the door belongs to a past session.
+  function resetPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].reset();
+    }
   }
 
   /* ------------------------------ lifecycle ---------------------------- */
@@ -2195,10 +2115,10 @@
     saveGen += 1;
     candidatesSeq += 1;
     adjustmentsSeq += 1;
-    performanceSeq += 1;
     proposalsSeq += 1;
     recordSeq += 1;
     state = freshState();
+    resetPanels();
     render();
   }
 
@@ -2209,6 +2129,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('submit', onRootSubmit);
+    attachPanels();
     render();
 
     var appEl = document.getElementById(APP_ID);

@@ -74,66 +74,10 @@
 // the server's detail string when there is one. Sign-out resets the
 // choice to Baseline.
 //
-// The "Spend vs budget" block ([data-testid="aggregate-spend"])
-// sits between the legend and notes and the site grid. Whenever
-// the projection is fetched (activation, Months, Scenario, Retry)
-// the block fetches GET /api/aggregate/spend with exactly the
-// same query string, and its answer is guarded by its own
-// request sequence, so only the newest spend answer renders and
-// the two fetches race independently. Figures, Plan and the
-// units/dollars toggle never re-fetch it. While the spend fetch
-// is out the block shows a skeleton; a failed or malformed answer
-// shows "Spend could not be loaded." with a Retry that re-fetches
-// only the spend, leaving the site grid untouched. The Retry behaves
-// as a button: click, Enter and Space all re-fetch only the spend,
-// and Space's default page scroll is prevented (the control itself
-// stays a span, never a control — the keys are delegated on the
-// root like the click). The table
-// carries one column per month in the answer's order, headed by
-// the month as in the grid, and the rows Committed, Planned,
-// Total, Budget and Remaining, every figure in whole dollars with
-// thousands separators whatever the Figures toggle shows (Budget
-// and Remaining an em dash when the server carries no figure). A
-// month the server marks over_budget carries the over-budget mark
-// on its Remaining cell ([data-testid="aggregate-over-budget"]):
-// the shortfall's risk treatment, the leading marker (\u25bc)
-// drawn by ::before so the figure is untouched, and the
-// accessible name "Over budget by $<amount>" in aria-label and
-// title, amount the absolute remaining in whole dollars. The note
-// under the table ([data-testid="aggregate-spend-note"]) explains
-// the planned spend; when every month's budget is null a second
-// line says no purchasing budget is set, and when the answer's
-// item_sites_without_unit_cost is above zero a third line says how
-// many item-sites are left out.
-//
-// The "What to defer" block ([data-testid="aggregate-deferrals"])
-// sits directly under the Spend vs budget block, and only while the
-// latest successful spend answer has at least one month over budget
-// \u2014 a failed or in-flight spend fetch produces no answer and
-// leaves the condition untouched. The first such answer fetches GET
-// /api/aggregate/deferrals with exactly the same query string as the
-// spend and projection requests, and the block re-fetches whenever
-// the spend re-fetches (never on Figures or Plan). The answer is
-// guarded by its own request sequence, so only the newest answer
-// renders. While the fetch is out the block shows a skeleton; a
-// failed or malformed answer shows "Suggestions could not be
-// loaded." with a real Retry button ("Retry suggestions") that
-// re-fetches only the deferrals. Per over-budget month, in the
-// answer's order, a section ([data-testid="aggregate-deferral-month"])
-// carries the heading "<month>: over by $<overrun>", the summary
-// "Defer $<value> across <n> order(s) to cover it." (or, with a
-// still-uncovered amount, "...; $<uncovered> cannot be covered
-// without a stockout."), a warning naming the following month when
-// the server sets next_month_over_after
-// ([data-testid="aggregate-deferral-warning"]), and a candidates
-// table in the answer's order \u2014 Item \u00b7 site, Quantity,
-// Value, Cover if deferred (days) and Status, whole dollars and
-// whole units with separators, the cover at one decimal (an em dash
-// when the server carries no figure), "Suggested" rows in the accent
-// tokens ([data-testid="aggregate-deferral-suggested"]) and
-// "Would stock out" rows in muted ink, the table scrolling within
-// its own region. The spend block and the site grid are never
-// affected by the block's state.
+// Between the legend and notes and the site grid, the "Spend vs
+// budget" and "What to defer" blocks are the spend panel's
+// (app/js/aggregate-spend.js; see "Panels" at the end of this
+// header).
 //
 // The "Release to ERP" panel ([data-testid="aggregate-release"])
 // sits directly under the "What to defer" block, and only in the
@@ -185,20 +129,32 @@
 // controls and the empty note but sends no request, and a
 // MutationObserver on #app runs the first load when sign-in shows the
 // shell. The controls survive every innerHTML re-render: the events
-// are delegated on #aggregate-root (change, click and keydown, bound
-// once at boot) and the handlers mutate only module state and
-// trigger a single render().
+// are delegated on #aggregate-root (change and click, bound once at
+// boot) and the handlers mutate only module state and trigger a
+// single render().
 //
 // Every string from the API is HTML-escaped before it reaches the
 // page; colours, radii and steps come from app/css/tokens.css via
 // app/css/aggregate.css.
+//
+// Panels: a block can live in a module of its own — a panel —
+// registered on window.AggregatePanels under its name; the spend
+// panel (app/js/aggregate-spend.js, the two blocks above) is the
+// first. At boot the view attaches each panel whose script loaded,
+// with one host object: the view's root element as rootEl, and
+// render, projectionQuery and wholeDollars. A panel whose script
+// did not load is left out, and the rest of the screen works
+// without it. The panels' blocks render where the two blocks stood
+// — between the legend and notes and the site grid — and the view
+// calls each attached panel's load(query) with exactly the
+// projection's query string on every projection fetch, and its
+// reset() on sign-out, before it renders. A panel listens on the
+// root for the events of its own controls.
 (function (global) {
   'use strict';
 
   var PROJECTION_PATH = '/api/aggregate/projection';
   var SCENARIOS_PATH = '/api/scenarios';
-  var SPEND_PATH = '/api/aggregate/spend';
-  var DEFERRALS_PATH = '/api/aggregate/deferrals';
   var RELEASE_PATH = '/api/aggregate/release';
   var ME_PATH = '/api/auth/me';
   var EM_DASH = '\u2014';
@@ -262,18 +218,6 @@
     },
   ];
 
-  // The spend table's rows, in order: the month's committed and
-  // planned spend, their total, the purchasing budget and what
-  // remains under it. Every figure is in whole dollars with
-  // thousands separators, whatever the Figures toggle shows.
-  var SPEND_ROWS = [
-    { label: 'Committed', key: 'committed_spend' },
-    { label: 'Planned', key: 'planned_spend' },
-    { label: 'Total', key: 'total_spend' },
-    { label: 'Budget', key: 'budget' },
-    { label: 'Remaining', key: 'remaining' },
-  ];
-
   var state = {
     months: DEFAULT_MONTHS,
     unit: 'units', // 'units' | 'dollars'
@@ -282,12 +226,6 @@
     groups: null, // the newest good payload (an array of groups)
     loading: false,
     error: null, // { status, message }
-    spend: null, // the newest well-formed spend payload
-    spendLoading: false,
-    spendError: false,
-    deferrals: null, // the newest well-formed deferrals payload
-    deferralsLoading: false,
-    deferralsError: false,
     releaseMonth: null, // the panel's month (null: the current month)
     releaseAnswer: null, // the newest well-formed release answer
     releaseLoading: false,
@@ -298,22 +236,6 @@
   // newest fetch's is ignored, so a stale response can never change
   // what is rendered.
   var seq = 0;
-  // The spend answer's own request sequence, guarded like the
-  // projection's: a spend answer that is not the newest spend
-  // fetch's is ignored, so the two fetches race independently.
-  var spendSeq = 0;
-  // Whether a spend fetch has ever gone out: before the first one
-  // (the pre-sign-in render) the spend block does not show at all.
-  var spendStarted = false;
-  // The deferrals answer's own request sequence, guarded like the
-  // spend's: a deferrals answer that is not the newest deferrals
-  // fetch's is ignored, so only the newest answer renders.
-  var defSeq = 0;
-  // Whether the latest successful spend answer has at least one
-  // month over budget: the "What to defer" block's visibility
-  // condition. A failed or in-flight spend fetch produces no
-  // answer and leaves it untouched.
-  var spendHasOverBudget = false;
 
   // The release answer's own request sequence, guarded like
   // the deferrals': a release answer that is not the newest
@@ -347,60 +269,6 @@
   var esc = window.Shared.esc;
 
   var isNumber = window.Shared.isFiniteNumber;
-
-  // A well-formed spend answer: an object (never an array or a
-  // bare value) whose months is an array — one entry per month
-  // column, in the answer's order. Anything else is a failed
-  // spend load.
-  function spendValid(payload) {
-    return (
-      !!payload &&
-      typeof payload === 'object' &&
-      !Array.isArray(payload) &&
-      Array.isArray(payload.months)
-    );
-  }
-
-  // A well-formed deferrals answer: an object (never an array or a
-  // bare value) whose months is an array — one entry per
-  // over-budget month, in the answer's order. Anything else is a
-  // failed deferrals load.
-  function deferralsValid(payload) {
-    return (
-      !!payload &&
-      typeof payload === 'object' &&
-      !Array.isArray(payload) &&
-      Array.isArray(payload.months)
-    );
-  }
-
-  // True when at least one month of a spend answer is over budget:
-  // the "What to defer" block's visibility condition.
-  function anyMonthOverBudget(months) {
-    for (var i = 0; i < months.length; i++) {
-      var m = months[i] && typeof months[i] === 'object' ? months[i] : {};
-      if (m.over_budget === true) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // True when no month of the answer carries a budget figure:
-  // the note's "no purchasing budget set" line shows.
-  function allBudgetsNull(months) {
-    if (months.length === 0) {
-      return false;
-    }
-    for (var i = 0; i < months.length; i++) {
-      var m = months[i] && typeof months[i] === 'object' ? months[i] : {};
-      if (isNumber(m.budget)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   // Whole numbers with thousands separators (10460.7 -> "10,461");
   // a missing or non-numeric value renders as an em dash.
   var wholeNumber = window.Shared.wholeNumber;
@@ -617,326 +485,6 @@
     return (
       '<p class="ag-plan-note" data-testid="aggregate-plan-note">' +
       'Planned orders: at each monthly review, an item-site whose stock position is below its reorder point plus that month\'s demand orders up to that level, arriving after its lead time.</p>'
-    );
-  }
-
-  // The spend block's title row, shared by every state of the block.
-  function spendTitleHtml() {
-    return '<h2 class="ag-spend-title">Spend vs budget</h2>';
-  }
-
-  // The spend block's own skeleton: the spend fetch's loading
-  // state, independent of the grid's.
-  function spendSkeletonHtml() {
-    return (
-      '<section class="ag-spend" data-testid="aggregate-spend">' +
-      spendTitleHtml() +
-      '<div class="ag-skel-wrap" data-testid="aggregate-spend-skeleton" aria-hidden="true">' +
-      '<div class="skel skel-line"></div>' +
-      '<div class="skel skel-line skel-wide"></div>' +
-      '<div class="skel ag-spend-skel-block"></div>' +
-      '</div>' +
-      '</section>'
-    );
-  }
-
-  // The failed or malformed spend answer: the message and a Retry
-  // that re-fetches only the spend — a span, never a button, so
-  // the screen stays free of mutating controls; its button
-  // behaviour (click, Enter and Space, Space's default scroll
-  // prevented) is delegated on the root; the site grid is
-  // untouched either way.
-  function spendErrorHtml() {
-    return (
-      '<section class="ag-spend" data-testid="aggregate-spend">' +
-      spendTitleHtml() +
-      '<div class="ag-spend-error" role="alert" data-testid="aggregate-spend-error">' +
-      '<p class="ag-spend-error-msg" data-testid="aggregate-spend-error-msg">Spend could not be loaded.</p>' +
-      '<span class="ag-spend-retry" role="button" tabindex="0" data-testid="aggregate-spend-retry">Retry</span>' +
-      '</div>' +
-      '</section>'
-    );
-  }
-
-  // The spend table: one column per month in the answer's order,
-  // headed by the month as in the grid, the SPEND_ROWS rows in
-  // order, every figure in whole dollars with thousands
-  // separators whatever the Figures toggle shows (a missing
-  // figure reads as an em dash). A month the server marks
-  // over_budget carries the over-budget mark on its Remaining
-  // cell ([data-testid="aggregate-over-budget"]): the shortfall's
-  // risk treatment, the leading marker (\u25bc) drawn by ::before so
-  // the figure is untouched, and the accessible name "Over budget
-  // by $<amount>" in aria-label and title, amount the absolute
-  // remaining in whole dollars.
-  function spendTableHtml(payload) {
-    var months = payload.months;
-    var head = '<tr><th scope="col" class="ag-corner">Month</th>';
-    for (var i = 0; i < months.length; i++) {
-      var headMonth = months[i] && typeof months[i] === 'object' ? months[i] : {};
-      head +=
-        '<th scope="col" class="ag-num">' +
-        esc(typeof headMonth.month === 'string' ? headMonth.month : '') +
-        '</th>';
-    }
-    head += '</tr>';
-
-    var body = '';
-    for (var r = 0; r < SPEND_ROWS.length; r++) {
-      var rowDef = SPEND_ROWS[r];
-      var row = '<tr><th scope="row" class="ag-rowhead">' + rowDef.label + '</th>';
-      for (var j = 0; j < months.length; j++) {
-        var month = months[j] && typeof months[j] === 'object' ? months[j] : {};
-        var figure = wholeDollars(month[rowDef.key]);
-        var cellClass = 'ag-num';
-        var cellTestId = '';
-        var cellFlagAttrs = '';
-        if (rowDef.key === 'remaining' && month.over_budget === true) {
-          var amount = isNumber(month.remaining)
-            ? Math.abs(Math.round(month.remaining))
-            : 0;
-          var note = 'Over budget by $' + amount.toLocaleString('en-US');
-          cellClass += ' ag-spend-over';
-          cellTestId = ' data-testid="aggregate-over-budget"';
-          cellFlagAttrs = ' aria-label="' + esc(note) + '" title="' + esc(note) + '"';
-        }
-        row +=
-          '<td class="' +
-          cellClass +
-          '"' +
-          cellTestId +
-          cellFlagAttrs +
-          '>' +
-          esc(figure) +
-          '</td>';
-      }
-      row += '</tr>';
-      body += row;
-    }
-
-    var notes =
-      '<div class="ag-spend-notes" data-testid="aggregate-spend-note">' +
-      '<p class="ag-spend-line">Planned spend counts planned orders at cost in the month they arrive.</p>';
-    if (allBudgetsNull(months)) {
-      notes +=
-        '<p class="ag-spend-line">No purchasing budget set ' + EM_DASH +
-        ' an admin can set one in Settings.</p>';
-    }
-    var withoutCost = isNumber(payload.item_sites_without_unit_cost)
-      ? Math.round(payload.item_sites_without_unit_cost)
-      : 0;
-    if (withoutCost > 0) {
-      notes +=
-        '<p class="ag-spend-line">' +
-        wholeNumber(withoutCost) +
-        ' item-sites have no unit cost and are left out.</p>';
-    }
-    notes += '</div>';
-
-    return (
-      '<section class="ag-spend" data-testid="aggregate-spend">' +
-      spendTitleHtml() +
-      '<div class="ag-table-wrap ag-spend-wrap">' +
-      '<table class="ag-table ag-spend-table">' +
-      '<thead>' + head + '</thead>' +
-      '<tbody>' + body + '</tbody>' +
-      '</table>' +
-      '</div>' +
-      notes +
-      '</section>'
-    );
-  }
-
-  // The spend block's state: hidden before the first fetch (the
-  // pre-sign-in render), a skeleton while the spend fetch is out,
-  // its own error (with its own Retry) on a failed or malformed
-  // answer, and the table with its notes otherwise.
-  function spendHtml() {
-    if (!spendStarted) {
-      return '';
-    }
-    if (state.spendLoading) {
-      return spendSkeletonHtml();
-    }
-    if (state.spendError) {
-      return spendErrorHtml();
-    }
-    if (!spendValid(state.spend)) {
-      return '';
-    }
-    return spendTableHtml(state.spend);
-  }
-
-  // The "What to defer" block's title row, shared by every state of
-  // the block.
-  function deferralsTitleHtml() {
-    return '<h2 class="ag-deferrals-title">What to defer</h2>';
-  }
-
-  // The block's own skeleton: the deferrals fetch's loading state,
-  // independent of the spend block's and the grid's.
-  function deferralsSkeletonHtml() {
-    return (
-      '<section class="ag-deferrals" data-testid="aggregate-deferrals">' +
-      deferralsTitleHtml() +
-      '<div class="ag-skel-wrap" data-testid="aggregate-deferrals-skeleton" aria-hidden="true">' +
-      '<div class="skel skel-line"></div>' +
-      '<div class="skel skel-line skel-wide"></div>' +
-      '<div class="skel ag-deferrals-skel-block"></div>' +
-      '</div>' +
-      '</section>'
-    );
-  }
-
-  // The failed or malformed deferrals answer: the message and a real
-  // Retry button that re-fetches only the deferrals — the spend
-  // block and the site grid are untouched either way.
-  function deferralsErrorHtml() {
-    return (
-      '<section class="ag-deferrals" data-testid="aggregate-deferrals">' +
-      deferralsTitleHtml() +
-      '<div class="ag-deferrals-error" role="alert" data-testid="aggregate-deferrals-error">' +
-      '<p class="ag-deferrals-error-msg" data-testid="aggregate-deferrals-error-msg">Suggestions could not be loaded.</p>' +
-      '<button type="button" class="btn btn-secondary ag-deferrals-retry" data-testid="aggregate-deferrals-retry">Retry suggestions</button>' +
-      '</div>' +
-      '</section>'
-    );
-  }
-
-  // The candidates of one over-budget month, in the answer's order.
-  // Item codes and site codes are escaped to text; the figures are
-  // whole units or whole dollars with separators, and the cover
-  // reads one decimal (an em dash when the server carries no
-  // figure).
-  function deferralTableHtml(candidates) {
-    var head =
-      '<tr>' +
-      '<th scope="col">Item \u00b7 site</th>' +
-      '<th scope="col" class="ag-num">Quantity</th>' +
-      '<th scope="col" class="ag-num">Value</th>' +
-      '<th scope="col" class="ag-num">Cover if deferred (days)</th>' +
-      '<th scope="col">Status</th>' +
-      '</tr>';
-
-    var body = '';
-    for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i] && typeof candidates[i] === 'object' ? candidates[i] : {};
-      var item = typeof c.item_code === 'string' ? c.item_code : '';
-      var site = typeof c.site_code === 'string' ? c.site_code : '';
-      var cover = isNumber(c.cover_days_if_deferred) ? c.cover_days_if_deferred.toFixed(1) : EM_DASH;
-      var rowClass = '';
-      var rowTestId = '';
-      var status = '';
-      if (c.suggested === true) {
-        rowClass = 'ag-deferral-suggested';
-        rowTestId = ' data-testid="aggregate-deferral-suggested"';
-        status = 'Suggested';
-      } else if (c.would_stock_out === true) {
-        rowClass = 'ag-deferral-stockout';
-        status = 'Would stock out';
-      }
-      body +=
-        '<tr class="' + rowClass + '"' + rowTestId +
-        '><td>' +
-        esc(item) + ' \u00b7 ' + esc(site) +
-        '</td>' +
-        '<td class="ag-num">' + esc(wholeNumber(c.quantity)) + '</td>' +
-        '<td class="ag-num">' + esc(wholeDollars(c.value)) + '</td>' +
-        '<td class="ag-num">' + esc(cover) + '</td>' +
-        '<td>' + esc(status) + '</td>' +
-        '</tr>';
-    }
-
-    return (
-      '<div class="ag-table-wrap ag-deferral-wrap">' +
-      '<table class="ag-table ag-deferral-table">' +
-      '<thead>' + head + '</thead>' +
-      '<tbody>' + body + '</tbody>' +
-      '</table>' +
-      '</div>'
-    );
-  }
-
-  // One over-budget month of the answer: its heading ("<month>:
-  // over by $<overrun>"), its summary line, its following-month
-  // warning (when the server sets next_month_over_after) and its
-  // candidates table.
-  function deferralMonthHtml(month) {
-    var m = month && typeof month === 'object' ? month : {};
-    var name = typeof m.month === 'string' ? m.month : '';
-    var candidates = Array.isArray(m.candidates) ? m.candidates : [];
-    var suggestedCount = 0;
-    for (var i = 0; i < candidates.length; i++) {
-      var c = candidates[i] && typeof candidates[i] === 'object' ? candidates[i] : {};
-      if (c.suggested === true) {
-        suggestedCount += 1;
-      }
-    }
-    var orders = suggestedCount === 1 ? 'order' : 'orders';
-    var summary =
-      'Defer ' +
-      wholeDollars(m.suggested_value) +
-      ' across ' +
-      suggestedCount +
-      ' ' +
-      orders +
-      (isNumber(m.uncovered) && m.uncovered === 0
-        ? ' to cover it.'
-        : '; ' + wholeDollars(m.uncovered) + ' cannot be covered without a stockout.');
-
-    var html =
-      '<section class="ag-deferral-month" data-testid="aggregate-deferral-month">' +
-      '<h3 class="ag-deferral-month-title">' +
-      esc(name) +
-      ': over by ' +
-      esc(wholeDollars(m.overrun)) +
-      '</h3>' +
-      '<p class="ag-deferral-summary" data-testid="aggregate-deferral-summary">' +
-      esc(summary) +
-      '</p>';
-
-    if (m.next_month_over_after === true) {
-      var nextMonth = typeof m.next_month === 'string' ? m.next_month : '';
-      html +=
-        '<p class="ag-deferral-warning" data-testid="aggregate-deferral-warning">' +
-        'Moving this spend into ' +
-        esc(nextMonth) +
-        ' puts that month over its budget.</p>';
-    }
-
-    html += deferralTableHtml(candidates);
-    return html + '</section>';
-  }
-
-  // The "What to defer" block: directly under the Spend vs budget
-  // block, only while the latest spend answer has an over-budget
-  // month. A skeleton while the deferrals fetch is out, its own
-  // error (with its own Retry suggestions) on a failed or malformed
-  // answer, and one section per over-budget month in the answer's
-  // order otherwise.
-  function deferralsHtml() {
-    if (!spendHasOverBudget) {
-      return '';
-    }
-    if (state.deferralsLoading) {
-      return deferralsSkeletonHtml();
-    }
-    if (state.deferralsError) {
-      return deferralsErrorHtml();
-    }
-    if (!deferralsValid(state.deferrals)) {
-      return '';
-    }
-    var months = state.deferrals.months;
-    var html = '';
-    for (var i = 0; i < months.length; i++) {
-      html += deferralMonthHtml(months[i]);
-    }
-    return (
-      '<section class="ag-deferrals" data-testid="aggregate-deferrals">' +
-      deferralsTitleHtml() +
-      html +
-      '</section>'
     );
   }
 
@@ -1370,8 +918,7 @@
       scenarioCaptionHtml() +
       (hasGroups ? legendHtml() : '') +
       (hasGroups && state.plan === 'planned' ? planNoteHtml() : '') +
-      spendHtml() +
-      deferralsHtml() +
+      panelsHtml() +
       releaseHtml() +
       bodyHtml();
     // The selects were just replaced: re-sync them to the module
@@ -1484,13 +1031,13 @@
   }
 
   function load() {
-    var query = projectionQuery(); // the string both fetches carry
+    var query = projectionQuery(); // the string every fetch carries
     state.loading = true;
     state.error = null;
     seq += 1;
     var mySeq = seq;
     render();
-    loadSpend(query); // the spend block rides every projection fetch
+    loadPanels(query); // the panels ride every projection fetch
     global.Api.get(PROJECTION_PATH + query).then(
       function (payload) {
         if (mySeq !== seq) {
@@ -1526,118 +1073,6 @@
       }
     );
   }
-
-  // GET /api/aggregate/spend with exactly the query string the
-  // projection fetch carries. The answer is guarded by its own
-  // sequence, so the spend block's fate never depends on the
-  // projection's (and vice versa); a failed or malformed answer
-  // shows the block's own error and Retry, which re-fetches only
-  // the spend and leaves the site grid untouched.
-  function loadSpend(query) {
-    if (typeof query !== 'string') {
-      query = projectionQuery();
-    }
-    spendStarted = true;
-    state.spendLoading = true;
-    state.spendError = false;
-    state.spend = null;
-    spendSeq += 1;
-    var mySeq = spendSeq;
-    render();
-    global.Api.get(SPEND_PATH + query).then(
-      function (payload) {
-        if (mySeq !== spendSeq) {
-          return; // a newer spend fetch was started: this answer is stale
-        }
-        if (!spendValid(payload)) {
-          // A malformed (non-object, or no months array) payload is
-          // a failed spend load: its own error with its own Retry.
-          state.spend = null;
-          state.spendLoading = false;
-          state.spendError = true;
-          render();
-          return;
-        }
-        state.spend = payload;
-        state.spendLoading = false;
-        if (anyMonthOverBudget(payload.months)) {
-          // The latest spend answer has an over-budget month: the
-          // "What to defer" block shows, and its answer rides in
-          // with exactly the query string this spend fetch carried.
-          spendHasOverBudget = true;
-          loadDeferrals(query); // renders with its own skeleton
-          return;
-        }
-        spendHasOverBudget = false;
-        state.deferrals = null;
-        state.deferralsLoading = false;
-        state.deferralsError = false;
-        render();
-      },
-      function (error) {
-        if (mySeq !== spendSeq) {
-          return;
-        }
-        if (error && error.unauthorized) {
-          return; // a 401 is the global auth flow's (the sign-out)
-        }
-        state.spend = null;
-        state.spendLoading = false;
-        state.spendError = true;
-        render();
-      }
-    );
-  }
-
-  // GET /api/aggregate/deferrals with exactly the query string the
-  // spend fetch carries. The answer is guarded by its own sequence,
-  // so only the newest deferrals answer renders; a failed or
-  // malformed answer shows the block's own error and its own Retry,
-  // which re-fetches only the deferrals — the spend block and the
-  // site grid are untouched either way.
-  function loadDeferrals(query) {
-    if (typeof query !== 'string') {
-      query = projectionQuery();
-    }
-    state.deferralsLoading = true;
-    state.deferralsError = false;
-    state.deferrals = null;
-    defSeq += 1;
-    var mySeq = defSeq;
-    render();
-    global.Api.get(DEFERRALS_PATH + query).then(
-      function (payload) {
-        if (mySeq !== defSeq) {
-          return; // a newer deferrals fetch was started: this answer is stale
-        }
-        if (!deferralsValid(payload)) {
-          // A malformed (non-object, or no months array) payload is
-          // a failed deferrals load: its own error with its own Retry.
-          state.deferrals = null;
-          state.deferralsLoading = false;
-          state.deferralsError = true;
-          render();
-          return;
-        }
-        state.deferrals = payload;
-        state.deferralsLoading = false;
-        render();
-      },
-      function (error) {
-        if (mySeq !== defSeq) {
-          return;
-        }
-        if (error && error.unauthorized) {
-          return; // a 401 is the global auth flow's (the sign-out)
-        }
-        state.deferrals = null;
-        state.deferralsLoading = false;
-        state.deferralsError = true;
-        render();
-      }
-    );
-  }
-
 
   // POST /api/aggregate/release with the panel's selected month:
   // confirm false for the preview, true once the inline ask is
@@ -1737,6 +1172,75 @@
     );
   }
 
+  /* -------------------------------- panels ------------------------------ */
+
+  // The names of the view's panels, in the order their blocks
+  // render: a panel is a module of its own, registered on
+  // window.AggregatePanels under its name (see "Panels" at the end
+  // of the header).
+  var PANEL_NAMES = ['spend'];
+  // The panels attached at boot, in PANEL_NAMES order — a name
+  // whose module did not load, or whose registration is short one
+  // of the four functions, is skipped, and the rest of the screen
+  // works without it.
+  var panels = [];
+
+  // Attach each panel whose script loaded, with one host object the
+  // panels share: the view's root element as rootEl, and the view's
+  // render, query and dollar-figure helpers. A panel is the
+  // registration on window.AggregatePanels under its name — an
+  // object with attach, render, load and reset functions; anything
+  // else is skipped.
+  function attachPanels() {
+    var host = {
+      rootEl: rootEl,
+      render: render,
+      projectionQuery: projectionQuery,
+      wholeDollars: wholeDollars,
+    };
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var name = PANEL_NAMES[i];
+      var panel = (global.AggregatePanels && global.AggregatePanels[name]) || null;
+      if (
+        !panel ||
+        typeof panel.attach !== 'function' ||
+        typeof panel.render !== 'function' ||
+        typeof panel.load !== 'function' ||
+        typeof panel.reset !== 'function'
+      ) {
+        continue; // a panel whose script did not load
+      }
+      panel.attach(host);
+      panels.push(panel);
+    }
+  }
+
+  // The panels' blocks, in the kept panels' order: where the two
+  // blocks stood, between the legend and notes and the site grid.
+  function panelsHtml() {
+    var html = '';
+    for (var i = 0; i < panels.length; i++) {
+      html += panels[i].render();
+    }
+    return html;
+  }
+
+  // Every projection fetch's query string, to every kept panel: the
+  // panels ride the projection, on its exact query string.
+  function loadPanels(query) {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].load(query);
+    }
+  }
+
+  // Sign-out: each kept panel clears its own blocks, before the
+  // view renders.
+  function resetPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].reset();
+    }
+  }
+
   /* ------------------------------- events ------------------------------ */
 
   // Delegation on the root: the controls are re-created by every
@@ -1805,14 +1309,6 @@
     if (!target || !target.closest) {
       return;
     }
-    if (target.closest('[data-testid="aggregate-spend-retry"]')) {
-      loadSpend(); // re-fetch only the spend, on the current query
-      return;
-    }
-    if (target.closest('[data-testid="aggregate-deferrals-retry"]')) {
-      loadDeferrals(); // re-fetch only the deferrals, on the current query
-      return;
-    }
     if (target.closest('[data-testid="aggregate-retry"]')) {
       load(); // re-fetch the current months (and the spend with them)
       return;
@@ -1834,35 +1330,6 @@
     if (target.closest('[data-testid="aggregate-release-confirm-yes"]')) {
       startRelease(true); // confirmed: the month's release goes to the ERP
     }
-  }
-
-  // Keyboard activation for the spend block's Retry: the control is
-  // a span (the screen stays free of mutating controls), so its
-  // button behaviour lives here — Enter and Space re-fetch only the
-  // spend, as the click does, and Space's default (the page scroll)
-  // is prevented. A held Space never re-activates it, as a held
-  // button's Space never re-activates a button.
-  function onRootKeydown(event) {
-    var target = event.target;
-    if (!target || !target.closest) {
-      return;
-    }
-    if (!target.closest('[data-testid="aggregate-spend-retry"]')) {
-      return;
-    }
-    var isEnter = event.key === 'Enter' || event.keyCode === 13;
-    var isSpace =
-      event.key === ' ' || event.key === 'Spacebar' || event.keyCode === 32;
-    if (!isEnter && !isSpace) {
-      return;
-    }
-    if (isSpace) {
-      event.preventDefault(); // the page's default scroll
-    }
-    if (isSpace && event.repeat) {
-      return; // a held Space never re-activates a button
-    }
-    loadSpend(); // re-fetch only the spend, on the current query
   }
 
   /* -------------------------------- boot ------------------------------- */
@@ -1892,15 +1359,11 @@
 
   function reset() {
     seq += 1; // any answer still out the door belongs to a past session
-    spendSeq += 1; // ... and so does any spend answer
-    defSeq += 1; // ... and so does any deferrals answer
     scenarioSeq += 1; // ... and so does any saved-list answer
     releaseSeq += 1; // ... and so does any release answer
     releaseMeSeq += 1; // ... and so does any role answer
     releaseAdmin = null;
     scenarioRows = [];
-    spendStarted = false;
-    spendHasOverBudget = false;
     state.months = DEFAULT_MONTHS;
     state.unit = 'units';
     state.plan = 'as-is';
@@ -1908,17 +1371,12 @@
     state.groups = null;
     state.loading = false;
     state.error = null;
-    state.spend = null;
-    state.spendLoading = false;
-    state.spendError = false;
-    state.deferrals = null;
-    state.deferralsLoading = false;
-    state.deferralsError = false;
     state.releaseMonth = null;
     state.releaseAnswer = null;
     state.releaseLoading = false;
     state.releaseError = null;
     state.confirmAsk = false;
+    resetPanels(); // the panels clear their blocks for the next session
     render();
   }
 
@@ -1929,7 +1387,7 @@
     }
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
-    rootEl.addEventListener('keydown', onRootKeydown);
+    attachPanels(); // the panels attach before the first render
     render();
 
     var appEl = document.getElementById('app');

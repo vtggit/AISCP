@@ -433,6 +433,8 @@ code is the authority for details.
   rows through the caller's cursor and deletes them by tag (#1794).
 - An end-to-end test that runs the order plan journey against the real backend on a seeded database,
   checking the plan follows the seed and the screen spells it back figure for figure (#1841).
+- An end-to-end test proving the Work queue's excess decision journey—accept with an action and dismiss
+  with a reason—against the real backend (#1843).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

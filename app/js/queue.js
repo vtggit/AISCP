@@ -120,20 +120,9 @@
 //
 // Admins also see an "Approve → draft PO" section under the decision
 // block, for a selected Stockout risk or Reorder point row only (never
-// Excess, never a non-admin): a supplier, a quantity and a unit price,
-// prefilled from GET /api/recommendations/by-key (the suggested order
-// quantity and the unit cost, when each is a finite number), and a
-// Preview (confirm false) / Create (confirm true) pair posting to
-// POST /api/replenishment/actions/draft-po. The outcome — would-create
-// with the origin, already-exists / already-existed with the existing
-// order's name, created with the new order's name, or the server's
-// 409 / 502 / 422 detail — renders in the section's own status region;
-// no decision or row state is touched by it. When the answer carries
-// `target` — the Odoo item, site and vendor codes the client was
-// actually called with — the status region also shows them in their
-// own line, "Odoo item <item_code> · site <site_code> · vendor
-// <supplier_code>" ([data-testid="queue-draftpo-target"]); an answer
-// without `target` renders exactly as before.
+// Excess, never a non-admin) — the draft PO panel's, in
+// app/js/queue-draftpo.js, a module of its own loaded right before
+// the view.
 //
 // The queue's own settings (GET /api/settings) shape two of these
 // behaviours: with decisions.require_action_choice true (the default) an
@@ -148,6 +137,32 @@
 // #/queue?kind=drift&item=<code>&site=<code> (the Overview links here)
 // selects that row; otherwise the first row of the current filter is
 // selected.
+//
+// Panels: the detail pane's sections the view no longer draws itself,
+// one module of its own each, registered on window.QueuePanels under
+// their names. The view lists its panels by name — PANEL_NAMES, today
+// ['draftPo'] — and at boot, right after it adds the root's three
+// listeners, calls attachPanels(): it looks up each name on
+// window.QueuePanels and attaches each registered panel in that order
+// with one host object — the view's rootEl, render and selectedRow,
+// and two functions, isAdmin() answering state.isAdmin and kind()
+// answering state.kind; a name with no registered panel, or a panel
+// without the seven functions attach, render, load, clear, reset,
+// click and input, is left out, and the rest of the view works
+// without it. The view calls the attached panels, in that order,
+// where it handled the section: renderDetail puts each panel's
+// render() after the decision block, where it put the section;
+// resolveSelection, selectFirstVisible and selectRow call each
+// panel's load(item, site) with the selected row's codes, where they
+// called the section's prefill; with no row to select,
+// selectFirstVisible calls each panel's clear(), where it blanked the
+// section's state; reset calls each panel's reset(), where it blanked
+// the section's state; onRootClick offers the clicked button to each
+// panel's click(button), right before its switch on the button's id,
+// stopping at the first that answers true; and onRootInput offers the
+// input's target to each panel's input(target), in place of the
+// section's three field checks, stopping at the first that answers
+// true.
 //
 // Every call goes through app/js/api.js:
 //   * GET /api/drift?limit=1000&include_decided=true — and the matching
@@ -164,15 +179,15 @@
 //     record a decision,
 //   * GET …/decisions?item_code=&site_code= for the selected row's
 //     history, newest first,
-//   * GET /api/recommendations/by-key?item_code=&site_code= to prefill
-//     the draft PO section (admin, stockout or drift rows only),
+//   * GET /api/recommendations/by-key?item_code=&site_code= — the
+//     draft PO panel's (app/js/queue-draftpo.js),
 //   * GET /api/drift/export.csv (or the matching /api/excess and
 //     /api/stockout) for the tab's "Download CSV" button and GET
 //     /api/recommendations/export.csv for "Planning sheet (CSV)" —
 //     both through Api.download (bearer token, Blob, a temporary
 //     <a download> click),
-//   * POST /api/replenishment/actions/draft-po to preview (confirm
-//     false) or draft (confirm true) a purchase order.
+//   * POST /api/replenishment/actions/draft-po — the draft PO panel's
+//     (app/js/queue-draftpo.js).
 //
 // Every string from the API is HTML-escaped before it reaches the page.
 // At 900px and below the list and detail panes stack; only the panes
@@ -194,6 +209,11 @@
     path: '/api/recommendations/export.csv',
     filename: 'planning-parameters.csv',
   };
+
+  // The view's panels, by name: the view looks each up on
+  // window.QueuePanels in this order; a name with no registered
+  // panel is left out, and the rest of the view works without it.
+  var PANEL_NAMES = ['draftPo'];
 
   var KINDS = [
     {
@@ -292,9 +312,6 @@
     history: null, // [decision] newest first
     historyFor: null, // { item, site }
     historyLoading: false,
-    draftPo: { supplier: '', qty: '', price: '', busy: false, resultHtml: '' },
-    draftPoFor: null, // { item, site } the current draft-po prefill belongs to
-    draftPoSeq: 0, // bumped on every draft-po reset; kills stale prefills
     erpSources: null, // the newest applied GET /api/erp-sources answer
     erpSourceByItemSite: {}, // "item\0site" -> source code or null
     erpSourcesList: [], // [{ code, label }] the filter's sources, answer order
@@ -304,6 +321,10 @@
   };
 
   var rootEl = null;
+
+  // The panels attachPanels attached at boot, in PANEL_NAMES order:
+  // the view calls them where it handled the section.
+  var attachedPanels = [];
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -1190,7 +1211,7 @@
         serviceLevelHtml(row) +
         orderQuantityHtml(row) +
         renderDecisionBlock(row, badge) +
-        (draftPoEligible() ? renderDraftPoBlock() : '') +
+        renderPanels() +
       '</div>'
     );
   }
@@ -1986,7 +2007,7 @@
           state.filter = 'all';
           recomputeList();
         }
-        loadDraftPoPrefill(target.item_code, target.site_code);
+        loadPanels(target.item_code, target.site_code);
         render();
         loadHistory(target.item_code, target.site_code);
         return;
@@ -1994,7 +2015,7 @@
     }
     var row = selectedRow();
     if (row) {
-      loadDraftPoPrefill(row.item_code, row.site_code);
+      loadPanels(row.item_code, row.site_code);
       render();
       loadHistory(row.item_code, row.site_code);
       return;
@@ -2016,16 +2037,14 @@
     state.actionDraft = defaultActionDraft();
     if (pick) {
       state.selected = { item: pick.item_code, site: pick.site_code };
-      loadDraftPoPrefill(pick.item_code, pick.site_code);
+      loadPanels(pick.item_code, pick.site_code);
       render();
       loadHistory(pick.item_code, pick.site_code);
     } else {
       state.selected = null;
       state.history = null;
       state.historyFor = null;
-      state.draftPoFor = null;
-      state.draftPoSeq += 1;
-      state.draftPo = { supplier: '', qty: '', price: '', busy: state.draftPo.busy, resultHtml: '' };
+      clearPanels();
       render();
     }
   }
@@ -2073,280 +2092,77 @@
     );
   }
 
-  /* ------------------------- approve → draft PO ----------------------- */
+  /* -------------------------------- panels ------------------------------ */
 
-  // The admin-only "Approve → draft PO" section of the detail pane:
-  // it renders only for a signed-in admin (the same /api/auth/me roles
-  // check the decision controls use) and only for a selected Stockout
-  // risk or Reorder point row — never for Excess, never for a
-  // non-admin. It drafts one Odoo purchase order through
-  // POST /api/replenishment/actions/draft-po; it records no decision
-  // and never touches the row's triage state.
-
-  function draftPoEligible() {
-    return state.isAdmin && (state.kind === 'drift' || state.kind === 'stockout');
-  }
-
-  // The three editable values as they would be sent: the supplier as
-  // text, the quantity and the unit price as numbers. The buttons stay
-  // disabled until the supplier is non-blank, the quantity is a number
-  // of at least 1 and the unit price a number of at least 0.
-  function draftPoInput() {
-    var supplier = state.draftPo.supplier.trim();
-    var qty = Number(state.draftPo.qty);
-    var price = Number(state.draftPo.price);
-    return {
-      supplier: supplier,
-      qty: qty,
-      price: price,
-      valid:
-        supplier !== '' &&
-        isFinite(qty) &&
-        qty >= 1 &&
-        isFinite(price) &&
-        price >= 0,
-    };
-  }
-
-  // Update the two buttons' disabled state in place — a re-render
-  // would rebuild the inputs and steal focus mid-typing.
-  function syncDraftPoButtons() {
-    if (!rootEl) {
-      return;
-    }
-    var disabled = state.draftPo.busy || !draftPoInput().valid;
-    var preview = rootEl.querySelector('#q-draftpo-preview');
-    var confirm = rootEl.querySelector('#q-draftpo-confirm');
-    if (preview) {
-      preview.disabled = disabled;
-    }
-    if (confirm) {
-      confirm.disabled = disabled;
-    }
-  }
-
-  // A newly selected row starts with a blank form; the by-key
-  // recommendation (GET /api/recommendations/by-key) prefills the
-  // quantity and the unit price when each is a finite number. A failed
-  // or 404 read leaves the fields blank — the section stays fully
-  // usable — and never throws. Re-selecting the same row (a
-  // hashchange reactivation) does not re-fetch or clear anything.
-  function loadDraftPoPrefill(item, site) {
-    var same =
-      !!state.draftPoFor && state.draftPoFor.item === item && state.draftPoFor.site === site;
-    if (same) {
-      return;
-    }
-    state.draftPoSeq += 1;
-    state.draftPoFor = { item: item, site: site };
-    // A draft-po request still in flight keeps the buttons disabled
-    // across the row switch (any Preview or Create in flight); it
-    // releases itself when it settles.
-    state.draftPo = { supplier: '', qty: '', price: '', busy: state.draftPo.busy, resultHtml: '' };
-    if (!draftPoEligible()) {
-      return;
-    }
-    var seq = state.draftPoSeq;
-    var path =
-      '/api/recommendations/by-key?item_code=' +
-      encodeURIComponent(item) +
-      '&site_code=' +
-      encodeURIComponent(site);
-    global.Api.get(path).then(
-      function (rec) {
-        if (seq !== state.draftPoSeq) {
-          return; // a newer row was selected while this read was out
-        }
-        var changed = false;
-        if (rec && typeof rec === 'object') {
-          // Only a still-blank field is prefilled: a value the planner
-          // already typed wins over the late read.
-          if (state.draftPo.qty === '' && isMoney(rec.suggested_order_quantity)) {
-            state.draftPo.qty = String(rec.suggested_order_quantity);
-            changed = true;
-          }
-          if (state.draftPo.price === '' && isMoney(rec.unit_cost)) {
-            state.draftPo.price = String(rec.unit_cost);
-            changed = true;
-          }
-        }
-        if (changed) {
-          render();
-        }
+  // The detail pane's panels, in PANEL_NAMES order, attach at boot
+  // with one host object — the view's rootEl, render and selectedRow,
+  // and two functions answering the view's isAdmin and kind; a name
+  // with no registered panel, or a panel without the seven functions
+  // attach, render, load, clear, reset, click and input, is left out,
+  // and the rest of the view works without it.
+  function attachPanels() {
+    window.QueuePanels = window.QueuePanels || {};
+    var host = {
+      rootEl: rootEl,
+      render: render,
+      selectedRow: selectedRow,
+      isAdmin: function () {
+        return state.isAdmin;
       },
-      function () {
-        // A failed or 404 by-key leaves the (already blank) fields as
-        // they are; the section stays usable.
-      }
-    );
-  }
-
-  // The result region's text for a successful answer. An `existing`
-  // object (with a name) wins for the already-exists / already-existed
-  // texts; the top-level name and origin carry the created /
-  // would-create texts. Every string is escaped before it reaches the
-  // page.
-  function draftPoResultHtml(confirm, data) {
-    data = data && typeof data === 'object' ? data : {};
-    var existing = data.existing;
-    var hasExisting = !!existing && typeof existing === 'object';
-    var name = typeof data.name === 'string' ? data.name : '';
-    if (hasExisting) {
-      var existingName = typeof existing.name === 'string' ? existing.name : '';
-      var shown = existingName !== '' ? existingName : name;
-      return (
-        (confirm
-          ? 'Draft purchase order already existed: '
-          : 'A draft purchase order already exists: ') + esc(shown)
-      );
-    }
-    if (confirm) {
-      return 'Draft purchase order created: ' + esc(name);
-    }
-    var origin = typeof data.origin === 'string' ? data.origin : '';
-    return (
-      'Would create a draft purchase order' +
-      (origin !== '' ? ' (origin: ' + esc(origin) + ')' : '')
-    );
-  }
-
-  // The Odoo target codes the answer carried under `target` (the codes
-  // the Odoo client was actually called with): a second line in the
-  // result region, every value escaped before it reaches the page. An
-  // answer without a `target` object renders exactly as before — this
-  // returns ''.
-  function draftPoTargetHtml(data) {
-    var target =
-      data &&
-      typeof data === 'object' &&
-      typeof data.target === 'object' &&
-      !Array.isArray(data.target) &&
-      data.target
-        ? data.target
-        : null;
-    if (target === null) {
-      return '';
-    }
-    var item = typeof target.item_code === 'string' ? target.item_code : '';
-    var site = typeof target.site_code === 'string' ? target.site_code : '';
-    var supplier = typeof target.supplier_code === 'string' ? target.supplier_code : '';
-    return (
-      ' <span class="q-draftpo-target" data-testid="queue-draftpo-target">Odoo item ' +
-      esc(item) +
-      ' \u00b7 site ' +
-      esc(site) +
-      ' \u00b7 vendor ' +
-      esc(supplier) +
-      '</span>'
-    );
-  }
-
-  function draftPoErrorText(error) {
-    var status = error && typeof error.status === 'number' ? error.status : null;
-    var hasDetail = error && typeof error.message === 'string' && error.message !== '';
-    if (hasDetail && (status === 502 || (status >= 400 && status < 500))) {
-      // A 409's "Odoo writes are disabled", a 502's upstream detail and
-      // a 422's validation detail: the server's own message.
-      return error.message;
-    }
-    return 'The draft purchase order could not be created. Please try again.';
-  }
-
-  function renderDraftPoBlock() {
-    var disabled = state.draftPo.busy || !draftPoInput().valid;
-    return (
-      '<section class="q-draftpo" data-testid="queue-draftpo" aria-label="Approve as a draft purchase order">' +
-        '<header class="q-draftpo-head">' +
-          '<h3>Approve → draft PO</h3>' +
-        '</header>' +
-        '<div class="q-draftpo-fields">' +
-          '<div class="q-draftpo-field">' +
-            '<label class="q-field-label" for="queue-draftpo-supplier">Supplier</label>' +
-            '<input id="queue-draftpo-supplier" data-testid="queue-draftpo-supplier" type="text" ' +
-              'class="q-draftpo-input" autocomplete="off" spellcheck="false" ' +
-              'value="' + esc(state.draftPo.supplier) + '">' +
-          '</div>' +
-          '<div class="q-draftpo-field">' +
-            '<label class="q-field-label" for="queue-draftpo-qty">Quantity</label>' +
-            '<input id="queue-draftpo-qty" data-testid="queue-draftpo-qty" type="number" ' +
-              'min="1" step="1" class="q-draftpo-input" value="' + esc(state.draftPo.qty) + '">' +
-          '</div>' +
-          '<div class="q-draftpo-field">' +
-            '<label class="q-field-label" for="queue-draftpo-price">Unit price</label>' +
-            '<input id="queue-draftpo-price" data-testid="queue-draftpo-price" type="number" ' +
-              'min="0" step="0.01" class="q-draftpo-input" value="' + esc(state.draftPo.price) + '">' +
-          '</div>' +
-        '</div>' +
-        '<div class="q-draftpo-buttons">' +
-          '<button type="button" class="btn btn-secondary" id="q-draftpo-preview" ' +
-            'data-testid="queue-draftpo-preview"' + (disabled ? ' disabled' : '') + '>Preview</button>' +
-          '<button type="button" class="btn btn-primary" id="q-draftpo-confirm" ' +
-            'data-testid="queue-draftpo-confirm"' + (disabled ? ' disabled' : '') + '>Create draft PO</button>' +
-        '</div>' +
-        '<p class="q-draftpo-result" role="status" data-testid="queue-draftpo-result">' +
-          state.draftPo.resultHtml +
-        '</p>' +
-      '</section>'
-    );
-  }
-
-  // Preview (confirm false) and Create (confirm true) send the same
-  // body: the selected row's item and site, the supplier as text and
-  // the quantity and unit price as numbers. The answer — success or
-  // the server's 409 / 502 / 422 detail — renders in the section's
-  // own status region; the decision and row state is untouched either
-  // way, and a failed read never disables the section.
-  function postDraftPo(confirm) {
-    if (!draftPoEligible() || state.draftPo.busy) {
-      return;
-    }
-    var row = selectedRow();
-    var input = draftPoInput();
-    if (!row || !input.valid) {
-      return;
-    }
-    var item = row.item_code;
-    var site = row.site_code;
-    var body = {
-      item_code: item,
-      site_code: site,
-      supplier_code: input.supplier,
-      quantity: input.qty,
-      unit_price: input.price,
-      confirm: confirm,
-    };
-    state.draftPo.busy = true;
-    state.draftPo.resultHtml = '';
-    render();
-    global.Api.request('/api/replenishment/actions/draft-po', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).then(
-      function (data) {
-        var wasCurrent =
-          state.draftPoFor && state.draftPoFor.item === item && state.draftPoFor.site === site;
-        state.draftPo.busy = false;
-        if (wasCurrent) {
-          // When the answer carries `target`, the target line is part
-          // of the result region's markup, right after the outcome
-          // text; an answer without it renders exactly as before.
-          state.draftPo.resultHtml =
-            draftPoResultHtml(confirm, data) + draftPoTargetHtml(data);
-        }
-        render();
+      kind: function () {
+        return state.kind;
       },
-      function (error) {
-        var wasCurrent =
-          state.draftPoFor && state.draftPoFor.item === item && state.draftPoFor.site === site;
-        state.draftPo.busy = false;
-        if (wasCurrent) {
-          state.draftPo.resultHtml =
-            '<span class="q-draftpo-error">' + esc(draftPoErrorText(error)) + '</span>';
-        }
-        render();
+    };
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var name = PANEL_NAMES[i];
+      var panel = window.QueuePanels[name];
+      if (
+        !panel ||
+        typeof panel.attach !== 'function' ||
+        typeof panel.render !== 'function' ||
+        typeof panel.load !== 'function' ||
+        typeof panel.clear !== 'function' ||
+        typeof panel.reset !== 'function' ||
+        typeof panel.click !== 'function' ||
+        typeof panel.input !== 'function'
+      ) {
+        continue;
       }
-    );
+      panel.attach(host);
+      attachedPanels.push(panel);
+    }
+  }
+
+  // Each attached panel's section for the detail pane, in the view's
+  // panel order.
+  function renderPanels() {
+    var parts = [];
+    for (var i = 0; i < attachedPanels.length; i++) {
+      parts.push(attachedPanels[i].render());
+    }
+    return parts.join('');
+  }
+
+  // Each attached panel's read for a selected row's codes, in the
+  // view's panel order.
+  function loadPanels(item, site) {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].load(item, site);
+    }
+  }
+
+  // Each attached panel's clear: a list with no row.
+  function clearPanels() {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].clear();
+    }
+  }
+
+  // Each attached panel's reset: the view's reset.
+  function resetPanels() {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].reset();
+    }
   }
 
   /* ------------------------------- actions ------------------------------ */
@@ -2430,7 +2246,7 @@
     state.selected = { item: item, site: site };
     state.pending = null;
     resetTransient();
-    loadDraftPoPrefill(item, site);
+    loadPanels(item, site);
     render();
     loadHistory(item, site);
   }
@@ -2608,6 +2424,14 @@
       startDownload('plan');
       return;
     }
+    // The panels' sections: the clicked button is offered to the
+    // attached panels in the view's panel order; the first that
+    // answers true has taken it.
+    for (var pi = 0; pi < attachedPanels.length; pi++) {
+      if (attachedPanels[pi].click(button)) {
+        return;
+      }
+    }
     switch (button.id) {
       case 'q-accept':
         confirmAccept();
@@ -2630,12 +2454,6 @@
       case 'q-snooze-cancel':
         openMode('none');
         break;
-      case 'q-draftpo-preview':
-        postDraftPo(false);
-        break;
-      case 'q-draftpo-confirm':
-        postDraftPo(true);
-        break;
       case 'q-retry':
         startLoad();
         break;
@@ -2649,20 +2467,13 @@
     if (!target) {
       return;
     }
-    if (target.id === 'queue-draftpo-supplier') {
-      state.draftPo.supplier = target.value;
-      syncDraftPoButtons();
-      return;
-    }
-    if (target.id === 'queue-draftpo-qty') {
-      state.draftPo.qty = target.value;
-      syncDraftPoButtons();
-      return;
-    }
-    if (target.id === 'queue-draftpo-price') {
-      state.draftPo.price = target.value;
-      syncDraftPoButtons();
-      return;
+    // The panels' draft fields: the target is offered to the attached
+    // panels in the view's panel order; the first that answers true
+    // has taken it.
+    for (var pi = 0; pi < attachedPanels.length; pi++) {
+      if (attachedPanels[pi].input(target)) {
+        return;
+      }
     }
     if (target.id !== 'q-reason') {
       return;
@@ -2743,9 +2554,7 @@
     state.history = null;
     state.historyFor = null;
     state.historyLoading = false;
-    state.draftPo = { supplier: '', qty: '', price: '', busy: false, resultHtml: '' };
-    state.draftPoFor = null;
-    state.draftPoSeq += 1;
+    resetPanels();
     state.decisionSeq = 0;
     state.erpSources = null;
     state.erpSourceByItemSite = {};
@@ -2767,6 +2576,7 @@
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
     rootEl.addEventListener('change', onRootChange);
+    attachPanels();
 
     var appEl = document.getElementById('app');
     if (!appEl) {

@@ -622,6 +622,8 @@ code is the authority for details.
   Order quantity sections through registered panel modules rather than inline in the view (#1920).
 - The S&OP review's Sign-offs section is now a separate panel module, loaded before the view and
   registered as the history panel (#1922).
+- The Order plan's supplier risk badge is now a panel module of its own, registered on the view's panel
+  system and loaded before the view (#1924).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

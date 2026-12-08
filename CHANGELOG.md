@@ -607,6 +607,8 @@ code is the authority for details.
   Demand signals panel (#1887).
 - The Aggregate view's spend and deferral blocks now live in a separate panel module, and the view
   renders without them if the panel's script does not load (#1890).
+- The Releases view's Standing grants section now lives in its own panel module, so the rest of the
+  screen works if its script fails to load (#1891).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

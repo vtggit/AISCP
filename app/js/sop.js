@@ -99,42 +99,9 @@
 // sign-out clears them, and an answer arriving after sign-out is
 // discarded.
 //
-// Below the links, the Sign-offs section
-// ([data-testid="sop-history"]), headed "Sign-offs", is visible to
-// every signed-in user, whether or not the review has loaded. Its
-// "Show sign-offs" / "Refresh sign-offs" button
-// ([data-testid="sop-history-show"]) is the only trigger of
-// GET /api/sop/signoffs?limit=50 through app/js/api.js — opening
-// the view sends no such request — and after an answer has landed
-// the button reads "Refresh sign-offs". A sign-off recorded on the
-// screen while a list answer is showing refetches the list once, so
-// the new row appears. The list
-// ([data-testid="sop-history-table"]) has one row per answer row in
-// the answer's order: Month, Signed by (actor_name, else actor),
-// Date (the date of created_at), Note (an em dash when null) and a
-// "View figures" button ([data-testid="sop-history-view"]); an
-// empty answer reads "No sign-offs yet.", and a failed list fetch
-// shows "Sign-offs could not be loaded." in
-// [data-testid="sop-history-error"] with the review above
-// unchanged.
-//
-// "View figures" sends GET /api/sop/signoffs/{id} once and shows
-// the frozen figures ([data-testid="sop-history-figures"]) headed
-// "Figures as signed on <the date of created_at> by <the signer>",
-// holding the same forecast sentence and the same month table the
-// review shows — the row's stored figures fed to the same
-// rendering code, so the two cannot drift apart. "Close"
-// ([data-testid="sop-history-close"]) hides it; choosing another
-// row replaces it, a request-sequence guard renders only the
-// newest choice, and a failure shows "These figures could not be
-// loaded." inside the block. The block is read-only (no sign-off
-// control), never changes the review above, its status line or the
-// chosen horizon, and a review refresh never changes it; a stored
-// figure missing a field the renderer reads shows an em dash,
-// because a stored row is never rewritten when the review's shape
-// grows later. The list, its error, the chosen row and its answer
-// live in module state and survive a re-render; sign-out clears
-// them, and an answer arriving after sign-out is discarded.
+// Below the links, the Sign-offs section is the history panel's
+// section (app/js/sop-history.js; see "Panels" at the end of this
+// header).
 //
 // Directly above the Scenarios section, the Demand signals
 // section is the signals panel's section (app/js/sop-signals.js;
@@ -240,23 +207,27 @@
 // own, a panel: it registers itself on window.SopPanels under
 // its name, and the demand signals panel
 // (app/js/sop-signals.js) is the first, the scenarios panel
-// (app/js/sop-scenarios.js) the second. The panel is an object
+// (app/js/sop-scenarios.js) the second and the history panel
+// (app/js/sop-history.js) the third. The panel is an object
 // with three functions: attach(host), which binds the panel to
 // the view; render(), which returns the section's HTML; and
-// reset(), which blanks the section's state without rendering.
-// The view lists its panels by name — PANEL_NAMES, today
-// ['signals', 'scenarios'] — and finds the registered ones in
-// that order; a name with no registered panel, or a panel
-// without the three functions, is left out, and the rest of the
-// screen works without it. At boot, right after the view adds
-// its three listeners and before its first render, it attaches
-// each panel whose script loaded, with one host object holding
-// the view's rootEl, render, chosenMonths, wholeNumber,
-// wholeDollars, deltaDollars, isUsable and displayValue. The
-// view puts the panels' sections where the sections stood —
-// directly above the Sign-offs section — through panelsHtml(),
-// and on sign-out it calls each panel's reset(), through
-// resetPanels(), before it renders.
+// reset(), which blanks the section's state without rendering —
+// and, optionally, signedOff(), which the view calls, through
+// signedOffPanels(), after a sign-off succeeds, on each attached
+// panel that has one. The view lists its panels by name —
+// PANEL_NAMES, today ['signals', 'scenarios', 'history'] — and
+// finds the registered ones in that order; a name with no
+// registered panel, or a panel without the three functions, is
+// left out, and the rest of the screen works without it. At
+// boot, right after the view adds its three listeners and before
+// its first render, it attaches each panel whose script loaded,
+// with one host object holding the view's rootEl, render,
+// chosenMonths, wholeNumber, wholeDollars, deltaDollars,
+// isUsable, displayValue, forecastHtml, tableHtml and
+// signoffDateText. The view puts the panels' sections, the
+// history panel's Sign-offs section the last of them, through
+// panelsHtml(), and on sign-out it calls each panel's reset(),
+// through resetPanels(), before it renders.
 (function (global) {
   'use strict';
 
@@ -276,12 +247,6 @@
   var NOT_SIGNED = 'Not signed off yet';
   var SIGNOFF_FORBIDDEN = 'Only an admin can sign off.';
   var SIGNOFF_GENERIC_ERROR = 'The sign-off could not be recorded.';
-  var HISTORY_HEADING = 'Sign-offs';
-  var HISTORY_SHOW = 'Show sign-offs';
-  var HISTORY_REFRESH = 'Refresh sign-offs';
-  var HISTORY_EMPTY = 'No sign-offs yet.';
-  var HISTORY_ERROR = 'Sign-offs could not be loaded.';
-  var FIGURES_ERROR = 'These figures could not be loaded.';
   var NO_FORECAST = 'No forecast accuracy yet';
   var FORECAST_HEADING = 'Forecast accuracy';
   var SINCE_HEADING = 'Since the last sign-off';
@@ -319,12 +284,6 @@
     signoffNote: '', // the note as typed into the panel
     signoffPending: false, // a sign-off request is out
     signoffError: null, // the last sign-off failure message
-    historyRows: null, // the newest successful sign-offs list answer
-    historyError: null, // the newest failed sign-offs list load
-    historyLoaded: false, // a list answer has landed at least once
-    historyPick: null, // the row whose frozen figures are shown
-    historyFigures: null, // the newest successful figures answer of the pick
-    historyFigError: null, // the newest failed figures load of the pick
     forecastSignals: null, // the newest forecast-signals answer (fetched with the review)
     proposalStats: null, // the newest usable signoffs-proposals answer (fetched with the review)
   };
@@ -342,15 +301,6 @@
   // The sign-off request's own sequence: sign-out advances it, so a
   // sign-off answer arriving after sign-out is discarded.
   var signoffSeq = 0;
-
-  // The sign-offs list's own sequence: sign-out advances it, so a
-  // list answer arriving after sign-out is discarded.
-  var historySeq = 0;
-
-  // The frozen-figures request's own sequence: sign-out and Close
-  // advance it, so a figures answer arriving after either is
-  // discarded.
-  var figuresSeq = 0;
 
   // The forecast-signals request's own sequence: sign-out advances
   // it, so an answer arriving after sign-out is discarded.
@@ -729,9 +679,7 @@
         state.signoffNote = '';
         state.signoffError = null;
         load(); // the status line reads the server's answer
-        if (state.historyRows) {
-          loadSignoffs(); // a list answer is on screen: the new row appears
-        }
+        signedOffPanels(); // a section with a list on screen refetches it
       },
       function (error) {
         if (mySeq !== signoffSeq) {
@@ -742,96 +690,6 @@
         render();
       }
     );
-  }
-
-  /* ------------------------- the stored sign-offs ---------------------- */
-
-  // The stored sign-offs, fetched on demand only: the Show/Refresh
-  // button is the sole trigger, through app/js/api.js, with the
-  // screen's fixed limit of 50 rows. The newest answer renders, a
-  // failed load shows the error with the review above untouched, and
-  // the previous answer stays on screen — the module state is
-  // cleared only by sign-out.
-  function loadSignoffs() {
-    historySeq += 1;
-    var mySeq = historySeq;
-    state.historyError = null;
-    render();
-    global.Api.get(SIGNOFF_PATH + '?limit=50').then(
-      function (payload) {
-        if (mySeq !== historySeq) {
-          return; // signed out in the meantime: the answer is discarded
-        }
-        if (Array.isArray(payload)) {
-          state.historyRows = payload;
-          state.historyLoaded = true;
-        } else {
-          state.historyError = HISTORY_ERROR;
-        }
-        render();
-      },
-      function () {
-        if (mySeq !== historySeq) {
-          return;
-        }
-        state.historyError = HISTORY_ERROR;
-        render();
-      }
-    );
-  }
-
-  // One row's frozen figures: GET /api/sop/signoffs/{id} once per
-  // click. The block opens with its heading (the row's signer and
-  // the date of created_at) while the answer is out; the stored
-  // figures then render through the same forecast and month-table
-  // code as the review, so the two cannot drift apart. Choosing
-  // another row replaces the block, and only the newest answer of
-  // the newest choice renders; a failure shows its own note inside
-  // the block.
-  function viewFigures(row) {
-    if (!row || typeof row !== 'object') {
-      return;
-    }
-    state.historyPick = row;
-    state.historyFigures = null;
-    state.historyFigError = null;
-    figuresSeq += 1;
-    var mySeq = figuresSeq;
-    render(); // the block stands with its heading while the fetch is out
-    global.Api.get(SIGNOFF_PATH + '/' + encodeURIComponent(String(row.id))).then(
-      function (payload) {
-        if (mySeq !== figuresSeq) {
-          return; // closed, replaced or signed out: the answer is stale
-        }
-        var figures =
-          payload && typeof payload === 'object' &&
-          payload.figures && typeof payload.figures === 'object'
-            ? payload.figures
-            : null;
-        if (figures) {
-          state.historyFigures = figures;
-        } else {
-          state.historyFigError = FIGURES_ERROR;
-        }
-        render();
-      },
-      function () {
-        if (mySeq !== figuresSeq) {
-          return;
-        }
-        state.historyFigError = FIGURES_ERROR;
-        render();
-      }
-    );
-  }
-
-  // Close hides the block and discards any figures answer still out.
-  function closeFigures() {
-    figuresSeq += 1;
-    state.historyPick = null;
-    state.historyFigures = null;
-    state.historyFigError = null;
-    render();
   }
 
   /* ------------------------------ rendering ---------------------------- */
@@ -858,15 +716,16 @@
   }
 
   function shellHtml() {
-    // The Sign-offs section renders under every body state — the
+    // The panels' sections come last under every body state — the
     // skeleton, the error and the figures — below the links when
-    // they are there, visible whether or not the review has loaded.
-    // First load (no answer, no failure yet) and every in-flight
-    // fetch of it: the skeleton.
+    // they are there, visible whether or not the review has
+    // loaded, the history panel's Sign-offs section the last of
+    // them. First load (no answer, no failure yet) and every
+    // in-flight fetch of it: the skeleton.
     if (!state.data && !state.error) {
       return (
         '<div class="sop">' + barHtml() + signoffPanelHtml() +
-        '<div class="sop-body">' + skeletonHtml() + panelsHtml() + historyHtml() + '</div></div>'
+        '<div class="sop-body">' + skeletonHtml() + panelsHtml() + '</div></div>'
       );
     }
     var body;
@@ -879,7 +738,7 @@
     }
     return (
       '<div class="sop">' + barHtml() + signoffPanelHtml() +
-      '<div class="sop-body">' + body + panelsHtml() + historyHtml() + '</div></div>'
+      '<div class="sop-body">' + body + panelsHtml() + '</div></div>'
     );
   }
 
@@ -1324,125 +1183,6 @@
     );
   }
 
-  // The Sign-offs section: below the links, for every signed-in
-  // user, whether or not the review has loaded. The Show/Refresh
-  // button is the only trigger of the list fetch; the list, its
-  // error, the chosen row and its answer come from module state, so
-  // a re-render keeps them.
-  function historyHtml() {
-    var label = state.historyLoaded ? HISTORY_REFRESH : HISTORY_SHOW;
-    var error = state.historyError
-      ? '<p class="sop-history-error" data-testid="sop-history-error">' +
-        esc(HISTORY_ERROR) + '</p>'
-      : '';
-    var list = '';
-    if (!state.historyError && state.historyRows) {
-      if (state.historyRows.length === 0) {
-        list =
-          '<p class="sop-history-empty" data-testid="sop-history-empty">' +
-          esc(HISTORY_EMPTY) + '</p>';
-      } else {
-        list = historyTableHtml(state.historyRows);
-      }
-    }
-    return (
-      '<section class="sop-card sop-history" data-testid="sop-history" aria-label="' +
-      esc(HISTORY_HEADING) + '">' +
-      '<div class="sop-history-head">' +
-      '<h2 class="sop-card-title">' + esc(HISTORY_HEADING) + '</h2>' +
-      '<button type="button" class="btn btn-secondary sop-history-show" data-testid="sop-history-show">' +
-      esc(label) + '</button>' +
-      '</div>' +
-      error + list + historyFiguresHtml() +
-      '</section>'
-    );
-  }
-
-  // One row per answer row, in the answer's order: Month, Signed by
-  // (actor_name, else actor), Date (the date of created_at), Note
-  // (an em dash when null) and the View figures button, which names
-  // its row by its index in the answer. A malformed row renders
-  // nothing and nothing throws.
-  function historyTableHtml(rows) {
-    var trs = [];
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row || typeof row !== 'object') {
-        continue;
-      }
-      var who = nonEmptyString(row.actor_name) || nonEmptyString(row.actor) || EM_DASH;
-      trs.push(
-        '<tr>' +
-        '<td class="sop-history-cell">' + esc(displayValue(row.month) || EM_DASH) + '</td>' +
-        '<td class="sop-history-cell">' + esc(who) + '</td>' +
-        '<td class="sop-history-cell">' + esc(signoffDateText(row.created_at)) + '</td>' +
-        '<td class="sop-history-cell sop-history-note">' +
-        esc(nonEmptyString(row.note) || EM_DASH) + '</td>' +
-        '<td class="sop-history-cell sop-history-action">' +
-        '<button type="button" class="btn btn-secondary sop-history-view" data-testid="sop-history-view" data-sop-history-index="' +
-        i + '">View figures</button>' +
-        '</td>' +
-        '</tr>'
-      );
-    }
-    return (
-      '<div class="sop-history-region" role="region" aria-label="' +
-      esc(HISTORY_HEADING) + ' list">' +
-      '<table class="sop-history-table" data-testid="sop-history-table">' +
-      '<thead><tr>' +
-      '<th scope="col">Month</th>' +
-      '<th scope="col">Signed by</th>' +
-      '<th scope="col">Date</th>' +
-      '<th scope="col">Note</th>' +
-      '<th scope="col"></th>' +
-      '</tr></thead>' +
-      '<tbody>' + trs.join('') + '</tbody>' +
-      '</table>' +
-      '</div>'
-    );
-  }
-
-  // The frozen figures of the picked row: read-only, with no
-  // sign-off control. The heading carries the date of the row's
-  // created_at and its signer; the forecast sentence and the month
-  // table are the review's own renderers fed the stored figures.
-  // While the answer is out the block stands with its heading; a
-  // failure shows its own note inside it.
-  function historyFiguresHtml() {
-    if (!state.historyPick || typeof state.historyPick !== 'object') {
-      return '';
-    }
-    var row = state.historyPick;
-    var who = nonEmptyString(row.actor_name) || nonEmptyString(row.actor) || EM_DASH;
-    var heading =
-      'Figures as signed on ' + signoffDateText(row.created_at) + ' by ' + who;
-    var inner;
-    if (state.historyFigError) {
-      inner =
-        '<p class="sop-history-fig-error" data-testid="sop-history-figures-error">' +
-        esc(FIGURES_ERROR) + '</p>';
-    } else if (state.historyFigures) {
-      inner =
-        forecastHtml(
-          state.historyFigures,
-          'sop-history-forecast',
-          'sop-history-forecast-overrides'
-        ) +
-        tableHtml(state.historyFigures, 'sop-history-figures-table');
-    } else {
-      inner = ''; // the answer is still out
-    }
-    return (
-      '<div class="sop-history-figures" data-testid="sop-history-figures">' +
-      '<div class="sop-history-figures-head">' +
-      '<h3 class="sop-history-figures-title">' + esc(heading) + '</h3>' +
-      '<button type="button" class="btn btn-secondary sop-history-close" data-testid="sop-history-close">Close</button>' +
-      '</div>' +
-      inner +
-      '</div>'
-    );
-  }
-
   function contentHtml() {
     var data = state.data;
     return (
@@ -1532,9 +1272,9 @@
   /* ------------------------------ panels ------------------------------ */
 
   // The view's panels, by name, in the order the view lists
-  // them — today the demand signals panel is the first and the
-  // scenarios panel the second.
-  var PANEL_NAMES = ['signals', 'scenarios'];
+  // them — today the demand signals panel is the first, the
+  // scenarios panel the second and the history panel the third.
+  var PANEL_NAMES = ['signals', 'scenarios', 'history'];
 
   // The panels attached at boot, in the view's panel order: a
   // name with no registered panel, or a panel without the
@@ -1543,8 +1283,8 @@
   var panels = [];
 
   // The attached panels' sections, in the view's panel order:
-  // each panel's render() joined — where the sections stood,
-  // directly above the Sign-offs section.
+  // each panel's render() joined — the history panel's Sign-offs
+  // section the last of them.
   function panelsHtml() {
     var html = '';
     for (var i = 0; i < panels.length; i++) {
@@ -1562,11 +1302,23 @@
     }
   }
 
+  // Each attached panel's signedOff, in the view's panel order,
+  // for the ones that have one: a sign-off just landed, and a
+  // section that shows a list refetches it so the new row appears.
+  function signedOffPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      if (typeof panels[i].signedOff === 'function') {
+        panels[i].signedOff();
+      }
+    }
+  }
+
   // At boot, right after the three root listeners and before
   // the first render: attach each registered panel whose script
   // loaded, with one host object — the view's rootEl, render,
   // chosenMonths, wholeNumber, wholeDollars, deltaDollars,
-  // isUsable and displayValue.
+  // isUsable, displayValue, forecastHtml, tableHtml and
+  // signoffDateText.
   function attachPanels() {
     var registry = global.SopPanels;
     var host = {
@@ -1578,6 +1330,9 @@
       deltaDollars: deltaDollars,
       isUsable: isUsable,
       displayValue: displayValue,
+      forecastHtml: forecastHtml,
+      tableHtml: tableHtml,
+      signoffDateText: signoffDateText,
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
       var panel = registry && registry[PANEL_NAMES[i]];
@@ -1615,24 +1370,6 @@
     if (target.closest('[data-testid="sop-signoff-confirm"]')) {
       confirmSignoff();
       return;
-    }
-    if (target.closest('[data-testid="sop-history-show"]')) {
-      loadSignoffs();
-      return;
-    }
-    var viewButton = target.closest('[data-testid="sop-history-view"]');
-    if (viewButton) {
-      // The button names its row by its index in the answer.
-      var index = asNumber(viewButton.getAttribute('data-sop-history-index'));
-      var picked =
-        isFinite(index) && state.historyRows
-          ? state.historyRows[Math.round(index)]
-          : null;
-      viewFigures(picked);
-      return;
-    }
-    if (target.closest('[data-testid="sop-history-close"]')) {
-      closeFigures();
     }
   }
 
@@ -1693,8 +1430,6 @@
     seq += 1; // any answer still out the door belongs to a past session
     meSeq += 1; // ... and so does any role answer
     signoffSeq += 1; // ... and so does any sign-off answer
-    historySeq += 1; // ... and so does any sign-offs list answer
-    figuresSeq += 1; // ... and so does any frozen-figures answer
     forecastSignalsSeq += 1; // ... and so does any forecast-signals answer
     proposalStatsSeq += 1; // ... and so does any signoffs-proposals answer
     isAdmin = null;
@@ -1706,12 +1441,6 @@
     state.signoffNote = '';
     state.signoffPending = false;
     state.signoffError = null;
-    state.historyRows = null;
-    state.historyError = null;
-    state.historyLoaded = false;
-    state.historyPick = null;
-    state.historyFigures = null;
-    state.historyFigError = null;
     state.forecastSignals = null;
     state.proposalStats = null;
     resetPanels(); // the panels' state, and their answers still out

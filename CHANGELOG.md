@@ -609,6 +609,8 @@ code is the authority for details.
   renders without them if the panel's script does not load (#1890).
 - The Releases view's Standing grants section now lives in its own panel module, so the rest of the
   screen works if its script fails to load (#1891).
+- The Order plan view's transfer suggestions section is now a panel module loaded before the view and
+  attached at boot through a panel registry (#1873).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

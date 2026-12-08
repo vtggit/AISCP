@@ -433,6 +433,8 @@ code is the authority for details.
   rows through the caller's cursor and deletes them by tag (#1794).
 - An end-to-end test that runs the order plan journey against the real backend on a seeded database,
   checking the plan follows the seed and the screen spells it back figure for figure (#1841).
+- An end-to-end test proving the Work queue's excess decision journey—accept with an action and dismiss
+  with a reason—against the real backend (#1843).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a
@@ -586,6 +588,33 @@ code is the authority for details.
 - The S&OP Pydantic models moved from the router to their own module (`app.sop.models`) (#1840).
 - The Demand view's signals section is now a separate panel module that loads independently, so the
   rest of the view works if its script fails to load (#1845).
+- Every admin refusal in the settings, replenishment, and guidance routes now goes through one logged
+  check, and the replenishment audit list route depends on `require_admin` directly (#1861).
+- The Demand view's empirical reorder point section now loads as its own panel module, so the rest of
+  the view works if the module is unavailable (#1871).
+- The Overview's Work scorecard card is now a panel module in its own script, attached to the view
+  through a panel registry (#1874).
+- The Overview's Standing grants card is now a separate panel module, so the rest of the Overview
+  renders if it fails to load (#1878).
+- The Suppliers view's Order minimums section now lives in its own module that registers as a panel on
+  the view (#1883).
+- The Overview's Supply this week and Forecast overrides cards are now panel modules, loaded before the
+  view and registered on `window.OverviewPanels` (#1879).
+- The Supplier terms section on the Suppliers screen is now a standalone panel module (#1884).
+- The S&OP review's Demand signals section now lives in its own panel module, so the rest of the review
+  works if its script fails to load (#1885).
+- The Buffers screen's performance section is now in its own module, so the rest of the screen works
+  even if it fails to load (#1889).
+- The S&OP review's Scenarios section now lives in its own panel module, registered alongside the
+  Demand signals panel (#1887).
+- The Aggregate view's spend and deferral blocks now live in a separate panel module, and the view
+  renders without them if the panel's script does not load (#1890).
+- The Releases view's Standing grants section now lives in its own panel module, so the rest of the
+  screen works if its script fails to load (#1891).
+- The Order plan view's transfer suggestions section is now a panel module loaded before the view and
+  attached at boot through a panel registry (#1873).
+- The Work queue's draft purchase order section is now a panel module loaded separately from the view
+  (#1881).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

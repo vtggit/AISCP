@@ -115,7 +115,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Overview's Work scorecard card shows, for each step, how many decisions were made, how
   many had a proposal, and how many took the proposal as it stood, when the read succeeds; for
   the two release rows it instead shows how many decisions were made, how many by a standing
-  grant and how many by a person, and a failed read removes the card (`app/js/overview.js`).
+  grant and how many by a person, and a failed read removes the card (`app/js/overview-work.js`).
 - An accepted decision is shown as applied once the ERP data reflects it, and a summary
   totals accepted, applied and outstanding decisions with their money
   (`backend/app/api/decision_summary.py`).
@@ -179,7 +179,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `backend/app/repositories/forecast_override_proposals_postgres_repository.py`).
 - The Overview's "Forecast overrides" card shows those counts: how often an override took the
   proposed quantity, how often it moved the same way, and how many overrides had no proposal, with
-  a link to Demand (`app/js/overview.js`).
+  a link to Demand (`app/js/overview-overrides.js`).
 - Demand signals: known extra demand (a promotion, deal or event) for one item-site and date
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason
@@ -341,7 +341,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/recommend/second_source.py`).
 - An Order minimums section on the Suppliers screen lets an admin store, change and remove a
   supplier's minimum order value, and lists the stored minimums by supplier, source, amount
-  and last update (`app/js/suppliers.js`).
+  and last update (`app/js/suppliers-minimums.js`).
 
 ### Several ERPs
 
@@ -423,7 +423,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   suggestions above 0.
 - The Overview's Standing grants card shows, for the order-plan and transfer standing grants, how many runs
   sent everything that was due and what the last run held back for a person, when the read succeeds; a
-  failed read or no usable entry removes the card (`app/js/overview.js`).
+  failed read or no usable entry removes the card (`app/js/overview-grants.js`).
 - Writes to either ERP are off unless switched on for the instance (`ACUMATICA_ALLOW_WRITES`,
   `ODOO_ALLOW_WRITES`).
 

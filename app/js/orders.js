@@ -117,7 +117,32 @@
 // suggestion receives at — load(), the panel's own read beside the
 // plan's, and groupBadge(group), the badge of one supplier block's
 // head. The view lists its panels by name — PANEL_NAMES, today
-// ['risk', 'transfers'] — and at boot, once it has found #orders-root and before it adds its listeners, attaches each registered panel in that order with one host object: the view's state (the panel's fields live there), render, hasSupplier, wholeDollars, linesWord, EM_DASH, MIDDLE_DOT and ROLE_ADMIN — a name with no registered panel, or a panel without the four functions, is left out, and the rest of the screen works without it. The view keeps the attached transfers panel as transfersPanel when it also has lineMarks, null otherwise — it looks the panel up by its name, never by its place among the panels that registered. load() calls loadPanels(), which calls load() on each attached panel that has one, in the panel order, where the risk read used to go; panelBadgesHtml(group) joins groupBadge(group) over each attached panel that has one, in the panel order, and groupHtml puts it in the block's head, after the vendor code, where the risk badge used to sit. shellHtml adds panelsHtml() — each attached panel's render(), in order — where the transfer suggestions section used to sit, under the same condition (a landed plan answer, no load error); groupsHtml takes its marks from transfersPanel.lineMarks(), or null when transfersPanel is null; lineHtml asks the marks for the row's note — marks(line), the empty string when the marks are null — and the row carries data-transfer="true" when the note is not empty, which quantityHtml appends as it is in the Quantity cell. reset() calls resetPanels(), each attached panel's reset(), in order, right before its render(), and the root's click handler gives the target to each attached panel's click(target), in order, where it handled the section's four buttons, stopping when one answers true.
+// ['risk', 'transfers'] — and at boot, once it has found #orders-root
+// and before it adds its listeners, attaches each registered panel in
+// that order with one host object: the view's state (the panel's fields
+// live there), render, hasSupplier, wholeDollars, linesWord, EM_DASH,
+// MIDDLE_DOT and ROLE_ADMIN — a name with no registered panel, or a
+// panel without the four functions, is left out, and the rest of the
+// screen works without it. The view keeps the attached transfers panel
+// as transfersPanel when it also has lineMarks, null otherwise — it
+// looks the panel up by its name, never by its place among the panels
+// that registered. load() calls loadPanels(), which calls load() on
+// each attached panel that has one, in the panel order, where the risk
+// read used to go; panelBadgesHtml(group) joins groupBadge(group) over
+// each attached panel that has one, in the panel order, and groupHtml
+// puts it in the block's head, after the vendor code, where the risk
+// badge used to sit. shellHtml adds panelsHtml() — each attached
+// panel's render(), in order — where the transfer suggestions section
+// used to sit, under the same condition (a landed plan answer, no load
+// error); groupsHtml takes its marks from transfersPanel.lineMarks(),
+// or null when transfersPanel is null; lineHtml asks the marks for the
+// row's note — marks(line), the empty string when the marks are null —
+// and the row carries data-transfer="true" when the note is not empty,
+// which quantityHtml appends as it is in the Quantity cell. reset()
+// calls resetPanels(), each attached panel's reset(), in order, right
+// before its render(), and the root's click handler gives the target to
+// each attached panel's click(target), in order, where it handled the
+// section's four buttons, stopping when one answers true.
 //
 // The "Download CSV" button (issue #876): in the bar, next to
 // Refresh ([data-testid="orders-download"]), shown only while a

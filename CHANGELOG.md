@@ -615,6 +615,7 @@ code is the authority for details.
   attached at boot through a panel registry (#1873).
 - The Work queue's draft purchase order section is now a panel module loaded separately from the view
   (#1881).
+- The Releases view's Transfer orders section now lives in its own panel module (#1892).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

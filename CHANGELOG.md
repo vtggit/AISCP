@@ -611,6 +611,8 @@ code is the authority for details.
   screen works if its script fails to load (#1891).
 - The Order plan view's transfer suggestions section is now a panel module loaded before the view and
   attached at boot through a panel registry (#1873).
+- The Work queue's draft purchase order section is now a panel module loaded separately from the view
+  (#1881).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

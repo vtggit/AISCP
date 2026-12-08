@@ -13,8 +13,8 @@
 // sectionShellHtml, pairText and zoneValue. The view calls the panel
 // where it handled the section: its render() right after the planned
 // adjustments section, where the section rendered; its load() with
-// the view's other section reads, between the adjustments and the
-// proposals reads; and its reset() where the view blanked the
+// the view's other section reads, right after the adjustments
+// panel's three reads; and its reset() where the view blanked the
 // section's state, before its render(). The view's header quotes the
 // section as: "Buffer performance (last 90 days)", the performance
 // panel's section (app/js/buffers-performance.js; see "Panels" at

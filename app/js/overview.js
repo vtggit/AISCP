@@ -41,14 +41,13 @@
 //     is a finite number — leaves the block out, the card renders
 //     exactly as before;
 //   * GET /api/aggregate/releases, the Released orders card's answer.
-//   * GET /api/abc, the "Value by class" card's answer.
-//   * GET /api/exceptions, the "Exceptions today" card's answer.
-//   * GET /api/exceptions/proposals, the "Exceptions today" card's
-//     measure line, the card's own read beside its list read; a
-//     failed read — any status, a network error, or a body that is
-//     not an object whose acknowledged and proposed hold the finite
-//     numbers with proposed no greater than acknowledged — leaves
-//     the line out, the card renders exactly as before;
+//   * GET /api/abc — the abc panel's read; the panel is a module of
+//     its own, app/js/overview-abc.js,
+//   * GET /api/exceptions — the exceptions panel's read; the panel
+//     is a module of its own, app/js/overview-exceptions.js,
+//   * GET /api/exceptions/proposals — the exceptions panel's read;
+//     the panel is a module of its own,
+//     app/js/overview-exceptions.js,
 //   * GET /api/supply-plan/summary — the supply panel's read; the
 //     panel is a module of its own, app/js/overview-supply.js,
 //   * GET /api/forecast/overrides/proposals — the overrides
@@ -95,24 +94,10 @@
 //     Received), the oldest waiting approval order and the link to
 //     #/releases; with no orders it reads "Nothing has been released
 //     to the ERP yet.";
-//   * the "Value by class" card — GET /api/abc, one row per class
-//     (A, B, C): the item-site count, the class's annual value in
-//     whole dollars and its share of the total annual value, plus a
-//     note counting the unclassified item-sites; a failed read removes
-//     the card — no error text, no Retry, no skeleton survives;
-//   * the "Exceptions today" card — GET /api/exceptions, the counts
-//     line, the "<n> new today" line when the answer's counts.new is
-//     a number above 0, up to three of the unacknowledged rows (the
-//     answer's order), the measure line from GET
-//     /api/exceptions/proposals — "AISCP had proposed the answer for
-//     <proposed> of <acknowledged> acknowledgements (<pct>%)" when
-//     acknowledged is above 0, "No acknowledgements measured yet."
-//     when it is 0 — directly before the link, the link to
-//     #/exceptions and the partial-failure note; a failed measure
-//     read leaves the line out — the card renders exactly as
-//     before, no error text, no Retry, no skeleton survives;
-//     a failed list read removes the card — no error text, no
-//     Retry, no skeleton survives;
+//   * Value by class — the abc panel's card; the panel is a module
+//     of its own, app/js/overview-abc.js,
+//   * Exceptions today — the exceptions panel's card; the panel is
+//     a module of its own, app/js/overview-exceptions.js,
 //   * Supply this week — the supply panel's card; the panel is a
 //     module of its own, app/js/overview-supply.js,
 //   * Forecast overrides — the overrides panel's card; the panel
@@ -139,14 +124,16 @@
 // DOM; remove(), which drops the card from the DOM; and load(),
 // which starts the card's read and answers that read's promise.
 // The view lists its panels by name — PANEL_NAMES, today
-// ['supply', 'overrides', 'work', 'grants'] — and holds the
-// attached panels in panelsByRegion, by their region's id:
-// PANEL_NAMES lists the panels in the order their cards stand —
-// the supply panel's card after the "Exceptions today" card, the
-// overrides panel's card after the supply panel's, the work
-// panel's card directly before the attention region, the grants
-// panel's card after the work panel's. At boot, where it ensured
-// the supply card's section, the view calls attachPanels(): it
+// ['abc', 'exceptions', 'supply', 'overrides', 'work', 'grants']
+// — and holds the attached panels in panelsByRegion, by their
+// region's id: PANEL_NAMES lists the panels in the order their
+// cards stand — the abc panel's card after the Released orders
+// card, the exceptions panel's card after the abc panel's, the
+// supply panel's card after the exceptions panel's, the overrides
+// panel's card after the supply panel's, the work panel's card
+// directly before the attention region, the grants panel's card
+// after the work panel's. At boot, where it ensured the supply
+// card's section, the view calls attachPanels(): it
 // looks up each name on
 // window.OverviewPanels and attaches each registered panel in that
 // order with one host object — the view's regionEls and
@@ -169,9 +156,6 @@
   var SUMMARY_PATH = '/api/decisions/summary';
   var LIST_QUERY = 'limit=1000&include_decided=true';
   var RELEASES_PATH = '/api/aggregate/releases';
-  var ABC_PATH = '/api/abc';
-  var EXCEPTIONS_PATH = '/api/exceptions';
-  var EXCEPTIONS_PROPOSALS_PATH = '/api/exceptions/proposals';
   var STOCKOUT_PROPOSALS_PATH = '/api/stockout/proposals';
   var EXCESS_PROPOSALS_PATH = '/api/excess/proposals';
   var DRIFT_ACCEPTANCE_PATH = '/api/drift/decisions/acceptance';
@@ -180,7 +164,7 @@
   // The view's panels, by name: the view looks each up on
   // window.OverviewPanels in this order; a name with no registered
   // panel is left out, and the rest of the view works without it.
-  var PANEL_NAMES = ['supply', 'overrides', 'work', 'grants'];
+  var PANEL_NAMES = ['abc', 'exceptions', 'supply', 'overrides', 'work', 'grants'];
 
   var KINDS = [
     {
@@ -451,12 +435,6 @@
     if (panel) {
       panel.ensure();
     }
-    if (regionId === ABC_REGION_ID) {
-      ensureAbcSection();
-    }
-    if (regionId === EXCEPTIONS_REGION_ID) {
-      ensureExceptionsSection();
-    }
     if (regionId === 'ov-region-tiles') {
       var tiles = '';
       for (var i = 0; i < 3; i++) {
@@ -540,23 +518,6 @@
       work = global.Api.get(RELEASES_PATH).then(function (answer) {
         renderReleases(answer);
       });
-    } else if (regionId === ABC_REGION_ID) {
-      work = global.Api.get(ABC_PATH).then(function (answer) {
-        renderAbc(answer);
-      });
-    } else if (regionId === EXCEPTIONS_REGION_ID) {
-      // The card's measure line: its own read beside the list,
-      // joined in one Promise.all with its own catch that answers
-      // null, so a failed read never fails the card — it only
-      // leaves the line out.
-      work = Promise.all([
-        global.Api.get(EXCEPTIONS_PATH),
-        global.Api.get(EXCEPTIONS_PROPOSALS_PATH).catch(function () {
-          return null;
-        }),
-      ]).then(function (results) {
-        renderExceptions(results[0], results[1]);
-      });
     } else if (regionId === 'ov-attention-body') {
       work = Promise.all([
         global.Api.get(KINDS_BY_KIND.drift.endpoint),
@@ -628,10 +589,6 @@
       var panel = panelsByRegion[regionId];
       if (panel) {
         panel.remove();
-      } else if (regionId === ABC_REGION_ID) {
-        removeAbcSection();
-      } else if (regionId === EXCEPTIONS_REGION_ID) {
-        removeExceptionsSection();
       } else if (regionId === 'ov-region-releases') {
         showReleasesError(error);
       } else {
@@ -654,17 +611,12 @@
     started = true;
     stale = false;
     REGION_IDS.forEach(function (regionId) {
-      // The "Value by class" and "Exceptions today" sections and
-      // the attached panels' regions — the supply panel's and the
-      // overrides panel's, the work panel's and the grants
-      // panel's — are dropped from the DOM when their read fails,
-      // so they are (re)created on every activation.
-      if (
-        regionId === ABC_REGION_ID ||
-        regionId === EXCEPTIONS_REGION_ID ||
-        panelsByRegion[regionId] ||
-        regionEls[regionId]
-      ) {
+      // The attached panels' regions — the abc panel's and the
+      // exceptions panel's, the supply panel's and the overrides
+      // panel's, the work panel's and the grants panel's — are
+      // dropped from the DOM when their read fails, so they are
+      // (re)created on every activation.
+      if (panelsByRegion[regionId] || regionEls[regionId]) {
         loadRegion(regionId);
       }
     });
@@ -688,10 +640,6 @@
       var panel = panelsByRegion[regionId];
       if (panel) {
         panel.remove();
-      } else if (regionId === ABC_REGION_ID) {
-        removeAbcSection();
-      } else if (regionId === EXCEPTIONS_REGION_ID) {
-        removeExceptionsSection();
       } else if (regionEls[regionId]) {
         regionEls[regionId].innerHTML = '';
       }
@@ -1350,354 +1298,6 @@
     region.innerHTML = head + body;
   }
 
-  /* --------------------------- value by class --------------------------- */
-
-  // The "Value by class" card is a load region like the others, but its
-  // failure mode is silent: a failed read — any status, a network error,
-  // or a body without a numeric total_annual_value, counts and an array
-  // of rows — removes the section from the DOM. No error text, no Retry
-  // and no skeleton survive; the next load recreates the section after
-  // the Released orders card. The card shows class aggregates only,
-  // never an item code, and every value is inserted escaped.
-
-  var ABC_REGION_ID = 'ov-region-abc';
-  var ABC_CLASSES = ['A', 'B', 'C'];
-
-  function ensureAbcSection() {
-    var existing = document.getElementById(ABC_REGION_ID);
-    if (existing) {
-      return existing;
-    }
-    var section = document.createElement('section');
-    section.id = ABC_REGION_ID;
-    section.className = 'card ov-abc';
-    section.setAttribute('aria-label', 'Value by class');
-    var releases = document.getElementById('ov-region-releases');
-    if (releases && releases.parentNode) {
-      releases.insertAdjacentElement('afterend', section);
-    } else {
-      var container = document.querySelector('#view-overview .ov');
-      if (container) {
-        var attention = container.querySelector('.ov-attention');
-        if (attention) {
-          attention.insertAdjacentElement('beforebegin', section);
-        } else {
-          container.appendChild(section);
-        }
-      }
-    }
-    regionEls[ABC_REGION_ID] = section;
-    return section;
-  }
-
-  function removeAbcSection() {
-    var section = regionEls[ABC_REGION_ID];
-    regionEls[ABC_REGION_ID] = null;
-    if (section && section.parentNode) {
-      section.parentNode.removeChild(section);
-    }
-  }
-
-  // The answer is usable only with a numeric total_annual_value, a
-  // counts object and an array of rows; anything else fails the region.
-  function abcAnswerValid(answer) {
-    return (
-      !!answer && typeof answer === 'object' &&
-      typeof answer.total_annual_value === 'number' &&
-      isFinite(answer.total_annual_value) &&
-      typeof answer.counts === 'object' && answer.counts !== null &&
-      Array.isArray(answer.rows)
-    );
-  }
-
-  // The class's annual value: the sum of that class's rows' finite
-  // annual_value entries (unclassified and without-money rows add nothing).
-  function abcClassSum(rows, cls) {
-    var sum = 0;
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row || typeof row !== 'object' || row.abc_class !== cls) {
-        continue;
-      }
-      var value = row.annual_value;
-      if (typeof value === 'number' && isFinite(value)) {
-        sum += value;
-      }
-    }
-    return sum;
-  }
-
-  function renderAbc(answer) {
-    if (!abcAnswerValid(answer)) {
-      removeAbcSection();
-      return;
-    }
-    var section = ensureAbcSection();
-    var total = answer.total_annual_value;
-    var bodyRows = ABC_CLASSES.map(function (cls) {
-      var sum = abcClassSum(answer.rows, cls);
-      // total_annual_value 0: the shares read "0%", never a division by zero.
-      var share = total > 0 ? Math.round((sum / total) * 100) : 0;
-      return (
-        '<tr>' +
-          '<td class="ov-abc-class">' + esc(cls) + '</td>' +
-          '<td class="ov-abc-count">' + countLabel(answer.counts[cls]) + '</td>' +
-          '<td class="ov-abc-value">' + moneyLabel(sum) + '</td>' +
-          '<td class="ov-abc-share">' + share + '%</td>' +
-        '</tr>'
-      );
-    }).join('');
-
-    section.innerHTML =
-      '<h2 class="ov-abc-title">Value by class</h2>' +
-      '<table class="ov-abc-table">' +
-        '<colgroup>' +
-          '<col class="ov-abc-col-class"><col class="ov-abc-col-count">' +
-          '<col class="ov-abc-col-value"><col class="ov-abc-col-share">' +
-        '</colgroup>' +
-        '<thead><tr>' +
-          '<th scope="col">Class</th>' +
-          '<th scope="col">Item-sites</th>' +
-          '<th scope="col">Annual value</th>' +
-          '<th scope="col">Share</th>' +
-        '</tr></thead>' +
-        '<tbody>' + bodyRows + '</tbody>' +
-      '</table>' +
-      '<p class="ov-abc-note">' + countLabel(answer.counts.unclassified) +
-        ' item-sites have no class (no demand, no cost or no recommendation).</p>';
-  }
-
-  /* --------------------------- exceptions today ------------------------- */
-
-  // The "Exceptions today" card is a load region like the "Value by
-  // class" card, with the same silent failure: a failed read — any
-  // status, a network error, or a body that is not an object with
-  // numeric counts.high / counts.medium / counts.acknowledged and an
-  // array rows — removes the section from the DOM. No error text, no
-  // Retry and no skeleton survive; the next load recreates the section
-  // after the "Value by class" card, or after the Released orders card
-  // when that card is absent. The card shows the counts line, up to
-  // three of the unacknowledged rows (the answer's order) and the link
-  // to the inbox; every API value is inserted as text. When the
-  // answer's counts.new is a number above 0, the card shows the
-  // "<n> new today" line directly after the counts line; otherwise
-  // there is no such element. The measure line comes from the
-  // card's own read (GET /api/exceptions/proposals) and stands
-  // directly before the link: "AISCP had proposed the answer for
-  // <proposed> of <acknowledged> acknowledgements (<pct>%)" when
-  // acknowledged is above 0, "No acknowledgements measured yet."
-  // when it is 0. A failed measure read — any status, a network
-  // error, or a body that is not an object whose acknowledged and
-  // proposed are finite numbers with proposed no greater than
-  // acknowledged — leaves the line out; the card renders exactly
-  // as without the line.
-
-  var EXCEPTIONS_REGION_ID = 'ov-region-exceptions';
-  var EXCEPTIONS_TOP_LIMIT = 3;
-
-  function ensureExceptionsSection() {
-    var existing = document.getElementById(EXCEPTIONS_REGION_ID);
-    if (existing) {
-      return existing;
-    }
-    var section = document.createElement('section');
-    section.id = EXCEPTIONS_REGION_ID;
-    section.className = 'card ov-exceptions';
-    section.setAttribute('aria-label', 'Exceptions today');
-    // After the "Value by class" card when it is in the DOM, otherwise
-    // after the Released orders card.
-    var abc = document.querySelector('.ov-abc');
-    var anchor = abc && abc.parentNode ? abc : null;
-    if (!anchor) {
-      var releases = document.getElementById('ov-region-releases');
-      anchor = releases && releases.parentNode ? releases : null;
-    }
-    if (anchor) {
-      anchor.insertAdjacentElement('afterend', section);
-    } else {
-      var container = document.querySelector('#view-overview .ov');
-      if (container) {
-        var attention = container.querySelector('.ov-attention');
-        if (attention) {
-          attention.insertAdjacentElement('beforebegin', section);
-        } else {
-          container.appendChild(section);
-        }
-      }
-    }
-    regionEls[EXCEPTIONS_REGION_ID] = section;
-    return section;
-  }
-
-  function removeExceptionsSection() {
-    var section = regionEls[EXCEPTIONS_REGION_ID];
-    regionEls[EXCEPTIONS_REGION_ID] = null;
-    if (section && section.parentNode) {
-      section.parentNode.removeChild(section);
-    }
-  }
-
-  // The answer is usable only with an object counts whose high, medium
-  // and acknowledged entries are finite numbers, and an array of rows;
-  // anything else fails the region.
-  function exceptionsAnswerValid(answer) {
-    if (!answer || typeof answer !== 'object') {
-      return false;
-    }
-    var counts = answer.counts;
-    if (!counts || typeof counts !== 'object') {
-      return false;
-    }
-    return (
-      isMoney(counts.high) &&
-      isMoney(counts.medium) &&
-      isMoney(counts.acknowledged) &&
-      Array.isArray(answer.rows)
-    );
-  }
-
-  // "<title> — <item_code> / <site_code>: <detail>", with the
-  // " — <item_code> / <site_code>" part left out when both codes are
-  // null (the row is not item-specific).
-  function exceptionsRowText(row) {
-    var title = row.title == null ? '' : String(row.title);
-    var detail = row.detail == null ? '' : String(row.detail);
-    var itemCode = row.item_code;
-    var siteCode = row.site_code;
-    if (itemCode == null && siteCode == null) {
-      return title + ': ' + detail;
-    }
-    return (
-      title + ' \u2014 ' +
-      (itemCode == null ? '' : String(itemCode)) + ' / ' +
-      (siteCode == null ? '' : String(siteCode)) + ': ' + detail
-    );
-  }
-
-  // The measure is usable only with an object whose acknowledged and
-  // proposed entries are finite numbers, proposed no greater than
-  // acknowledged; anything else leaves the line out.
-  function exceptionsMeasureValid(measure) {
-    if (!measure || typeof measure !== 'object' || Array.isArray(measure)) {
-      return false;
-    }
-    return (
-      isMoney(measure.acknowledged) &&
-      isMoney(measure.proposed) &&
-      measure.proposed <= measure.acknowledged
-    );
-  }
-
-  // "AISCP had proposed the answer for <proposed> of
-  // <acknowledged> acknowledgements (<pct>%)" — every number through
-  // countLabel, the words the same for a count of 1 — or "No
-  // acknowledgements measured yet." when acknowledged is 0.
-  function exceptionsMeasureText(measure) {
-    if (measure.acknowledged <= 0) {
-      return 'No acknowledgements measured yet.';
-    }
-    var pct = Math.round(100 * measure.proposed / measure.acknowledged);
-    return (
-      'AISCP had proposed the answer for ' +
-      countLabel(measure.proposed) +
-      ' of ' +
-      countLabel(measure.acknowledged) +
-      ' acknowledgements (' +
-      countLabel(pct) +
-      '%)'
-    );
-  }
-
-  function renderExceptions(answer, measure) {
-    if (!exceptionsAnswerValid(answer)) {
-      removeExceptionsSection();
-      return;
-    }
-    var section = ensureExceptionsSection();
-
-    // The top rows: the unacknowledged ones, in the answer's order, up
-    // to EXCEPTIONS_TOP_LIMIT.
-    var topRows = [];
-    for (var i = 0; i < answer.rows.length && topRows.length < EXCEPTIONS_TOP_LIMIT; i++) {
-      var row = answer.rows[i];
-      if (!row || typeof row !== 'object' || row.acknowledged) {
-        continue;
-      }
-      topRows.push(exceptionsRowText(row));
-    }
-
-    // Every API value is inserted as text: the DOM is built node by
-    // node, nothing goes through innerHTML.
-    while (section.firstChild) {
-      section.removeChild(section.firstChild);
-    }
-
-    var title = document.createElement('h2');
-    title.className = 'ov-exceptions-title';
-    title.textContent = 'Exceptions today';
-    section.appendChild(title);
-
-    var countsLine = document.createElement('p');
-    countsLine.className = 'ov-exceptions-counts';
-    countsLine.textContent =
-      countLabel(answer.counts.high) + ' high \u00b7 ' +
-      countLabel(answer.counts.medium) + ' medium \u00b7 ' +
-      countLabel(answer.counts.acknowledged) + ' acknowledged';
-    section.appendChild(countsLine);
-
-    // The "new today" line: directly after the counts line, only when
-    // the answer's counts.new is a number above 0 — a missing or
-    // non-numeric field renders nothing.
-    if (isMoney(answer.counts.new) && answer.counts.new > 0) {
-      var newLine = document.createElement('p');
-      newLine.className = 'ov-exceptions-new';
-      newLine.textContent = countLabel(answer.counts.new) + ' new today';
-      section.appendChild(newLine);
-    }
-
-    if (topRows.length) {
-      var list = document.createElement('ul');
-      list.className = 'ov-exceptions-top';
-      for (var j = 0; j < topRows.length; j++) {
-        var item = document.createElement('li');
-        item.textContent = topRows[j];
-        list.appendChild(item);
-      }
-      section.appendChild(list);
-    } else {
-      var none = document.createElement('p');
-      none.className = 'ov-exceptions-none';
-      none.textContent = 'Nothing waiting.';
-      section.appendChild(none);
-    }
-
-    // The measure line, directly before the link: the card's own
-    // read's answer, set as text like the rest of the card. A
-    // failed read — a null catch or a not-usable body — leaves
-    // the line out; the card renders exactly as without it.
-    if (exceptionsMeasureValid(measure)) {
-      var measureLine = document.createElement('p');
-      measureLine.className = 'ov-exceptions-measure';
-      measureLine.setAttribute('data-testid', 'ov-exceptions-measure');
-      measureLine.textContent = exceptionsMeasureText(measure);
-      section.appendChild(measureLine);
-    }
-
-    var open = document.createElement('a');
-    open.className = 'ov-exceptions-open';
-    open.setAttribute('href', '#/exceptions');
-    open.textContent = 'Open the inbox';
-    section.appendChild(open);
-
-    var sourcesFailed = Array.isArray(answer.sources_failed) ? answer.sources_failed : [];
-    if (sourcesFailed.length) {
-      var partial = document.createElement('p');
-      partial.className = 'ov-exceptions-partial';
-      partial.textContent = 'Some signals could not be read.';
-      section.appendChild(partial);
-    }
-  }
-
   /* -------------------------------- boot -------------------------------- */
 
   (function boot() {
@@ -1707,23 +1307,19 @@
         regionEls[regionId] = regionEl;
       }
     });
-    // The "Value by class" and "Exceptions today" cards and the
-    // attached panels' sections — the supply panel's and the
-    // overrides panel's, the work panel's and the grants panel's —
+    // The six cards — the "Value by class" card, the "Exceptions
+    // today" card, the supply panel's card, the overrides panel's
+    // card, the work panel's card and the grants panel's card —
     // are not in the markup: they are created after the Released
-    // orders card (the supply card after the exceptions card, where
-    // that card would stand when its read failed; the overrides
-    // card after the supply card, where that card would stand when
-    // its read failed; the work panel's card directly before the
+    // orders card (the abc panel's card there, the exceptions
+    // panel's card after it, where that card would stand when its
+    // read failed; the supply card after the exceptions card, where
+    // that card would stand when its read failed; the overrides card
+    // after the supply card, where that card would stand when its
+    // read failed; the work panel's card directly before the
     // attention region, the grants panel's card after the work
     // panel's, or appended to .ov without it) and again after any
-    // failed read removed them (see
-    // ensureAbcSection / removeAbcSection,
-    // ensureExceptionsSection / removeExceptionsSection,
-    // attachPanels for the supply, overrides, work and grants
-    // cards).
-    ensureAbcSection();
-    ensureExceptionsSection();
+    // failed read removed them (see attachPanels).
     attachPanels();
 
     var appEl = document.getElementById('app');

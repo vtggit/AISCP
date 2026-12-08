@@ -114,28 +114,10 @@
 // also carry lineMarks(), which answers the plan rows' marks — null
 // when there are none, else a function that takes a plan line and
 // answers the row's note element, or the empty string for a line no
-// suggestion receives at. The view lists its panels by name —
-// PANEL_NAMES, today ['transfers'] — and at boot, once it has found
-// #orders-root and before it adds its listeners, attaches each
-// registered panel in that order with one host object: the view's
-// state (the panel's fields live there), render, wholeDollars,
-// linesWord, EM_DASH, MIDDLE_DOT and ROLE_ADMIN — a name with no
-// registered panel, or a panel without the four functions, is left
-// out, and the rest of the screen works without it. The view keeps
-// the attached transfers panel as transfersPanel when it also has
-// lineMarks, null otherwise. shellHtml adds panelsHtml() — each
-// attached panel's render(), in order — where the transfer
-// suggestions section used to sit, under the same condition (a
-// landed plan answer, no load error); groupsHtml takes its marks
-// from transfersPanel.lineMarks(), or null when transfersPanel is
-// null; lineHtml asks the marks for the row's note — marks(line),
-// the empty string when the marks are null — and the row carries
-// data-transfer="true" when the note is not empty, which
-// quantityHtml appends as it is in the Quantity cell. reset() calls
-// resetPanels(), each attached panel's reset(), in order, right
-// before its render(), and the root's click handler gives the target
-// to each attached panel's click(target), in order, where it handled
-// the section's four buttons, stopping when one answers true.
+// suggestion receives at — load(), the panel's own read beside the
+// plan's, and groupBadge(group), the badge of one supplier block's
+// head. The view lists its panels by name — PANEL_NAMES, today
+// ['risk', 'transfers'] — and at boot, once it has found #orders-root and before it adds its listeners, attaches each registered panel in that order with one host object: the view's state (the panel's fields live there), render, hasSupplier, wholeDollars, linesWord, EM_DASH, MIDDLE_DOT and ROLE_ADMIN — a name with no registered panel, or a panel without the four functions, is left out, and the rest of the screen works without it. The view keeps the attached transfers panel as transfersPanel when it also has lineMarks, null otherwise — it looks the panel up by its name, never by its place among the panels that registered. load() calls loadPanels(), which calls load() on each attached panel that has one, in the panel order, where the risk read used to go; panelBadgesHtml(group) joins groupBadge(group) over each attached panel that has one, in the panel order, and groupHtml puts it in the block's head, after the vendor code, where the risk badge used to sit. shellHtml adds panelsHtml() — each attached panel's render(), in order — where the transfer suggestions section used to sit, under the same condition (a landed plan answer, no load error); groupsHtml takes its marks from transfersPanel.lineMarks(), or null when transfersPanel is null; lineHtml asks the marks for the row's note — marks(line), the empty string when the marks are null — and the row carries data-transfer="true" when the note is not empty, which quantityHtml appends as it is in the Quantity cell. reset() calls resetPanels(), each attached panel's reset(), in order, right before its render(), and the root's click handler gives the target to each attached panel's click(target), in order, where it handled the section's four buttons, stopping when one answers true.
 //
 // The "Download CSV" button (issue #876): in the bar, next to
 // Refresh ([data-testid="orders-download"]), shown only while a
@@ -164,26 +146,10 @@
 // due of 1 day (it read "in 1 days"); "Now" for 0 and "in <n>
 // days" otherwise.
 //
-// The supplier risk badge (issue #1060): whenever the screen
-// fetches GET /api/supply-plan it sends one GET
-// /api/supplier-risk beside it, through app/js/api.js, under its
-// own request-sequence guard — a late answer from an older fetch or
-// from before sign-out is dropped, and sign-out clears it. The
-// supply-plan read, its order and its count are unchanged. In a
-// supplier block's head (.op-supplier-head), after the title and
-// the vendor code, a span ([data-testid="orders-supplier-risk"],
-// class op-supplier-risk) shows when the risk answer rates that
-// block's supplier_code "high" or "medium": it reads "High risk"
-// with the class is-high or "Medium risk" with is-medium, and its
-// title lists the true signs — Late deliveries, Variable lead
-// times, Only supplier of <N> item(s), the word item when N is 1 —
-// joined by a comma and a space. A supplier rated "low", one
-// missing from the answer, the block without supplier terms, a
-// failed or malformed risk answer, and the time before the answer
-// arrives all show no badge; the block's title, vendor code,
-// totals and lines are exactly as before. Every value is escaped,
-// and the screen sends no new POST, PUT or DELETE (the release flow
-// is untouched).
+// The supplier risk badge is the view's risk panel: a module of its
+// own, app/js/orders-risk.js (loaded right before this view),
+// registered on window.OrdersPanels under the name "risk"; that
+// module's header describes it.
 //
 // The supplier reason (issue #1077): a plan line whose
 // supplier_reason is a non-empty string shows it in its Why cell
@@ -310,7 +276,6 @@
   'use strict';
 
   var LIST_PATH = '/api/supply-plan';
-  var RISK_PATH = '/api/supplier-risk';
   var ROOT_ID = 'orders-root';
   var VIEW_ID = 'view-orders';
   var APP_ID = 'app';
@@ -331,7 +296,7 @@
   // The names of the view's panels, in the order they render: the
   // view looks each up on window.OrdersPanels at boot and leaves out
   // a name with no registered panel.
-  var PANEL_NAMES = ['transfers'];
+  var PANEL_NAMES = ['risk', 'transfers'];
 
   var TOP_UPS_PATH = '/api/supply-plan/top-ups';
   var TOP_UPS_TITLE = 'Suggested top-ups';
@@ -407,8 +372,6 @@
     // admin ticked in the block's top-ups table, surviving a full
     // re-render
     chosenTopUps: Object.create(null),
-    risk: null, // the newest valid supplier-risk answer
-    riskLoading: false, // a risk fetch is out
     topUps: null, // the newest valid top-ups answer
     topUpsLoading: false, // a top-ups fetch is out
     topUpsError: null, // the newest failed top-ups read's message
@@ -420,10 +383,6 @@
   // answer still out the door, so it can neither render into the
   // fresh session's state nor flip its buttons.
   var releaseGen = 0;
-  // The supplier-risk sequence: a reset (sign-out) or a newer plan
-  // read invalidates a risk answer still out the door, so it can
-  // neither render into the fresh state nor badge a stale block.
-  var riskSeq = 0;
   // The top-ups sequence: a reset (sign-out) or a newer plan read
   // invalidates a top-ups answer still out the door, so it can
   // neither render into the fresh state nor table a stale block.
@@ -589,124 +548,10 @@
         render();
       }
     );
-    loadRisk(); // one risk read beside the plan read, its own guard
+    loadPanels(); // each attached panel's own read, beside the plan read
   }
 
-  /* --------------------------- supplier risk --------------------------- */
-
-  // A well-formed risk answer: an object (never an array or a bare
-  // value) with a suppliers array. Anything else is a failed read —
-  // the blocks keep rendering, without badges.
-  function riskAnswerValid(payload) {
-    return (
-      payload &&
-      typeof payload === 'object' &&
-      !Array.isArray(payload) &&
-      Array.isArray(payload.suppliers)
-    );
-  }
-
-  // The risk read: one GET /api/supplier-risk per plan read, under
-  // its own request-sequence guard — a late answer from an older
-  // read or from before sign-out is dropped. A failed or malformed
-  // answer clears the stored answer (no badge), without a page
-  // error; the plan itself is never touched by it.
-  function loadRisk() {
-    riskSeq += 1;
-    var mySeq = riskSeq;
-    state.riskLoading = true;
-    global.Api.get(RISK_PATH).then(
-      function (payload) {
-        if (mySeq !== riskSeq) {
-          return; // an older read or the sign-out: this answer is stale
-        }
-        state.riskLoading = false;
-        state.risk = riskAnswerValid(payload) ? payload : null;
-        render();
-      },
-      function () {
-        if (mySeq !== riskSeq) {
-          return;
-        }
-        state.riskLoading = false;
-        state.risk = null;
-        render();
-      }
-    );
-  }
-
-  // The entry's sole-source count as a whole number: the answer
-  // carries it as a number or a numeric string; 0 when it carries no
-  // usable figure.
-  function riskSoleSourceItems(entry) {
-    var items = entry.sole_source_items;
-    if (typeof items === 'string') {
-      items = items === '' ? NaN : Number(items);
-    }
-    if (!isNumber(items)) {
-      return 0;
-    }
-    return Math.round(items);
-  }
-
-  // The entry's true signs in display order — the late sign, the
-  // variable sign and the sole-source sign with its count (the word
-  // item singular when the count is 1); an empty list with no sign.
-  function riskSigns(entry) {
-    var signs = [];
-    if (entry.late === true) {
-      signs.push('Late deliveries');
-    }
-    if (entry.variable === true) {
-      signs.push('Variable lead times');
-    }
-    if (entry.sole_source === true) {
-      var items = riskSoleSourceItems(entry);
-      signs.push('Only supplier of ' + items + (items === 1 ? ' item' : ' items'));
-    }
-    return signs;
-  }
-
-  // The badge of one supplier block: nothing for the block without
-  // supplier terms, before a valid risk answer has landed, for a
-  // supplier missing from the answer or rated "low" — and "High
-  // risk" (is-high) or "Medium risk" (is-medium) when the answer
-  // rates the block's supplier_code high or medium, its title the
-  // true signs joined by a comma and a space.
-  function supplierRiskBadgeHtml(group) {
-    if (!hasSupplier(group) || !riskAnswerValid(state.risk)) {
-      return '';
-    }
-    var code = group.supplier_code;
-    var suppliers = state.risk.suppliers;
-    for (var i = 0; i < suppliers.length; i++) {
-      var entry = suppliers[i];
-      if (!entry || typeof entry !== 'object') {
-        continue; // a malformed entry never breaks the blocks
-      }
-      var entryCode = entry.supplier_code;
-      if (entryCode === null || entryCode === undefined) {
-        continue;
-      }
-      if (String(entryCode) !== String(code)) {
-        continue;
-      }
-      if (entry.risk !== 'high' && entry.risk !== 'medium') {
-        return ''; // rated low (or unrateable): no badge
-      }
-      var level =
-        entry.risk === 'high'
-          ? { text: 'High risk', cls: 'is-high' }
-          : { text: 'Medium risk', cls: 'is-medium' };
-      return (
-        '<span class="op-supplier-risk ' + level.cls + '" data-testid="orders-supplier-risk"' +
-        ' title="' + esc(riskSigns(entry).join(', ')) + '">' +
-        esc(level.text) +
-        '</span>'
-      );
-    }
-    return '';
-  }
+  /* ------------------------- supplier minimums ------------------------- */
 
   // The group's usable minimum, or NaN: a number or a numeric
   // string; null, blank or non-numeric values never do.
@@ -1180,22 +1025,33 @@
 
   /* ------------------------------ panels ------------------------------ */
 
+  // The registered panel of one name: the object window.OrdersPanels
+  // carries under that name when it has the four functions the view
+  // attaches — attach, render, reset and click — and null otherwise.
+  function panelNamed(name) {
+    var registry = window.OrdersPanels;
+    var panel = registry && registry[name];
+    if (
+      !panel ||
+      typeof panel.attach !== 'function' ||
+      typeof panel.render !== 'function' ||
+      typeof panel.reset !== 'function' ||
+      typeof panel.click !== 'function'
+    ) {
+      return null;
+    }
+    return panel;
+  }
+
   // The screen's panels, by name in the view's panel order: a name
   // with no registered panel, or a panel without the four functions
-  // the view attaches — attach, render, reset and click — is left
-  // out, and the rest of the screen works without it.
+  // the view attaches, is left out, and the rest of the screen works
+  // without it.
   function panels() {
     var found = [];
-    var registry = window.OrdersPanels;
     for (var i = 0; i < PANEL_NAMES.length; i++) {
-      var panel = registry && registry[PANEL_NAMES[i]];
-      if (
-        panel &&
-        typeof panel.attach === 'function' &&
-        typeof panel.render === 'function' &&
-        typeof panel.reset === 'function' &&
-        typeof panel.click === 'function'
-      ) {
+      var panel = panelNamed(PANEL_NAMES[i]);
+      if (panel) {
         found.push(panel);
       }
     }
@@ -1205,14 +1061,15 @@
   // At boot, once the root is found and before the view's listeners:
   // attach each registered panel in the panel order with one host
   // object — the view's state (the panel's fields live there),
-  // render, wholeDollars, linesWord, EM_DASH, MIDDLE_DOT and
-  // ROLE_ADMIN — and keep the attached transfers panel, when it also
-  // carries lineMarks, as transfersPanel.
+  // render, hasSupplier, wholeDollars, linesWord, EM_DASH, MIDDLE_DOT
+  // and ROLE_ADMIN — and keep the attached transfers panel, looked up
+  // by its name, as transfersPanel when it also carries lineMarks.
   function attachPanels() {
     transfersPanel = null;
     var host = {
       state: state,
       render: render,
+      hasSupplier: hasSupplier,
       wholeDollars: wholeDollars,
       linesWord: linesWord,
       EM_DASH: EM_DASH,
@@ -1222,9 +1079,10 @@
     var found = panels();
     for (var i = 0; i < found.length; i++) {
       found[i].attach(host);
-      if (PANEL_NAMES[i] === 'transfers' && typeof found[i].lineMarks === 'function') {
-        transfersPanel = found[i];
-      }
+    }
+    var transfers = panelNamed('transfers');
+    if (transfers && typeof transfers.lineMarks === 'function') {
+      transfersPanel = transfers;
     }
   }
 
@@ -1247,6 +1105,32 @@
     for (var i = 0; i < found.length; i++) {
       found[i].reset();
     }
+  }
+
+  // Each attached panel's load, in the panel order, on each panel
+  // that has one: the panels' own reads beside the plan's, each
+  // under its own guard.
+  function loadPanels() {
+    var found = panels();
+    for (var i = 0; i < found.length; i++) {
+      if (typeof found[i].load === 'function') {
+        found[i].load();
+      }
+    }
+  }
+
+  // Each attached panel's badge for one supplier group, in the panel
+  // order, over each panel that has groupBadge: the joined badges,
+  // the empty string while no panel badges the group.
+  function panelBadgesHtml(group) {
+    var found = panels();
+    var html = '';
+    for (var i = 0; i < found.length; i++) {
+      if (typeof found[i].groupBadge === 'function') {
+        html += found[i].groupBadge(group);
+      }
+    }
+    return html;
   }
 
   /* ------------------------------ release ------------------------------ */
@@ -1888,7 +1772,7 @@
       '<header class="op-supplier-head">' +
       '<h2 class="op-supplier-title">' + esc(heading) + '</h2>' +
       (vendor ? '<span class="op-supplier-vendor">' + esc(vendor) + '</span>' : '') +
-      supplierRiskBadgeHtml(group) +
+      panelBadgesHtml(group) +
       supplierShortBadgeHtml(group) +
       '</header>' +
       '<p class="op-supplier-totals" data-testid="orders-supplier-totals">' +
@@ -2327,7 +2211,6 @@
   function reset() {
     seq += 1; // any answer still out the door belongs to a past session
     releaseGen += 1; // any release answer out the door belongs to a past session
-    riskSeq += 1; // any risk answer out the door belongs to a past session
     topUpsSeq += 1; // any top-ups answer out the door belongs to a past session
     state.data = null;
     state.loading = false;
@@ -2337,8 +2220,6 @@
     state.release = Object.create(null);
     state.chosenTopUps = Object.create(null); // the ticks are the session's
     topUpsPrev = null; // the previous answer is the session's
-    state.risk = null;
-    state.riskLoading = false;
     state.topUps = null;
     state.topUpsLoading = false;
     state.topUpsError = null;

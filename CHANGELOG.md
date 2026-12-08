@@ -618,6 +618,8 @@ code is the authority for details.
 - The Releases view's Transfer orders section now lives in its own panel module (#1892).
 - The Overview's "Value by class" and "Exceptions today" cards are now panel modules loaded separately
   from the view (#1918).
+- The Work queue's detail pane now delivers its Proposed remedy, Proposed action, service level and
+  Order quantity sections through registered panel modules rather than inline in the view (#1920).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

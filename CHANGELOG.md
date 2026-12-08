@@ -620,6 +620,8 @@ code is the authority for details.
   from the view (#1918).
 - The Work queue's detail pane now delivers its Proposed remedy, Proposed action, service level and
   Order quantity sections through registered panel modules rather than inline in the view (#1920).
+- The S&OP review's Sign-offs section is now a separate panel module, loaded before the view and
+  registered as the history panel (#1922).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

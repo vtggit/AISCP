@@ -29,59 +29,36 @@
 //     and rank, the item code (its description, when listed, on the
 //     line under the code) and site, two figure tiles, a Why block
 //     (a one-sentence reason, the inputs as a single-column key/value
-//     list, the arithmetic in monospace), a service level line for a
-//     Reorder point row whose API data carries a finite service level
-//     (the level × 100 with up to two decimals and trailing zeros
-//     dropped, plus the class source when the row names one — built
-//     from the row's own data, no extra request), an Order quantity
-//     block for a Reorder point row whose API data carries a
-//     recommended order quantity (the quantity with its days of
-//     cover, the recommended max, the ERP's current order quantity
-//     and max, the basis line and the arithmetic — built from the
-//     row's own data, no extra request), a Proposed remedy section
-//     for a Stockout risk row whose data carries a `remedy` key and a
-//     Proposed action section for an Excess and dead stock row whose
-//     data carries a `remedy` key (each directly after the Why block
-//     and before the Decision block — built from the row's own data,
-//     no extra request; see below) and a Decision block with the
-//     row's decision history, newest first.
+//     list, the arithmetic in monospace), the reorder panel's section
+//     (app/js/queue-reorder.js): a service level line for a Reorder
+//     point row whose API data carries a finite service level (the
+//     level × 100 with up to two decimals and trailing zeros dropped,
+//     plus the class source when the row names one — built from the
+//     row's own data, no extra request), an Order quantity block for
+//     a Reorder point row whose API data carries a recommended order
+//     quantity (the quantity with its days of cover, the recommended
+//     max, the ERP's current order quantity and max, the basis line
+//     and the arithmetic — built from the row's own data, no extra
+//     request), and the remedy panel's section (app/js/queue-remedy.js):
+//     a Proposed remedy section for a Stockout risk row whose data
+//     carries a `remedy` key and a Proposed action section for an
+//     Excess and dead stock row whose data carries a `remedy` key
+//     (each directly after the Why block and before the Decision
+//     block — built from the row's own data, no extra request; see
+//     below), and a Decision block with the row's decision history,
+//     newest first.
 //
-// The "Proposed remedy" section of the detail pane (issue #1315):
-// for a selected Stockout risk row whose data carries a `remedy` key,
-// directly after the Why block and before the Decision block — built
-// from the row's own data, no request. The proposal line starts with
-// the label of the matching action button: "Expedite: order
-// <order_nbr> line <line_nbr> from <supplier>, <units> units expected
-// <expected_on>.", "Transfer: <units> units from site <from_site>."
-// or "Raise order: <units> units from <supplier>, order by
-// <order_by>.": <supplier> the supplier_name, else the supplier_code
-// (the " from <supplier>" part left out when both are missing),
-// <units> whole units with thousands separators the way the queue
-// writes units elsewhere; the reason line shows the remedy's reason.
-// A remedy that is null, not an object, or of any other kind shows
-// the section with the single line "No remedy proposed."; a row
-// without the key (an older server) shows no section, and the
-// Reorder points and Excess tabs never show one. Every value from
-// the API is HTML-escaped and a missing code or date reads as an em
-// dash. The section presses or changes no action button — the
-// decision is unchanged.
+// The remedy panel's section of the detail pane: the "Proposed
+// remedy" section of the Stockout risk tab and the "Proposed action"
+// section of the Excess and dead stock tab — the remedy panel,
+// app/js/queue-remedy.js, registered on window.QueuePanels as
+// "remedy". The module's header describes its sections.
 //
-// The "Proposed action" section of the detail pane (issue #1335):
-// for a selected Excess and dead stock row whose data carries a
-// `remedy` key, directly after the Why block and before the Decision
-// block — built from the row's own data, no request. The proposal
-// line reads the label of the matching action button, followed by a
-// full stop: "Stop replenishing.", "Reduce." or "Dispose."; the
-// reason line shows the remedy's reason. A remedy that is null, not
-// an object, or of a kind other than the three excess actions shows
-// the section with the single line "No action proposed."; a row
-// without the key (an older server) shows no section, and the
-// Reorder points and Stockout risk tabs never show one (the
-// stockout "Proposed remedy" section is exactly as today). Every
-// value from the API is HTML-escaped. The section reuses the
-// stockout section's classes (q-remedy and friends), so
-// app/css/queue.css needs no change, and it presses or changes no
-// action button — the decision is unchanged.
+// The reorder panel's section of the detail pane: the service level
+// line and the Order quantity block of the Reorder points tab — the
+// reorder panel, app/js/queue-reorder.js, registered on
+// window.QueuePanels as "reorder". The module's header describes its
+// sections.
 //
 // The list cut line (issue #1600): the server lists at most 1,000
 // rows per list, so a list whose answer is an array of exactly 1,000
@@ -140,21 +117,26 @@
 //
 // Panels: the detail pane's sections the view no longer draws itself,
 // one module of its own each, registered on window.QueuePanels under
-// their names. The view lists its panels by name — PANEL_NAMES, today
-// ['draftPo'] — and at boot, right after it adds the root's three
-// listeners, calls attachPanels(): it looks up each name on
-// window.QueuePanels and attaches each registered panel in that order
-// with one host object — the view's rootEl, render and selectedRow,
-// and two functions, isAdmin() answering state.isAdmin and kind()
-// answering state.kind; a name with no registered panel, or a panel
-// without the seven functions attach, render, load, clear, reset,
-// click and input, is left out, and the rest of the view works
-// without it. The view calls the attached panels, in that order,
-// where it handled the section: renderDetail puts each panel's
-// render() after the decision block, where it put the section;
-// resolveSelection, selectFirstVisible and selectRow call each
-// panel's load(item, site) with the selected row's codes, where they
-// called the section's prefill; with no row to select,
+// their names. The view lists its panels by name — PANEL_NAMES,
+// ['remedy', 'reorder', 'draftPo'] — and at boot, right after it adds
+// the root's three listeners, calls attachPanels(): it looks up each
+// name on window.QueuePanels and attaches each registered panel in
+// that order with one host object — the view's rootEl, render,
+// selectedRow and coverValue, and three functions, isAdmin()
+// answering state.isAdmin, kind() answering state.kind and
+// actionButtonLabel(value) answering the selected kind's action
+// button's label for value; a name with no registered panel, or a
+// panel without the seven functions attach, render, load, clear,
+// reset, click and input, is left out, and the rest of the view
+// works without it. The view keeps the attached panels in order,
+// attachedPanels, and by name, attachedPanelsByName, and calls them,
+// in that order, where it handled the section: renderDetail places
+// each panel's section through panelHtml(name) as below —
+// panelHtml('remedy') and then panelHtml('reorder') between the Why
+// block and the Decision block, and panelHtml('draftPo') after the
+// Decision block; resolveSelection, selectFirstVisible and selectRow
+// call each panel's load(item, site) with the selected row's codes,
+// where they called the section's prefill; with no row to select,
 // selectFirstVisible calls each panel's clear(), where it blanked the
 // section's state; reset calls each panel's reset(), where it blanked
 // the section's state; onRootClick offers the clicked button to each
@@ -213,7 +195,7 @@
   // The view's panels, by name: the view looks each up on
   // window.QueuePanels in this order; a name with no registered
   // panel is left out, and the rest of the view works without it.
-  var PANEL_NAMES = ['draftPo'];
+  var PANEL_NAMES = ['remedy', 'reorder', 'draftPo'];
 
   var KINDS = [
     {
@@ -322,9 +304,11 @@
 
   var rootEl = null;
 
-  // The panels attachPanels attached at boot, in PANEL_NAMES order:
-  // the view calls them where it handled the section.
+  // The panels attachPanels attached at boot, in PANEL_NAMES order,
+  // and again under their names: the view calls them where it
+  // handled the section.
   var attachedPanels = [];
+  var attachedPanelsByName = {};
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -370,28 +354,6 @@
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     });
-  }
-
-  // The annual holding rate as a percent: 0.25 -> "25%", 0.253 ->
-  // "25.3%" (up to two decimals — a rate is a fraction, never whole
-  // dollars). null/undefined renders as an em dash.
-  function holdingRatePercent(value) {
-    if (!isMoney(value)) {
-      return '\u2014';
-    }
-    return (value * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%';
-  }
-
-  // A service level as a percent: 0.95 -> "95%", 0.9999 ->
-  // "99.99%" (the level × 100, up to two decimals, trailing zeros
-  // dropped). A level is a fraction, never whole dollars.
-  // null/undefined/non-finite returns null — no service level to
-  // show at all then.
-  function serviceLevelPercent(value) {
-    if (!isMoney(value)) {
-      return null;
-    }
-    return (value * 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + '%';
   }
 
   // The "#" column of the list pane: the rank number for ranked rows.
@@ -1206,319 +1168,11 @@
           basisLines(state.kind, row) +
           '<pre class="q-arithmetic">' + esc(row.arithmetic || '') + '</pre>' +
         '</section>' +
-        remedyHtml(row) +
-        excessRemedyHtml(row) +
-        serviceLevelHtml(row) +
-        orderQuantityHtml(row) +
+        panelHtml('remedy') +
+        panelHtml('reorder') +
         renderDecisionBlock(row, badge) +
-        renderPanels() +
+        panelHtml('draftPo') +
       '</div>'
-    );
-  }
-
-  // The service level line of the Reorder points tab: a <p>
-  // directly after the Why block (before the Order quantity block)
-  // for a selected row whose API data carries a finite service_level
-  // — "Service level <percent>". The source is named only when it is
-  // one of the class levels: " · class A level" when the row's
-  // service_level_source is class-sourced and its abc_class is an
-  // A, B or C, " · class C, single level" when it is single-sourced —
-  // nothing more otherwise. No element at all — a null or absent
-  // service level, and the Excess and Stockout tabs. Built from the
-  // row's own data: the queue makes no request for it.
-  function serviceLevelHtml(row) {
-    if (state.kind !== 'drift') {
-      return '';
-    }
-    var percent = serviceLevelPercent(row.service_level);
-    if (percent === null) {
-      return '';
-    }
-    var source = row.service_level_source;
-    if (!source || typeof source !== 'object' || Array.isArray(source)) {
-      source = null;
-    }
-    var abcClass = source ? source.abc_class : null;
-    var suffix = '';
-    if (abcClass === 'A' || abcClass === 'B' || abcClass === 'C') {
-      if (source.source === 'class') {
-        suffix = ' \u00b7 class ' + abcClass + ' level';
-      } else if (source.source === 'single') {
-        suffix = ' \u00b7 class ' + abcClass + ', single level';
-      }
-    }
-    return '<p class="q-service-level">' + esc('Service level ' + percent + suffix) + '</p>';
-  }
-
-  // The "Order quantity" block of the Reorder points tab: it renders
-  // directly after the Why block, for a selected Reorder point row whose
-  // API data carries a non-null `order_quantity` object, and nothing at
-  // all (no element) otherwise — a null or absent order quantity, and
-  // the Excess and Stockout tabs. It is built entirely from the row's
-  // own data: the queue makes no request for it. The facts, in order —
-  // the recommended quantity with its days of cover, the recommended
-  // max (the recommended reorder point plus the quantity), the ERP's
-  // current order quantity and max (an em dash when the ERP has no
-  // value) — then the basis line (the economic order quantity's inputs,
-  // or the 30-days-of-demand assumption, plus which clamp held) and the
-  // order-quantity arithmetic in monospace.
-  function orderQuantityHtml(row) {
-    if (state.kind !== 'drift') {
-      return '';
-    }
-    var oq = row.order_quantity;
-    if (!oq || typeof oq !== 'object' || Array.isArray(oq)) {
-      return '';
-    }
-    var basisText;
-    if (oq.basis === 'eoq') {
-      basisText =
-        'Economic order quantity at ' +
-        moneyLabel(oq.order_cost) +
-        ' an order and ' +
-        holdingRatePercent(oq.holding_rate) +
-        ' a year holding cost.';
-    } else if (oq.basis === 'assumed_30_days') {
-      basisText = 'No unit cost on record: 30 days of demand is assumed.';
-    } else {
-      basisText = '';
-    }
-    if (oq.clamped === 'min_cover') {
-      basisText += ' Held at the 7-day minimum.';
-    } else if (oq.clamped === 'max_cover') {
-      basisText += ' Held at the 365-day maximum.';
-    }
-    return (
-      '<section class="q-orderqty" aria-label="Order quantity">' +
-        '<h3>Order quantity</h3>' +
-        '<dl class="q-oq-facts">' +
-          '<div class="q-oq-fact">' +
-            '<dt>Recommended order quantity</dt>' +
-            '<dd>' +
-            esc(
-              unitCount(oq.order_quantity_units) +
-                ' units \u00b7 ' +
-                coverValue(oq.cover_days) +
-                ' days of cover'
-            ) +
-            '</dd>' +
-          '</div>' +
-          '<div class="q-oq-fact">' +
-            '<dt>Recommended max</dt>' +
-            '<dd>' + esc(unitCount(oq.recommended_max_units) + ' units') + '</dd>' +
-          '</div>' +
-          '<div class="q-oq-fact">' +
-            '<dt>ERP order quantity</dt>' +
-            '<dd>' + esc(unitCount(oq.current_order_qty)) + '</dd>' +
-          '</div>' +
-          '<div class="q-oq-fact">' +
-            '<dt>ERP max</dt>' +
-            '<dd>' + esc(unitCount(oq.current_max_qty)) + '</dd>' +
-          '</div>' +
-        '</dl>' +
-        (basisText
-          ? '<p class="q-oq-basis">' + esc(basisText) + '</p>'
-          : '') +
-        '<pre class="q-oq-arithmetic">' + esc(oq.arithmetic || '') + '</pre>' +
-      '</section>'
-    );
-  }
-
-  // A remedy's text value, or an em dash when it is missing: a
-  // missing code or date reads as an em dash, the way the queue
-  // writes every other missing figure.
-  function remedyValue(value) {
-    if (value == null) {
-      return '\u2014';
-    }
-    return String(value);
-  }
-
-  // The remedy's supplier reading: the supplier_name when it is a
-  // non-empty string, else the supplier_code; null when both are
-  // missing — the " from <supplier>" part of the line is left out
-  // then.
-  function remedySupplier(remedy) {
-    var name = remedy.supplier_name;
-    if (typeof name === 'string' && name !== '') {
-      return name;
-    }
-    var code = remedy.supplier_code;
-    if (typeof code === 'string' && code !== '') {
-      return code;
-    }
-    return null;
-  }
-
-  // The proposal line's text (issue #1315): it starts with the label
-  // of the matching action button — "Expedite: order <order_nbr> line
-  // <line_nbr> from <supplier>, <units> units expected
-  // <expected_on>.", "Transfer: <units> units from site
-  // <from_site>." or "Raise order: <units> units from <supplier>,
-  // order by <order_by>.". <supplier> is the supplier_name, else the
-  // supplier_code (the " from <supplier>" part left out when both are
-  // missing); <units> is whole units with thousands separators, the
-  // way the queue writes units elsewhere. null for a remedy of any
-  // other kind — the section then shows "No remedy proposed.".
-  function remedyProposalText(remedy) {
-    var meta = kindMeta(state.kind);
-    var label = actionLabelForValue(meta, remedy.kind);
-    if (label === '') {
-      return null;
-    }
-    var supplier = remedySupplier(remedy);
-    var fromSupplier = supplier === null ? '' : ' from ' + supplier;
-    if (remedy.kind === 'expedite') {
-      return (
-        label +
-        ': order ' +
-        remedyValue(remedy.order_nbr) +
-        ' line ' +
-        remedyValue(remedy.line_nbr) +
-        fromSupplier +
-        ', ' +
-        unitCount(remedy.units) +
-        ' units expected ' +
-        remedyValue(remedy.expected_on) +
-        '.'
-      );
-    }
-    if (remedy.kind === 'transfer') {
-      return (
-        label +
-        ': ' +
-        unitCount(remedy.units) +
-        ' units from site ' +
-        remedyValue(remedy.from_site) +
-        '.'
-      );
-    }
-    return (
-      label +
-      ': ' +
-      unitCount(remedy.units) +
-      ' units' +
-      fromSupplier +
-      ', order by ' +
-      remedyValue(remedy.order_by) +
-      '.'
-    );
-  }
-
-  // The "Proposed remedy" section of the detail pane (issue #1315):
-  // for a selected Stockout risk row whose data carries a `remedy`
-  // key, directly after the Why block and before the Decision block.
-  // The heading reads "Proposed remedy" (the section's aria-label for
-  // assistive technology); the proposal line and the remedy's reason
-  // follow, every value from the API HTML-escaped. A `remedy` that is
-  // null, not an object, or of any other kind shows the section with
-  // the single line "No remedy proposed." and no proposal or reason
-  // line; a row without the key (an older server) shows no section,
-  // and the Reorder points and Excess tabs never show one. Built from
-  // the row's own data — the queue makes no request for it — and the
-  // section presses or changes no action button.
-  function remedyHtml(row) {
-    if (
-      state.kind !== 'stockout' ||
-      !row ||
-      typeof row !== 'object' ||
-      Array.isArray(row)
-    ) {
-      return '';
-    }
-    if (!Object.prototype.hasOwnProperty.call(row, 'remedy')) {
-      return '';
-    }
-    var remedy = row.remedy;
-    var proposal =
-      remedy && typeof remedy === 'object' && !Array.isArray(remedy)
-        ? remedyProposalText(remedy)
-        : null;
-    var body =
-      proposal === null
-        ? '<p class="q-remedy-none" data-testid="queue-remedy-none">' +
-          'No remedy proposed.' +
-          '</p>'
-        : '<p class="q-remedy-proposal" data-testid="queue-remedy-proposal">' +
-          esc(proposal) +
-          '</p>' +
-          '<p class="q-remedy-reason" data-testid="queue-remedy-reason">' +
-          esc(remedyValue(remedy.reason)) +
-          '</p>';
-    return (
-      '<section class="q-remedy" aria-label="Proposed remedy" ' +
-      'data-testid="queue-remedy">' +
-      '<h3>Proposed remedy</h3>' +
-      body +
-      '</section>'
-    );
-  }
-
-  // The excess "Proposed action" section's proposal line (issue
-  // #1335): the label of the matching action button — "Stop
-  // replenishing", "Reduce" or "Dispose" — followed by a full stop.
-  // null for a remedy of any other kind — the section then shows
-  // "No action proposed.".
-  function excessRemedyProposalText(remedy) {
-    var meta = kindMeta(state.kind);
-    var label = actionLabelForValue(meta, remedy.kind);
-    if (label === '') {
-      return null;
-    }
-    return label + '.';
-  }
-
-  // The "Proposed action" section of the detail pane (issue #1335):
-  // for a selected Excess and dead stock row whose data carries a
-  // `remedy` key, directly after the Why block and before the
-  // Decision block. The heading reads "Proposed action" (the
-  // section's aria-label for assistive technology); the proposal
-  // line reads the label of the matching action button, followed by
-  // a full stop — "Stop replenishing.", "Reduce." or "Dispose." —
-  // and the remedy's reason follows, every value from the API
-  // HTML-escaped. A `remedy` that is null, not an object, or of a
-  // kind other than the three excess actions shows the section with
-  // the single line "No action proposed." and no proposal or reason
-  // line; a row without the key (an older server) shows no section,
-  // and the Reorder points and Stockout risk tabs never show one.
-  // It reuses the stockout "Proposed remedy" section's classes
-  // (q-remedy and friends), so app/css/queue.css needs no change.
-  // Built from the row's own data — the queue makes no request for
-  // it — and the section presses or changes no action button.
-  function excessRemedyHtml(row) {
-    if (
-      state.kind !== 'excess' ||
-      !row ||
-      typeof row !== 'object' ||
-      Array.isArray(row)
-    ) {
-      return '';
-    }
-    if (!Object.prototype.hasOwnProperty.call(row, 'remedy')) {
-      return '';
-    }
-    var remedy = row.remedy;
-    var proposal =
-      remedy && typeof remedy === 'object' && !Array.isArray(remedy)
-        ? excessRemedyProposalText(remedy)
-        : null;
-    var body =
-      proposal === null
-        ? '<p class="q-remedy-none" data-testid="queue-excess-remedy-none">' +
-          'No action proposed.' +
-          '</p>'
-        : '<p class="q-remedy-proposal" data-testid="queue-excess-remedy-proposal">' +
-          esc(proposal) +
-          '</p>' +
-          '<p class="q-remedy-reason" data-testid="queue-excess-remedy-reason">' +
-          esc(remedyValue(remedy.reason)) +
-          '</p>';
-    return (
-      '<section class="q-remedy" aria-label="Proposed action" ' +
-      'data-testid="queue-excess-remedy">' +
-      '<h3>Proposed action</h3>' +
-      body +
-      '</section>'
     );
   }
 
@@ -2095,22 +1749,27 @@
   /* -------------------------------- panels ------------------------------ */
 
   // The detail pane's panels, in PANEL_NAMES order, attach at boot
-  // with one host object — the view's rootEl, render and selectedRow,
-  // and two functions answering the view's isAdmin and kind; a name
-  // with no registered panel, or a panel without the seven functions
-  // attach, render, load, clear, reset, click and input, is left out,
-  // and the rest of the view works without it.
+  // with one host object — the view's rootEl, render, selectedRow
+  // and coverValue, and three functions answering the view's isAdmin,
+  // kind and actionButtonLabel; a name with no registered panel, or a
+  // panel without the seven functions attach, render, load, clear,
+  // reset, click and input, is left out, and the rest of the view
+  // works without it.
   function attachPanels() {
     window.QueuePanels = window.QueuePanels || {};
     var host = {
       rootEl: rootEl,
       render: render,
       selectedRow: selectedRow,
+      coverValue: coverValue,
       isAdmin: function () {
         return state.isAdmin;
       },
       kind: function () {
         return state.kind;
+      },
+      actionButtonLabel: function (value) {
+        return actionLabelForValue(kindMeta(state.kind), value);
       },
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
@@ -2130,17 +1789,16 @@
       }
       panel.attach(host);
       attachedPanels.push(panel);
+      attachedPanelsByName[name] = panel;
     }
   }
 
-  // Each attached panel's section for the detail pane, in the view's
-  // panel order.
-  function renderPanels() {
-    var parts = [];
-    for (var i = 0; i < attachedPanels.length; i++) {
-      parts.push(attachedPanels[i].render());
-    }
-    return parts.join('');
+  // The attached panel's section for the detail pane under its name:
+  // the panel's render(), or an empty string when no panel is
+  // attached under the name.
+  function panelHtml(name) {
+    var panel = attachedPanelsByName[name];
+    return panel ? panel.render() : '';
   }
 
   // Each attached panel's read for a selected row's codes, in the

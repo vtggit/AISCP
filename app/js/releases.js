@@ -61,27 +61,9 @@
 // with a Retry that re-fetches. Every API value is inserted as text,
 // never as markup. Sign-out resets the view to its first-load state.
 //
-// Below the table the Transfer orders section
-// ([data-testid="releases-transfers"]) is visible to every signed-in
-// user, headed "Transfer orders" with a "Show transfer orders"
-// button ([data-testid="releases-transfers-show"]). It sends no
-// request until that button is clicked: one GET
-// /api/supply-plan/transfers/release/audit?limit=50 per click, and
-// once an answer has landed the button reads "Refresh transfer
-// orders" (a failure before the first answer leaves it "Show
-// transfer orders"). The answer renders as a table
-// ([data-testid="releases-transfers-table"]), one row per audit row
-// in the answer's order: Transfer (reference_nbr, else an em dash),
-// From and To (the warehouse code, else the site code), Lines (each
-// line's item and quantity), Outcome, ERP status (erp_status, else
-// an em dash) and Released (the date of created_at). An empty answer
-// reads "No transfer orders released yet.", a 403 — the audit route
-// is admin-only — reads "Only an admin can see transfer orders.",
-// and any other failure reads "Transfer orders could not be loaded."
-// in [data-testid="releases-transfers-error"], leaving the releases
-// table unchanged. The answer, error and pending flag live in module
-// state, survive a re-render and clear on sign-out; an answer that
-// arrives after sign-out is discarded.
+// Below the table, the Transfer orders section is the transfers
+// panel's (app/js/releases-transfers.js; see "Panels" at the end of
+// this header).
 //
 // Below the Transfer orders section, the Standing grants
 // section is the grants panel's (app/js/releases-grants.js; see
@@ -89,23 +71,27 @@
 //
 // Panels: a section of the screen can live in a module of its
 // own, a panel: it registers itself on window.ReleasesPanels
-// under its name, and the grants panel
-// (app/js/releases-grants.js) is the first. The panel is an
+// under its name, and the transfers panel
+// (app/js/releases-transfers.js), with the Transfer orders
+// section, is the first, the grants panel
+// (app/js/releases-grants.js), with the Standing grants section,
+// the second. The panel is an
 // object with three functions: attach(host), which binds the
 // panel to the view; render(), which returns the section's HTML;
 // and reset(), which blanks the section's state without
 // rendering. A panel listens on the root for the events of its
 // own controls. The view lists its panels by name — PANEL_NAMES,
-// today ['grants'] — and finds the registered ones in that order;
-// a name with no registered panel, or a panel without the three
-// functions, is left out, and the rest of the screen works
-// without it. At boot, right after the view adds its click and
-// keydown listeners and before its first render, it attaches each
-// panel whose script loaded, with one host object holding the
-// view's rootEl, render, isAdmin and datePart. The view puts the
-// panels' sections where the section stood — below the Transfer
-// orders section — through panelsHtml(), and on sign-out it calls
-// each panel's reset(), through resetPanels(), before it renders.
+// today ['transfers', 'grants'] — in the order the screen shows
+// them, and finds the registered ones in that order; a name with
+// no registered panel, or a panel without the three functions, is
+// left out, and the rest of the screen works without it. At boot,
+// right after the view adds its click and keydown listeners and
+// before its first render, it attaches each panel whose script
+// loaded, with one host object holding the view's rootEl, render,
+// isAdmin, pick and datePart. The view puts the panels' sections
+// where the sections stood — below the releases table — through
+// panelsHtml(), and on sign-out it calls each panel's reset(),
+// through resetPanels(), before it renders.
 (function (global) {
   'use strict';
 
@@ -116,16 +102,6 @@
 
   var EM_DASH = '\u2014';
   var GENERIC_ERROR = 'Releases could not be loaded.';
-
-  // The Transfer orders section below the table: the admin-only
-  // audit route, fetched on demand — never on opening the view —
-  // one request per click of the section's button.
-  var TRANSFERS_PATH = '/api/supply-plan/transfers/release/audit?limit=50';
-  var TRANSFERS_SHOW_LABEL = 'Show transfer orders';
-  var TRANSFERS_REFRESH_LABEL = 'Refresh transfer orders';
-  var TRANSFERS_ADMIN_ERROR = 'Only an admin can see transfer orders.';
-  var TRANSFERS_GENERIC_ERROR = 'Transfer orders could not be loaded.';
-  var TRANSFERS_EMPTY_NOTE = 'No transfer orders released yet.';
 
   // The viewer's role, read off the shell's sign-in /api/auth/me
   // answer the way the Order plan screen reads it: the screen keeps
@@ -204,23 +180,11 @@
     error: null, // the newest failed load: { status, message }
     filter: 'all', // the selected chip; "all" is the first-load default
     expanded: null, // the row id (index in the answer's orders) whose lines are open
-    // The section's own module state: it survives a re-render (a
-    // chip click, a row toggle, a new releases answer) and clears on
-    // sign-out.
-    transfers: {
-      rows: null, // the newest successful audit answer (an array)
-      loading: false, // an audit fetch is out
-      error: null, // the newest failed audit load: { status, message }
-    },
     role: ROLE_UNRESOLVED, // the shared Auth identity's role
   };
 
   // The request-sequence guard: only the newest fetch's answer renders.
   var seq = 0;
-
-  // The section's own sequence guard: a later click — or a sign-out —
-  // invalidates an audit answer still out the door.
-  var transfersSeq = 0;
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -367,47 +331,6 @@
     );
   }
 
-  // The section's on-demand fetch: one request per click of its
-  // button, never on opening the view. The answer is a bare array of
-  // audit rows; a 403 (the route is admin-only) reads its own
-  // message, every other failure the generic one. A 200 with rows or
-  // an empty list lands the answer, and from then on the button reads
-  // "Refresh transfer orders" — later failures never change it.
-  function loadTransfers() {
-    transfersSeq += 1;
-    var mySeq = transfersSeq;
-    state.transfers.loading = true;
-    state.transfers.error = null;
-    render();
-    global.Api.get(TRANSFERS_PATH).then(
-      function (payload) {
-        if (mySeq !== transfersSeq) {
-          return; // a newer click or a sign-out owns the section now
-        }
-        state.transfers.loading = false;
-        if (!Array.isArray(payload)) {
-          state.transfers.error = { status: 0, message: TRANSFERS_GENERIC_ERROR };
-        } else {
-          state.transfers.rows = payload;
-          state.transfers.error = null;
-        }
-        render();
-      },
-      function (error) {
-        if (mySeq !== transfersSeq) {
-          return;
-        }
-        state.transfers.loading = false;
-        var status = error && typeof error.status === 'number' ? error.status : 0;
-        state.transfers.error = {
-          status: status,
-          message: status === 403 ? TRANSFERS_ADMIN_ERROR : TRANSFERS_GENERIC_ERROR,
-        };
-        render();
-      }
-    );
-  }
-
   /* ------------------------------ rendering ---------------------------- */
 
   function render() {
@@ -434,7 +357,7 @@
     // First load (no answer, no failure yet) and every in-flight
     // fetch of it: the skeleton.
     if (!state.data && !state.error) {
-      return '<div class="rl">' + probe + skeletonHtml() + transfersHtml() + panelsHtml() + '</div>';
+      return '<div class="rl">' + probe + skeletonHtml() + panelsHtml() + '</div>';
     }
     var body;
     if (state.loading) {
@@ -460,7 +383,6 @@
       probe +
       barHtml() +
       '<div class="rl-body">' + body + '</div>' +
-      transfersHtml() +
       panelsHtml() +
       '</div>'
     );
@@ -753,101 +675,6 @@
     );
   }
 
-  // The Transfer orders section: visible to every signed-in user,
-  // fetched on demand only. Its button reads "Show transfer orders"
-  // until a 200 (rows or an empty list) has landed, then "Refresh
-  // transfer orders" — a failure before the first answer leaves it
-  // "Show transfer orders".
-  function transfersHtml() {
-    var transfers = state.transfers;
-    var html =
-      '<section class="rl-transfers" data-testid="releases-transfers" aria-label="Transfer orders">' +
-      '<div class="rl-transfers-bar">' +
-      '<h2 class="rl-transfers-title">Transfer orders</h2>' +
-      '<button type="button" class="btn btn-secondary rl-transfers-show" ' +
-      'data-testid="releases-transfers-show"' +
-      (transfers.loading ? ' disabled' : '') +
-      '>' +
-      esc(transfers.rows !== null ? TRANSFERS_REFRESH_LABEL : TRANSFERS_SHOW_LABEL) +
-      '</button>' +
-      '</div>';
-    if (transfers.error) {
-      html +=
-        '<p class="rl-transfers-error" role="alert" data-testid="releases-transfers-error">' +
-        esc(transfers.error.message) +
-        '</p>';
-    } else if (transfers.rows !== null) {
-      if (transfers.rows.length === 0) {
-        html +=
-          '<p class="rl-transfers-empty" data-testid="releases-transfers-empty">' +
-          esc(TRANSFERS_EMPTY_NOTE) +
-          '</p>';
-      } else {
-        html += transfersTableHtml(transfers.rows);
-      }
-    }
-    return html + '</section>';
-  }
-
-  // The section's table: one row per audit row, in the answer's
-  // order, in a region that scrolls of its own — the page never
-  // scrolls sideways or downwards for it.
-  function transfersTableHtml(rows) {
-    var body = [];
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row || typeof row !== 'object') {
-        continue; // a malformed row never breaks the table
-      }
-      body.push(transfersRowHtml(row));
-    }
-    return (
-      '<div class="rl-transfers-region">' +
-      '<table class="rl-transfers-table" data-testid="releases-transfers-table">' +
-      '<thead><tr>' +
-      '<th scope="col">Transfer</th>' +
-      '<th scope="col">From</th>' +
-      '<th scope="col">To</th>' +
-      '<th scope="col">Lines</th>' +
-      '<th scope="col">Outcome</th>' +
-      '<th scope="col">ERP status</th>' +
-      '<th scope="col">Released</th>' +
-      '</tr></thead>' +
-      '<tbody>' + body.join('') + '</tbody>' +
-      '</table>' +
-      '</div>'
-    );
-  }
-
-  function transfersRowHtml(row) {
-    var lines = Array.isArray(row.lines) ? row.lines : [];
-    var parts = [];
-    for (var i = 0; i < lines.length; i++) {
-      var line = lines[i];
-      if (!line || typeof line !== 'object') {
-        continue;
-      }
-      parts.push(
-        esc(nonEmptyString(line.item_code) || EM_DASH) +
-        ' \u00d7 ' +
-        esc(wholeNumber(line.quantity))
-      );
-    }
-    return (
-      '<tr class="rl-transfers-row" data-testid="releases-transfers-row">' +
-      '<td class="rl-transfers-cell">' + esc(nonEmptyString(row.reference_nbr) || EM_DASH) + '</td>' +
-      '<td class="rl-transfers-cell">' + esc(pick(row.from_warehouse_code, row.from_site_code)) + '</td>' +
-      '<td class="rl-transfers-cell">' + esc(pick(row.to_warehouse_code, row.to_site_code)) + '</td>' +
-      '<td class="rl-transfers-cell rl-transfers-lines">' +
-        (parts.length === 0 ? esc(EM_DASH) : parts.join(', ')) +
-      '</td>' +
-      '<td class="rl-transfers-cell">' + esc(nonEmptyString(row.outcome) || EM_DASH) + '</td>' +
-      '<td class="rl-transfers-cell">' + esc(nonEmptyString(row.erp_status) || EM_DASH) + '</td>' +
-      '<td class="rl-transfers-cell">' + esc(datePart(row.created_at)) + '</td>' +
-      '</tr>'
-    );
-  }
-
   // The date part of an ISO timestamp, else an em dash.
   function datePart(value) {
     if (typeof value === 'string' && value.length >= 10) {
@@ -859,8 +686,8 @@
   /* ------------------------------ panels ------------------------------ */
 
   // The view's panels, by name, in the order the view lists
-  // them — today the grants panel is the first.
-  var PANEL_NAMES = ['grants'];
+  // them — today the transfers panel is the first.
+  var PANEL_NAMES = ['transfers', 'grants'];
 
   // The panels attached at boot, in the view's panel order: a
   // name with no registered panel, or a panel without the
@@ -875,8 +702,8 @@
   }
 
   // The attached panels' sections, in the view's panel order:
-  // each panel's render() joined — where the section stood, below
-  // the Transfer orders section.
+  // each panel's render() joined — where the sections stood,
+  // below the releases table.
   function panelsHtml() {
     var html = '';
     for (var i = 0; i < panels.length; i++) {
@@ -896,7 +723,7 @@
 
   // At boot, right after the root listeners and before the first
   // render: attach each registered panel whose script loaded, with
-  // one host object — the view's rootEl, render, isAdmin and
+  // one host object — the view's rootEl, render, isAdmin, pick and
   // datePart.
   function attachPanels() {
     var registry = global.ReleasesPanels;
@@ -905,6 +732,7 @@
       render: render,
       isAdmin: isAdmin,
       datePart: datePart,
+      pick: pick,
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
       var panel = registry && registry[PANEL_NAMES[i]];
@@ -935,10 +763,6 @@
     }
     if (event.target.closest ? event.target.closest('[data-testid="releases-retry"]') : null) {
       load();
-      return;
-    }
-    if (event.target.closest ? event.target.closest('[data-testid="releases-transfers-show"]') : null) {
-      loadTransfers();
       return;
     }
     var row = event.target.closest ? event.target.closest('tr.rl-row') : null;
@@ -1041,15 +865,11 @@
 
   function reset() {
     seq += 1; // any answer still out the door belongs to a past session
-    transfersSeq += 1; // the section's pending audit answer, too
     state.data = null;
     state.loading = false;
     state.error = null;
     state.filter = 'all'; // the "All" default is a first-load one
     state.expanded = null;
-    state.transfers.rows = null;
-    state.transfers.loading = false;
-    state.transfers.error = null;
     state.role = ROLE_UNRESOLVED; // the identity is unknown again
     resetPanels(); // the panels' state, and their answers still out
     render();

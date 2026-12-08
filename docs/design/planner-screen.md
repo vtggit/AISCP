@@ -174,6 +174,7 @@ The tokens are in `app/css/tokens.css`; use them, never raw values.
 | Reorder points card's acceptance block | `GET /api/drift/decisions/acceptance` |
 | Stockout risk card's proposed remedy block | `GET /api/stockout/proposals` |
 | Excess and dead stock card's proposed action block | `GET /api/excess/proposals` |
+| Value by class card | `GET /api/abc` |
 | Exceptions today card and its measure line | `GET /api/exceptions`; `GET /api/exceptions/proposals` |
 | Recording a decision | `POST /api/drift/decisions`, `POST /api/excess/decisions`, `POST /api/stockout/decisions` |
 | History | the matching `GET …/decisions?item_code=&site_code=` |

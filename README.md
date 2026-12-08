@@ -324,7 +324,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   the counts can fall short. A failed read of the history answers the standard 500 error.
 - The Overview's Exceptions today card shows for how many of those acknowledgements AISCP had
   proposed the answer, as a count and a percentage, or that none are measured yet. A failed
-  read leaves that line out (`app/js/overview.js`).
+  read leaves that line out (`app/js/overview-exceptions.js`).
 
 ### Suppliers
 

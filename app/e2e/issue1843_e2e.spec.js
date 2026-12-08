@@ -303,6 +303,11 @@ test('issue1843 e2e', async ({ page, request }) => {
     'the history entry must be the answered decision'
   ).toBe(accepted.id);
 
+  // The screen paints the history once the page has read it, so the
+  // journey waits for the page's traffic to settle before it reads
+  // the screen.
+  await settled(page);
+
   // The screen shows the decision: the selected row still holds
   // E2E-B, its badge, the one history entry and the excess tab one
   // less than at first.
@@ -314,10 +319,10 @@ test('issue1843 e2e', async ({ page, request }) => {
     (await selected.locator('.q-row-badge').textContent()).trim(),
     'the accepted row must read "Accepted · Reduce"'
   ).toBe('Accepted ' + MIDDLE_DOT + ' Reduce');
-  expect(
-    await page.locator('.q-history-item').count(),
+  await expect(
+    page.locator('.q-history-item'),
     'the history block must hold one entry'
-  ).toBe(1);
+  ).toHaveCount(1);
   expect(
     await tabCount(page, 'excess'),
     'the excess tab must count one less than at first'
@@ -390,6 +395,11 @@ test('issue1843 e2e', async ({ page, request }) => {
     'the history entry must be the answered decision'
   ).toBe(dismissed.id);
 
+  // The screen paints the history once the page has read it, so the
+  // journey waits for the page's traffic to settle before it reads
+  // the screen.
+  await settled(page);
+
   // The screen shows the dismissal: the selected row still holds
   // E2E-C, its badge, the one history entry, the excess tab two
   // less than at first, the stockout tab as at first.
@@ -401,10 +411,10 @@ test('issue1843 e2e', async ({ page, request }) => {
     (await selected.locator('.q-row-badge').textContent()).trim(),
     'the dismissed row must read Dismissed'
   ).toBe('Dismissed');
-  expect(
-    await page.locator('.q-history-item').count(),
+  await expect(
+    page.locator('.q-history-item'),
     'the history block must hold one entry'
-  ).toBe(1);
+  ).toHaveCount(1);
   expect(
     await tabCount(page, 'excess'),
     'the excess tab must count two less than at first'

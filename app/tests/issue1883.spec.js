@@ -365,7 +365,10 @@ test('issue1883 freeform', async ({ page }) => {
   // list again, and the row then reads the saved figure.
   await expect(message).toHaveText('Saved the minimum for AA Services (acumatica): $3,000.00.');
   await expect.poll(() => api.minGets).toBe(2);
-  expect(await rowTexts()).toEqual([
+  // The read above only shows the list was asked for again: until
+  // that answer lands the section shows its skeleton, with no rows,
+  // so the rows are read until they match.
+  await expect.poll(rowTexts).toEqual([
     ['AA Services', 'acumatica', '$3,000.00', '2026-11-20 by ca-admin', 'Remove'],
     ['Odoo Parts', 'odoo', '$300.50', '2026-11-12 by admin1', 'Remove'],
   ]);

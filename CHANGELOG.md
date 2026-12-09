@@ -150,6 +150,9 @@ code is the authority for details.
   line, with the day's whole total counted when it is at least 50% of the buffer's top of red (#1631).
 - The in-flight release read now selects only the stored plan-release rows that can be in flight
   (#1758).
+- An end-to-end test of the DDMRP buffer journey on the real backend: designating a buffer, planning
+  and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
+  Exceptions inbox verified at each step (#1959).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,
@@ -195,6 +198,9 @@ code is the authority for details.
   plan's buffer read answer from one plan build (#1680).
 - An end-to-end test that acknowledges and clears an exception row against the real backend, verifying
   the screen follows the inbox at each step (#1842).
+- An e2e test walks the acknowledgement journey on the real backend: acknowledging and clearing an
+  exception on the Exceptions screen updates the Overview's Exceptions today card, and the measure
+  keeps the record after the clear (#1944).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -282,6 +288,9 @@ code is the authority for details.
 - The monthly plan's order-up-to level now includes the review month's extra safety stock for
   service-level recommendations, so planned orders cover the review month as well as the lead time
   (#1633).
+- An e2e test walks the S&OP sign-off journey on the real backend: two sign-offs (one with a note, one
+  without) store the review's figures, and the status line, drift block and Sign-offs list read them
+  back (#1948).
 
 **Demand signals**
 - Demand signals (`/api/demand-signals`): known extra demand from a promotion, deal or event
@@ -397,6 +406,9 @@ code is the authority for details.
   minimum, and sends the chosen top-ups in the order-plan release (#1205).
 - The order-plan release confirm now sends the preview's own body with only confirm added, and a
   change to a top-up or the horizon closes the preview without sending a request (#1237).
+- An end-to-end test proves the order-minimum journey on the real backend: a minimum saved on the
+  Suppliers screen appears in the Order plan and the Exceptions inbox, and leaves both when removed
+  (#1953).
 
 **Guidance in the product**
 - Publishing the whole guidance into AISCP, which keeps every version: `PUT /api/guidance`
@@ -443,6 +455,13 @@ code is the authority for details.
 - An end-to-end test proves the service level journey on the real backend: a service level saved on
   the Settings screen recomputes an item's reorder point and safety stock, the Work queue shows the
   new reorder point, and resetting the level restores them (#1938).
+- An e2e proof of the forecast override journey: an override saved and withdrawn on the Demand screen
+  is reflected in the Overview's proposals card on the real backend (#1943).
+- An e2e test walks the purchasing budget journey on the real backend: a budget saved on the Settings
+  screen reaches the Aggregate screen's spend and deferrals and the S&OP review, and leaves them when
+  deleted (#1956).
+- An end-to-end test that walks the full saved-scenario journey on the real backend — run, save, see it
+  in the S&OP comparison with its levers applied, delete, and confirm it leaves the comparison (#1949).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

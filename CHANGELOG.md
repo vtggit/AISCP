@@ -651,6 +651,8 @@ code is the authority for details.
   view and registered on `window.DemandPanels` under the name "overrides" (#1964).
 - The Work queue's decision history section is now a panel module of its own, loaded before the view
   and registered as `window.QueuePanels.history` (#1977).
+- The Buffers screen's Suggested buffers section moved into its own panel module, loaded before the
+  view (#1979).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

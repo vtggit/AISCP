@@ -678,6 +678,8 @@ code is the authority for details.
   system (#1993).
 - The supplier risk rules (answer validation, sole-source count, signs, and badge) are now shared
   across the Order plan, Expedite, and Suppliers screens through a single module (#2005).
+- The Guidance view's statement forms moved into their own module, `app/js/guidance-statement.js`,
+  which the page loads before the view (#2011).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

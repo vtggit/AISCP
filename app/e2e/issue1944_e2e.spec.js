@@ -203,6 +203,17 @@ async function checkCard(page, list, measure) {
 
   const top = cardRows(list);
   const items = card.locator('.ov-exceptions-top li');
+
+  // The measure line stands whether anything is waiting or not, so it
+  // is checked before the waiting rows: an acknowledgement that leaves
+  // nothing waiting still changes it.
+  const measureEl = card.locator('[data-testid="ov-exceptions-measure"]');
+  expect(await measureEl.count(), 'the measure line must stand').toBe(1);
+  expect(
+    (await measureEl.first().textContent()).trim(),
+    'the measure line must read the measure'
+  ).toBe(measureLine(measure));
+
   if (top.length === 0) {
     expect(
       await card.locator('.ov-exceptions-top').count(),
@@ -224,12 +235,6 @@ async function checkCard(page, list, measure) {
     ).toBe(top[i]);
   }
 
-  const measureEl = card.locator('[data-testid="ov-exceptions-measure"]');
-  expect(await measureEl.count(), 'the measure line must stand').toBe(1);
-  expect(
-    (await measureEl.first().textContent()).trim(),
-    'the measure line must read the measure'
-  ).toBe(measureLine(measure));
   return top;
 }
 

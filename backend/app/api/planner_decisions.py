@@ -15,11 +15,12 @@ from datetime import date, datetime
 from typing import Literal, Self
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.decision_filters import decision_filters
 from app.api.decision_rules import check_decision_body
+from app.api.decision_service import current_row, list_decisions
 from app.api.validation import require_storable_subject
 from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
@@ -95,23 +96,7 @@ def create_planner_decision(
     deleted, and duplicate POSTs are accepted as separate append-only duplicates without requiring an Idempotency-Key header.
     """
     require_storable_subject(user)
-    try:
-        rows = drift_ranked()
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    row = next(
-        (
-            candidate
-            for candidate in rows
-            if candidate["item_code"] == body.item_code
-            and candidate["site_code"] == body.site_code
-        ),
-        None,
-    )
-    if row is None:
-        raise HTTPException(
-            status_code=404, detail="no current drift row for item site"
-        )
+    row = current_row(drift_ranked, body.item_code, body.site_code, "drift")
     return _repo.insert(
         id=str(uuid4()),
         item_code=row["item_code"],
@@ -354,7 +339,4 @@ def list_planner_decisions(
     decided_at, id breaking ties) of every item-site that has one.
     Results are ordered by decided_at DESC, id DESC.
     """
-    item_code, site_code = filters
-    if item_code is not None:
-        return _repo.history(item_code, site_code, limit, offset)
-    return _repo.current(limit, offset)
+    return list_decisions(_repo, filters, limit, offset)

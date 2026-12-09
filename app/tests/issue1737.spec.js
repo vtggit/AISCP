@@ -379,6 +379,12 @@ test('issue1737 freeform', async ({ page }) => {
   expect(blobWatchdogs[0].fired).toBe(false);
 
   /* ------------- nothing left pending after the rejections -------------- */
+  // A fetch the page sent last can still be on its way through the
+  // mocked route: the proof is read once every fetch has settled, and
+  // a fetch that never settles still fails here.
+  await expect
+    .poll(() => page.evaluate(() => window.__proof.fetches.every((fetch) => fetch.settled)))
+    .toBe(true);
   const proof = await page.evaluate(() => window.__proof);
   // The spy saw the page's timers: the proof is not vacuous.
   expect(proof.timers.length).toBeGreaterThan(0);

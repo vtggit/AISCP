@@ -440,6 +440,9 @@ test('issue945 freeform', async ({ page }) => {
   await expect(section.locator('h2')).toHaveText('Scenarios');
   await expect(scenariosShow).toHaveText('Compare saved scenarios');
   expect(ctrl.scenGets).toBe(0);
+  // The review request is held once it reaches the mocked route, which
+  // can be a moment after the skeleton shows.
+  await expect.poll(() => ctrl.sopStalled.length).toBe(1);
   ctrl.sopStall = false;
   await ctrl.sopStalled.splice(0, 1)[0].fulfill({ status: 200, json: sopBase() });
   await expect(statusLine).toBeVisible();

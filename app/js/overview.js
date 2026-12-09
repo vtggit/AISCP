@@ -42,10 +42,10 @@
 //     panel is a module of its own, app/js/overview-grants.js,
 //
 // The figures load the first time the view becomes the active view. A
-// decision recorded in the Work queue (any of the three kinds) marks
-// them stale (Queue posts, then Overview.invalidate()), so the next
-// time the Overview is the active view every region re-requests the
-// summary and the lists and shows the new figures — no page reload.
+// successful write made on any view marks them stale through the API
+// layer (api.js), so the next time the Overview is the active view
+// every region re-requests the summary and the lists and shows the
+// new figures — no page reload.
 //
 // The view is split into load regions so a rejected call or a non-2xx
 // response fails only the regions that needed the endpoint:
@@ -628,8 +628,9 @@
       return;
     }
     // Already loaded and nothing has changed: the figures stay as they
-    // are. A decision recorded in the Work queue sets stale, and the
-    // next activation then re-requests the summary and the lists.
+    // are. A successful write made on any view sets stale through the
+    // API layer (api.js), and the next activation then re-requests
+    // the summary and the lists.
     if (started && !stale) {
       return;
     }
@@ -647,10 +648,10 @@
     });
   }
 
-  // A decision recorded in the Work queue (any of the three kinds)
-  // makes the figures stale: the next time the Overview becomes the
-  // active view it re-requests the summary and the lists and shows the
-  // new figures, without a page reload.
+  // A successful write made on any view makes the figures stale,
+  // through the API layer (api.js): the next time the Overview becomes
+  // the active view it re-requests the summary and the lists and shows
+  // the new figures, without a page reload.
   function invalidate() {
     stale = true;
   }

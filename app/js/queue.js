@@ -92,8 +92,8 @@
 // POST …/decisions with item_code and site_code; a 4xx response shows
 // its `detail` inline. On success the row's badge, the tab count and the
 // history update without a page load, and the Overview's figures are
-// marked stale so the Overview's next visit re-requests the summary
-// and the lists (overview.js).
+// marked stale by the API layer (api.js), so the Overview's next
+// visit re-requests the summary and the lists.
 //
 // Admins also see an "Approve → draft PO" section under the decision
 // block, for a selected Stockout risk or Reorder point row only (never
@@ -1952,7 +1952,6 @@
           stored && typeof stored === 'object' ? stored : { decision: decision };
         resetTransient();
         render();
-        notifyOverview();
         // The history reload follows the selection, not the decision:
         // it runs only while the decided row is still the selected
         // one, so a planner who has moved on keeps that row's own
@@ -1975,15 +1974,6 @@
         render();
       }
     );
-  }
-
-  // A recorded decision (any of the three kinds) makes the Overview's
-  // figures stale: its next visit re-requests the summary and the
-  // lists and shows the new figures, without a page reload.
-  function notifyOverview() {
-    if (global.Overview && typeof global.Overview.invalidate === 'function') {
-      global.Overview.invalidate();
-    }
   }
 
   function confirmAccept() {

@@ -626,6 +626,7 @@ code is the authority for details.
   system and loaded before the view (#1924).
 - The Buffers screen's Planned adjustments section is now a panel module of its own, loaded before the
   view and registered on the view's panel list (#1925).
+- The Suppliers view's Second sources section now lives in its own panel module (#1927).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

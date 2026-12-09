@@ -117,18 +117,6 @@
   var EXPECTED_NOTE_TITLE =
     'The promised date is the ERP default; expected from the supplier\'s average lead time';
 
-  // minimumFractionDigits must be pinned with maximumFractionDigits:
-  // for currency style the minimum defaults to the currency's (2 for
-  // USD), and a maximum below the minimum makes the constructor throw
-  // a RangeError at script load, aborting the whole script before
-  // window.Releases is published.
-  var DOLLAR_FORMATTER = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-
   // The chips, in display order. ``key`` is the chip's identity; the
   // order's ``state`` it matches (``partly_received`` reads the
   // server's ``partially_received``) is mapped below.
@@ -198,16 +186,7 @@
 
   // Whole dollars with separators, parsed from the decimal string
   // (66931.41 -> "$66,931"); an em dash when there is no figure.
-  function wholeDollars(value) {
-    if (value === null || value === undefined || value === '') {
-      return EM_DASH;
-    }
-    var n = Number(value);
-    if (!isNumber(n)) {
-      return EM_DASH;
-    }
-    return DOLLAR_FORMATTER.format(Math.round(n));
-  }
+  var wholeDollars = window.Shared.parsedMoneyLabel;
 
   // The first non-empty string of the pair, else an em dash.
   function pick(primary, fallback) {

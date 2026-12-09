@@ -125,18 +125,6 @@
     skipped: 'Skipped',
   };
 
-  // minimumFractionDigits must be pinned with maximumFractionDigits:
-  // for currency style the minimum defaults to the currency's (2 for
-  // USD), and a maximum below the minimum makes the constructor throw
-  // a RangeError at script load, aborting the whole script before
-  // window.Writeback is published.
-  var DOLLAR_FORMATTER = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-
   var rootEl = null;
 
   function freshState() {
@@ -190,16 +178,7 @@
 
   // Whole dollars with separators (1200.5 -> "$1,201"); an em dash
   // when the value is null or unusable.
-  function wholeDollars(value) {
-    if (value === null || value === undefined || value === '') {
-      return EM_DASH;
-    }
-    var n = Number(value);
-    if (!isFiniteNumber(n)) {
-      return EM_DASH;
-    }
-    return DOLLAR_FORMATTER.format(Math.round(n));
-  }
+  var wholeDollars = window.Shared.parsedMoneyLabel;
 
   // "<current> → <proposed>" in whole units; either side is an em
   // dash when it is null or unusable.

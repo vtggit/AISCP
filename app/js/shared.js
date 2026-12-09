@@ -1,7 +1,8 @@
 // AIERP planner screen — the shared view helpers (issue #1620):
 // Shared.esc, Shared.nonEmptyString, Shared.asNumber,
 // Shared.isFiniteNumber, Shared.wholeNumber,
-// Shared.parsedWholeNumber, Shared.moneyLabel and
+// Shared.parsedWholeNumber, Shared.moneyLabel,
+// Shared.parsedMoneyLabel and
 // Shared.isAdmin.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
@@ -30,19 +31,30 @@
 //
 // Shared.wholeNumber is the whole-figure formatter the views share:
 // a finite number becomes Math.round(value) with en-US thousands
-// separators (10460.7 -> "10,461"); any other value — a numeric
-// string included — renders as an em dash.
+// separators (10460.7 -> "10,461"), a negative result with its
+// minus before the digits (-5.2 -> "-5") and a figure that rounds
+// to zero as "0" (-0.4 and -0.5 -> "0", not "-0"); any other
+// value — a numeric string included — renders as an em dash.
 //
 // Shared.parsedWholeNumber is that formatter for figures the server
-// may carry as text: the empty string is NaN and every other string
-// is Number(value) first; the result — or a value that is not a
-// string — then formats exactly like Shared.wholeNumber ("12"
-// -> "12", " 7 " -> "7", "" -> an em dash).
+// may carry as text: the value goes through Shared.asNumber first,
+// so a string is trimmed and a blank one is NaN; the result then
+// formats exactly like Shared.wholeNumber ("12" -> "12", " 7 "
+// -> "7", "" and " " -> an em dash, where Number(" ") read "0").
 //
 // Shared.moneyLabel is the whole-dollar formatter the views share:
-// a finite number becomes '$' + Math.round(value) with en-US
-// thousands separators (18720.4 -> "$18,720"); any other value
-// renders as an em dash.
+// a finite number becomes Math.round(value) with en-US thousands
+// separators, a negative result with its minus before the dollar
+// sign (-91852.6 -> "-$91,853") and a figure that rounds to zero
+// as "$0" (-0.4 and -0.5 -> "$0"; 18720.4 -> "$18,720"); any
+// other value — a numeric string included — renders as an em dash.
+//
+// Shared.parsedMoneyLabel is that formatter for dollar figures the
+// server may carry as text: the value goes through Shared.asNumber
+// first, so a string is trimmed and a blank one is NaN; the result
+// then formats exactly like Shared.moneyLabel ("12" -> "$12",
+// " 7 " -> "$7", "-3.6" -> "-$4"; " ", true, [5] and {} -> an em
+// dash).
 //
 // Shared.isAdmin is the "is this who-am-I answer an admin" test
 // the views share: it answers true only when the answer is
@@ -100,21 +112,24 @@
     if (typeof value !== 'number' || !isFinite(value)) {
       return '\u2014';
     }
-    return Math.round(value).toLocaleString('en-US');
+    var whole = Math.round(value);
+    return (whole < 0 ? '-' : '') + Math.abs(whole).toLocaleString('en-US');
   };
 
   global.Shared.parsedWholeNumber = function (value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    return global.Shared.wholeNumber(value);
+    return global.Shared.wholeNumber(global.Shared.asNumber(value));
   };
 
   global.Shared.moneyLabel = function (value) {
     if (typeof value !== 'number' || !isFinite(value)) {
       return '\u2014';
     }
-    return '$' + Math.round(value).toLocaleString('en-US');
+    var whole = Math.round(value);
+    return (whole < 0 ? '-$' : '$') + Math.abs(whole).toLocaleString('en-US');
+  };
+
+  global.Shared.parsedMoneyLabel = function (value) {
+    return global.Shared.moneyLabel(global.Shared.asNumber(value));
   };
 
   global.Shared.isAdmin = function (me) {

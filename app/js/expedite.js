@@ -151,18 +151,6 @@
   // The on-time rate below this gets the risk colour tokens.
   var RISK_RATE = 0.8;
 
-  // minimumFractionDigits must be pinned with maximumFractionDigits:
-  // for currency style the minimum defaults to the currency's (2 for
-  // USD), and a maximum below the minimum makes the constructor throw
-  // a RangeError at script load, aborting the whole script before
-  // window.Expedite is published.
-  var DOLLAR_FORMATTER = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-
   // The draft's open quantity: en-US separators, up to three
   // decimals (250 -> "250", 1200 -> "1,200", 2.5 -> "2.5"). No
   // currency style: the answer carries no unit of measure.
@@ -223,16 +211,7 @@
 
   // Whole dollars with separators (1941.0 -> "$1,941"); an em dash
   // when the value is null or unusable.
-  function wholeDollars(value) {
-    if (value === null || value === undefined || value === '') {
-      return EM_DASH;
-    }
-    var n = Number(value);
-    if (!isNumber(n)) {
-      return EM_DASH;
-    }
-    return DOLLAR_FORMATTER.format(Math.round(n));
-  }
+  var wholeDollars = window.Shared.parsedMoneyLabel;
 
   var nonEmptyString = window.Shared.nonEmptyString;
 

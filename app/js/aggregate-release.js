@@ -75,13 +75,6 @@
 
   var RELEASE_PATH = '/api/aggregate/release';
   var ME_PATH = '/api/auth/me';
-  var EM_DASH = '\u2014';
-
-  var DOLLAR_FORMATTER = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  });
 
   // The release answer's own request sequence, guarded like
   // the deferrals': a release answer that is not the newest
@@ -138,19 +131,7 @@
   // Whole dollars from a monetary figure the server carries as a
   // decimal string ("513.50" -> "$514"); a missing or unparsable
   // figure renders as an em dash.
-  function moneyWholeDollars(value) {
-    var figure = NaN;
-    if (typeof value === 'number') {
-      figure = value;
-    } else if (typeof value === 'string') {
-      var text = value.trim();
-      figure = text === '' ? NaN : Number(text);
-    }
-    if (!isNumber(figure)) {
-      return EM_DASH;
-    }
-    return DOLLAR_FORMATTER.format(Math.round(figure));
-  }
+  var moneyWholeDollars = window.Shared.parsedMoneyLabel;
 
   // The status cell of one release group, from its outcome: "Will
   // create" for would_create, "Already in ERP <order_nbr>" for

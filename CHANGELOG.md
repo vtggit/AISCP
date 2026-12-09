@@ -684,6 +684,8 @@ code is the authority for details.
   answer to be authenticated with the exact boolean `true`, carry a user, and have an array of roles
   containing the exact string 'admin', replacing eleven inline copies that varied in strictness
   (#2003).
+- The S&OP review's forecast card now reads whether planner overrides and demand signals reduced or
+  increased the forecast error, instead of showing a signed point delta (#2015).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

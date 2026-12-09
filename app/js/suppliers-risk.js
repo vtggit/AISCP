@@ -47,6 +47,11 @@
 // performance table and the terms exactly as they are. Every API
 // value is inserted as text, never as markup.
 //
+// The read's path (RISK_PATH), the answer's check (riskAnswerValid)
+// and the signs (riskSigns) come from the shared module
+// app/js/supplier-risk.js, off window.SupplierRisk. The read, its
+// request sequence, the level badge and the rows stay here.
+//
 // A risk row whose supplier carries a non-empty list of sole-source
 // item codes (sole_source_item_codes, a list of strings) offers a
 // "Show items" button ([data-testid="suppliers-risk-items-toggle"])
@@ -68,7 +73,7 @@
 (function (global) {
   'use strict';
 
-  var RISK_PATH = '/api/supplier-risk';
+  var RISK_PATH = window.SupplierRisk.path;
 
   var EM_DASH = '\u2014';
   var RISK_GENERIC_ERROR = 'Supplier risk could not be loaded.';
@@ -107,16 +112,11 @@
 
   var nonEmptyString = window.Shared.nonEmptyString;
 
-  // A well-formed risk answer: an object (never an array or a bare
-  // value) with a suppliers array. Anything else is a failed read.
-  function riskAnswerValid(payload) {
-    return (
-      payload &&
-      typeof payload === 'object' &&
-      !Array.isArray(payload) &&
-      Array.isArray(payload.suppliers)
-    );
-  }
+  // The answer's check and the signs, from the shared module
+  // app/js/supplier-risk.js (window.SupplierRisk.answerValid and
+  // window.SupplierRisk.signs).
+  var riskAnswerValid = window.SupplierRisk.answerValid;
+  var riskSigns = window.SupplierRisk.signs;
 
   // The badge for the answer's risk value: High/Medium/Low with its
   // colour class; null when the value is outside the three, which no
@@ -132,37 +132,6 @@
       return { text: 'Low', cls: 'is-low' };
     }
     return null;
-  }
-
-  // The row's true signs in display order — the late sign, the
-  // variable sign and the sole-source sign with its count (the word
-  // item singular when the count is 1); an empty list with no sign.
-  function riskSigns(supplier) {
-    var signs = [];
-    if (supplier.late === true) {
-      signs.push('Late deliveries');
-    }
-    if (supplier.variable === true) {
-      signs.push('Variable lead times');
-    }
-    if (supplier.sole_source === true) {
-      var items = soleSourceItems(supplier);
-      signs.push('Only supplier of ' + items + (items === 1 ? ' item' : ' items'));
-    }
-    return signs;
-  }
-
-  // The sole-source count as a whole number: the answer carries it as
-  // a number or a numeric string; 0 when it carries no usable figure.
-  function soleSourceItems(supplier) {
-    var items = supplier.sole_source_items;
-    if (typeof items === 'string') {
-      items = items === '' ? NaN : Number(items);
-    }
-    if (!isNumber(items)) {
-      return 0;
-    }
-    return Math.round(items);
   }
 
   // The sole-source item codes for the row's toggle: the answer

@@ -97,39 +97,12 @@
 // URL-decoded, in the find input and already applied — the hash is
 // read the way app/js/queue.js reads its own query string.
 //
-// When the trimmed find text is a stamp — an uppercase letter, one to
-// seven more letters or digits, a dash, one of N, R, D or B, a dash,
-// one to four digits, an @ and ten characters from 0 to 9 and a to f
-// (^[A-Z][A-Z0-9]{1,7}-[NRDB]-[0-9]{1,4}@[0-9a-f]{10}$) — and no item
-// of the current answer carries exactly that stamp, the screen sends
-// GET /api/guidance/stamps/<stamp> once, the stamp URL-encoded,
-// through app/js/api.js; a find that is not a stamp, and the stamp an
-// item of the answer carries, send nothing, and the same stamp is not
-// asked twice in a row while the find text stays the same. The answer
-// shows in one block ([data-testid="guidance-lookup"]) above the item
-// sections, in place of "No item matches.", headed "<stamp> is an
-// earlier version of <key>." when the answer's current is false and
-// "<stamp> is the current version of <key>." when it is true, showing
-// the answer's title and statement. One line
-// ([data-testid="guidance-lookup-state"]) reads "The item reads
-// differently now." when superseded is true, "The item is no longer
-// published." when current and superseded are both false, and is
-// absent when current is true. Below, one row
-// ([data-testid="guidance-lookup-version"]) per entry of versions, in
-// the answer's order, each reading "In AIERP from <first date>
-// (<first source>) to <last date> (<last source>).", a date the first
-// ten characters of that publication's published_at. When superseded
-// is true the block carries a button
-// ([data-testid="guidance-lookup-current"]) reading "Show the item as
-// it is now"; pressing it puts the answer's key into the find input
-// and applies it, so the current item shows. While the answer is out
-// the block reads "Looking up <stamp>...". A 404 shows "AIERP has
-// never held the stamp <stamp>." in the block; any other failure
-// shows "The stamp could not be looked up." with a "Try again" button
-// ([data-testid="guidance-lookup-retry"]) that sends the request
-// again. A find that is no longer the stamp removes the block, and an
-// answer arriving after the find text changed, after a Refresh or
-// after the sign-out is discarded.
+// When the trimmed find text is a stamp no item of the answer carries
+// exactly, the stamp lookup's block
+// ([data-testid="guidance-lookup"]) shows above the item sections, in
+// place of "No item matches." when nothing matches. The lookup is a
+// panel of its own in app/js/guidance-lookup.js, whose header says
+// what it asks and shows (see "Panels" below).
 //
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input
@@ -142,6 +115,21 @@
 // as markup, the colours come only from tokens.css, the answer lives
 // in module state, sign-out clears the answer and the find text, and
 // an answer arriving after sign-out is discarded.
+//
+// Panels: a part of the screen can live in a module of its own, a
+// panel, registered on window.GuidancePanels under its name. Today
+// that is the stamp lookup, "lookup", loaded before this file. The
+// view lists its panels in PANEL_NAMES. At boot it attaches each one
+// whose script loaded, handing it one host object, and names the
+// host's functions as below. A panel has attach, render (its block,
+// or nothing) and reset (the sign-out). It may have findChanged (the
+// find text or the answer changed), reloading (a re-read of the
+// guidance starts) and click (a button the view does not handle
+// itself was pressed; true when the button was the panel's own). The
+// panels' blocks render in the view's panel order, above the item
+// sections. When nothing matches and a panel has a block, they show
+// in place of "No item matches.". A panel whose script did not load
+// is absent: the screen works without it and asks nothing for it.
 (function (global) {
   'use strict';
 
@@ -159,14 +147,6 @@
   var HISTORY_LOADING = 'Loading the history...';
   var HISTORY_ERROR = 'The history could not be loaded.';
   var WITHDRAWN_LINE = 'This item is no longer published.';
-
-  // The stamp lookup: the find names a stamp the answer carries no
-  // item with, and the block that shows what the stamp says now.
-  var STAMP_PATTERN = /^[A-Z][A-Z0-9]{1,7}-[NRDB]-[0-9]{1,4}@[0-9a-f]{10}$/;
-  var LOOKUP_FAILED = 'The stamp could not be looked up.';
-  var LOOKUP_CURRENT_BUTTON = 'Show the item as it is now';
-  var STATE_SUPERSEDED = 'The item reads differently now.';
-  var STATE_WITHDRAWN = 'The item is no longer published.';
 
   // The type sections in the order they render, with their headings.
   // The retired items are not a type: they get the last section.
@@ -203,18 +183,6 @@
   // answer belongs to the past session then, and every open list
   // closes.
   var historyEpoch = 0;
-
-  // The stamp lookup, one at a time: the stamp asked for, an answer
-  // out or a failure shown, the newest answer held, and the request's
-  // sequence — an answer that is no longer the newest (the find moved
-  // on, a Refresh, the sign-out) is discarded.
-  var lookup = {
-    stamp: null,
-    loading: false,
-    error: null, // 'not-held' (a 404) or 'failed' (any other failure)
-    payload: null,
-    seq: 0
-  };
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -502,113 +470,6 @@
     return true;
   }
 
-  // The find text's stamp, if any: the trimmed find, when it is a
-  // stamp at all.
-  function stampOfFind() {
-    var text = state.find.trim();
-    return STAMP_PATTERN.test(text) ? text : null;
-  }
-
-  // Whether an item of the items carries exactly the stamp.
-  function answerCarriesStamp(items, stamp) {
-    for (var i = 0; i < items.length; i++) {
-      if (items[i].stamp === stamp) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  // Forget the lookup: the block goes away, and an answer still out
-  // the door belongs to the past.
-  function clearLookup() {
-    lookup.stamp = null;
-    lookup.loading = false;
-    lookup.error = null;
-    lookup.payload = null;
-    lookup.seq += 1;
-  }
-
-  // The one request for the stamp, the way the screen asks for it:
-  // GET /api/guidance/stamps/<stamp> through app/js/api.js, the stamp
-  // URL-encoded. Only the newest request's answer renders — the find
-  // moving on, a Refresh or the sign-out (a newer sequence) discards
-  // it.
-  function sendLookupRequest(stamp) {
-    lookup.stamp = stamp;
-    lookup.loading = true;
-    lookup.error = null;
-    lookup.payload = null;
-    lookup.seq += 1;
-    var mySeq = lookup.seq;
-    global.Api.get('/api/guidance/stamps/' + encodeURIComponent(stamp)).then(
-      function (payload) {
-        if (mySeq !== lookup.seq) {
-          return; // the find moved, a Refresh, or the sign-out: stale
-        }
-        lookup.loading = false;
-        if (!historyValid(payload)) {
-          lookup.error = 'failed';
-          lookup.payload = null;
-        } else {
-          lookup.payload = payload;
-          lookup.error = null;
-        }
-        render();
-      },
-      function (error) {
-        if (mySeq !== lookup.seq) {
-          return;
-        }
-        lookup.loading = false;
-        if (error && error.unauthorized) {
-          // A 401: the shell owns the sign-out — app/js/api.js cleared
-          // the token and ran the unauthorized handler. No local error.
-          clearLookup();
-        } else if (error && error.status === 404) {
-          lookup.error = 'not-held';
-          lookup.payload = null;
-        } else {
-          lookup.error = 'failed';
-          lookup.payload = null;
-        }
-        render();
-      }
-    );
-  }
-
-  // The find's stamp, if any: a trimmed find that is a stamp no item
-  // of the answer carries asks for its lookup once; every other find
-  // text — and the stamp an item carries — asks nothing and forgets
-  // the lookup. The same stamp is not asked twice in a row while the
-  // find text stays the same.
-  function maybeLookup() {
-    var stamp = stampOfFind();
-    if (
-      stamp === null ||
-      answerCarriesStamp(state.data ? itemsOf(state.data) : [], stamp)
-    ) {
-      clearLookup();
-      return;
-    }
-    if (lookup.stamp === stamp) {
-      return; // already asked for this stamp: no second request
-    }
-    sendLookupRequest(stamp);
-  }
-
-  // "Show the item as it is now": the answer's key into the find
-  // input, applied — the current item of the answer shows, and the
-  // key is no stamp, so the lookup forgets itself.
-  function showCurrentItem() {
-    var payload = lookup.payload;
-    if (!payload) {
-      return;
-    }
-    state.find = typeof payload.key === 'string' ? payload.key : '';
-    maybeLookup();
-  }
-
   // The period line of one version, word for word.
   function periodLine(version) {
     var first = version.first && typeof version.first === 'object' ? version.first : {};
@@ -884,112 +745,10 @@
     return '<p class="g-note" data-testid="guidance-nomatch">' + esc(NO_MATCH) + '</p>';
   }
 
-  // One row of the lookup: "In AIERP from <first date> (<first
-  // source>) to <last date> (<last source>).", a date the first ten
-  // characters of that publication's published_at.
-  function lookupVersionLine(version) {
-    var first = version.first && typeof version.first === 'object' ? version.first : {};
-    var last = version.last && typeof version.last === 'object' ? version.last : {};
-    return (
-      'In AISCP from ' +
-      esc(dateOf(first.published_at)) +
-      ' (' +
-      esc(str(first.source)) +
-      ') to ' +
-      esc(dateOf(last.published_at)) +
-      ' (' +
-      esc(str(last.source)) +
-      ').'
-    );
-  }
-
-  // The stamp lookup's block, above the item sections while the find
-  // names a stamp no item carries — in place of "No item matches."
-  // when nothing matches: "Looking up <stamp>..." while the answer is
-  // out, the 404's note, the failure with its "Try again", or the
-  // answer — the heading, the title and the statement, the state line
-  // (when there is one), one row per version, and the "Show the item
-  // as it is now" button when superseded.
-  function lookupBlockHtml() {
-    if (!lookup.stamp) {
-      return '';
-    }
-    if (lookup.loading) {
-      return (
-        '<section class="g-lookup" data-testid="guidance-lookup">' +
-        '<p class="g-lookup-loading">Looking up ' +
-        esc(lookup.stamp) +
-        '...</p>' +
-        '</section>'
-      );
-    }
-    if (lookup.error === 'not-held') {
-      return (
-        '<section class="g-lookup" data-testid="guidance-lookup">' +
-        '<p class="g-lookup-note">AISCP has never held the stamp ' +
-        esc(lookup.stamp) +
-        '.</p>' +
-        '</section>'
-      );
-    }
-    if (lookup.error === 'failed') {
-      return (
-        '<section class="g-lookup" data-testid="guidance-lookup">' +
-        '<p class="g-lookup-error" role="alert">' + esc(LOOKUP_FAILED) + '</p>' +
-        '<button type="button" class="btn btn-primary g-lookup-btn" ' +
-        'data-testid="guidance-lookup-retry">Try again</button>' +
-        '</section>'
-      );
-    }
-    var payload = lookup.payload;
-    if (!payload) {
-      return '';
-    }
-    var heading =
-      payload.current === true
-        ? lookup.stamp + ' is the current version of ' + str(payload.key) + '.'
-        : lookup.stamp + ' is an earlier version of ' + str(payload.key) + '.';
-    var html =
-      '<section class="g-lookup" data-testid="guidance-lookup">' +
-      '<h3 class="g-lookup-head">' + esc(heading) + '</h3>' +
-      '<h4 class="g-lookup-title">' + esc(str(payload.title)) + '</h4>' +
-      '<p class="g-lookup-statement">' + statementHtml(payload.statement) + '</p>';
-    if (payload.superseded === true) {
-      html +=
-        '<p class="g-lookup-state" data-testid="guidance-lookup-state">' +
-        esc(STATE_SUPERSEDED) +
-        '</p>';
-    } else if (payload.current !== true) {
-      html +=
-        '<p class="g-lookup-state" data-testid="guidance-lookup-state">' +
-        esc(STATE_WITHDRAWN) +
-        '</p>';
-    }
-    var versions = Array.isArray(payload.versions) ? payload.versions : [];
-    for (var i = 0; i < versions.length; i++) {
-      var version = versions[i];
-      if (version && typeof version === 'object' && !Array.isArray(version)) {
-        html +=
-          '<p class="g-lookup-version" data-testid="guidance-lookup-version">' +
-          lookupVersionLine(version) +
-          '</p>';
-      }
-    }
-    if (payload.superseded === true) {
-      html +=
-        '<button type="button" class="btn btn-primary g-lookup-btn" ' +
-        'data-testid="guidance-lookup-current">' +
-        esc(LOOKUP_CURRENT_BUTTON) +
-        '</button>';
-    }
-    return html + '</section>';
-  }
-
-  // The content: the source line above the items, the stamp lookup's
-  // block above the sections while the find names a stamp no item
-  // carries, and — with the find text narrowing away every item —
-  // "No item matches." in place of the sections, the block standing
-  // in for the note when it is out.
+  // The content: the source line above the items, the panels' blocks
+  // above the sections while a panel has one, and — with the find
+  // text narrowing away every item — "No item matches." in place of
+  // the sections, a panel's block standing in for the note when out.
   function contentHtml(payload, sections) {
     var publication = payload.publication;
     var source =
@@ -1001,17 +760,17 @@
       esc(str(publication.published_by)) +
       '.</p>';
     if (sections.visibleCount === 0 && state.find.trim() !== '') {
-      // Nothing matches: the block stands in for the note.
-      var lookupHtml = lookupBlockHtml();
-      if (lookupHtml !== '') {
-        return source + lookupHtml;
+      // Nothing matches: a panel's block stands in for the note.
+      var panelHtml = panelsHtml();
+      if (panelHtml !== '') {
+        return source + panelHtml;
       }
       return source + noMatchHtml();
     }
-    // Sections visible: the block, when out, renders above them.
+    // Sections visible: the panels' blocks, when out, render above them.
     return (
       source +
-      lookupBlockHtml() +
+      panelsHtml() +
       '<div class="g-sections">' +
       sections.html +
       '</div>'
@@ -1070,13 +829,9 @@
     // open history and makes its in-flight answers stale.
     historyEpoch += 1;
     historyState = {};
-    // The stamp lookup's in-flight answer is stale too, and is
-    // forgotten — a held answer (a payload, a 404, a failure) stays,
-    // so the same stamp is not asked twice in a row while the find
-    // text stays the same.
-    if (lookup.loading) {
-      clearLookup();
-    }
+    // And a panel that still holds an in-flight answer forgets it —
+    // an answer it already holds stays.
+    reloadingPanels();
     state.loading = true;
     state.error = null;
     render();
@@ -1091,8 +846,9 @@
           state.error = GENERIC_ERROR;
         } else {
           state.data = payload;
-          // The find may name a stamp the answer carries no item with.
-          maybeLookup();
+          // The answer changed: a panel may now look something up, or
+          // forget what it was looking up.
+          findChangedPanels();
         }
         render();
       },
@@ -1172,6 +928,110 @@
     render();
   }
 
+  /* ------------------------------ panels ------------------------------ */
+
+  // The view's panels, by name, in the order their blocks render:
+  // each is a module registered on window.GuidancePanels under its
+  // name, its script loaded before this file.
+  var PANEL_NAMES = ['lookup'];
+
+  // The attached panels, empty at first: attachPanels fills them at
+  // boot, in the view's panel order.
+  var panels = [];
+
+  // Attach the panels whose script loaded: for each name in the
+  // view's panel order, the panel registered under it on
+  // window.GuidancePanels — when it has attach, render and reset — is
+  // attached, handed one host object, and added to the list. The
+  // host's functions: the view's own render, str, dateOf,
+  // statementHtml, historyValid and itemsOf; find, which answers
+  // state.find; setFind, which sets it; and data, which answers
+  // state.data. A panel whose script did not load is simply absent:
+  // the screen works without it and asks nothing for it.
+  function attachPanels() {
+    var host = {
+      render: render,
+      str: str,
+      dateOf: dateOf,
+      statementHtml: statementHtml,
+      historyValid: historyValid,
+      itemsOf: itemsOf,
+      find: function () {
+        return state.find;
+      },
+      setFind: function (text) {
+        state.find = text;
+      },
+      data: function () {
+        return state.data;
+      }
+    };
+    var registered = global.GuidancePanels || {};
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var panel = registered[PANEL_NAMES[i]];
+      if (
+        panel &&
+        typeof panel.attach === 'function' &&
+        typeof panel.render === 'function' &&
+        typeof panel.reset === 'function'
+      ) {
+        panel.attach(host);
+        panels.push(panel);
+      }
+    }
+  }
+
+  // The panels' blocks, in the view's panel order: each attached
+  // panel's render(), a panel without a block adds nothing.
+  function panelsHtml() {
+    var html = '';
+    for (var i = 0; i < panels.length; i++) {
+      html += panels[i].render();
+    }
+    return html;
+  }
+
+  // The sign-out: every attached panel forgets its state.
+  function resetPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].reset();
+    }
+  }
+
+  // The find text or the answer changed: every panel that has a
+  // findChanged runs it.
+  function findChangedPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      if (typeof panels[i].findChanged === 'function') {
+        panels[i].findChanged();
+      }
+    }
+  }
+
+  // A re-read of the guidance starts: every panel that has a
+  // reloading runs it.
+  function reloadingPanels() {
+    for (var i = 0; i < panels.length; i++) {
+      if (typeof panels[i].reloading === 'function') {
+        panels[i].reloading();
+      }
+    }
+  }
+
+  // A button the view does not handle itself: the panels' click, in
+  // order, until the first that answers true — the button was its
+  // own.
+  function clickPanels(testId) {
+    for (var i = 0; i < panels.length; i++) {
+      if (typeof panels[i].click !== 'function') {
+        continue;
+      }
+      if (panels[i].click(testId) === true) {
+        return;
+      }
+    }
+  }
+
   /* ------------------------------ events ------------------------------- */
 
   function onRootClick(event) {
@@ -1186,21 +1046,16 @@
     var testId = button.getAttribute('data-testid');
     if (testId === 'guidance-refresh' || testId === 'guidance-retry') {
       load();
-    } else if (testId === 'guidance-lookup-retry') {
-      // The failure's "Try again": the same stamp, asked again.
-      if (lookup.stamp) {
-        sendLookupRequest(lookup.stamp);
-        render();
-      }
-    } else if (testId === 'guidance-lookup-current') {
-      showCurrentItem();
-      render();
     } else if (testId === 'guidance-history') {
       var item = button.closest('[data-testid="guidance-item"]');
       var key = item ? item.getAttribute('data-key') : null;
       if (typeof key === 'string' && key !== '') {
         toggleHistory(key);
       }
+    } else {
+      // A button the view does not handle itself: the panels' click,
+      // in order, until one says it was its own.
+      clickPanels(testId);
     }
   }
 
@@ -1211,7 +1066,7 @@
     }
     state.find = typeof target.value === 'string' ? target.value : '';
     state.findFocused = true;
-    maybeLookup(); // the find may now name a stamp, or no longer
+    findChangedPanels(); // the find text changed: a panel reacts
     render();
   }
 
@@ -1271,7 +1126,7 @@
     seq += 1; // any answer still out the door belongs to a past session
     historyEpoch += 1; // and so does every in-flight history answer
     historyState = {};
-    clearLookup(); // and so does the stamp lookup's in-flight answer
+    resetPanels(); // and so does every panel's in-flight answer
     state.data = null;
     state.loading = false;
     state.error = null;
@@ -1298,6 +1153,7 @@
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
     rootEl.addEventListener('blur', onRootBlur, true);
+    attachPanels();
     render();
 
     var appEl = document.getElementById(APP_ID);

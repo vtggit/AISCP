@@ -87,14 +87,26 @@
     return isAdmin() && (kind() === 'drift' || kind() === 'stockout');
   }
 
+  // typedNumber answers, for a string, its trimmed text as a number,
+  // or NaN when that text is empty; for anything else, NaN.
+  function typedNumber(value) {
+    if (typeof value !== 'string') {
+      return NaN;
+    }
+    var text = value.trim();
+    return text === '' ? NaN : Number(text);
+  }
+
   // The three editable values as they would be sent: the supplier as
-  // text, the quantity and the unit price as numbers. The buttons stay
-  // disabled until the supplier is non-blank, the quantity is a number
-  // of at least 1 and the unit price a number of at least 0.
+  // text, the quantity and the unit price as numbers — a blank
+  // quantity or unit price is missing, so it never counts as 0. The
+  // buttons stay disabled until the supplier is non-blank, the
+  // quantity is a number of at least 1 and the unit price a number
+  // of at least 0.
   function draftPoInput() {
     var supplier = state.draftPo.supplier.trim();
-    var qty = Number(state.draftPo.qty);
-    var price = Number(state.draftPo.price);
+    var qty = typedNumber(state.draftPo.qty);
+    var price = typedNumber(state.draftPo.price);
     return {
       supplier: supplier,
       qty: qty,

@@ -493,7 +493,7 @@ test('issue929 freeform', async ({ page }) => {
   await refresh.click();
   await expect.poll(() => ctrl.sopGets).toBe(getsBeforeSigned + 4);
   await expect(overridesLine).toHaveText(
-    'Planner overrides changed the error by +2.1 points',
+    'Planner overrides reduced the error by 2.1 points',
   );
   expect(pageErrors).toEqual([]);
   // Back to the base answer: no overrides, no line.

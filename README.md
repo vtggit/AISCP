@@ -84,7 +84,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   are append-only history (`backend/app/api/planner_decisions.py`,
   `excess_decisions.py`, `stockout_decisions.py`).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
-  decision reloads history only while the decided row is still selected (`app/js/queue.js`).
+  decision reloads history only while the decided row is still selected (`app/js/queue-history.js`,
+  `app/js/queue.js`).
 - The Work queue re-reads its lists when it is shown again at least five minutes after its last successful
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on

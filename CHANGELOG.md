@@ -649,6 +649,8 @@ code is the authority for details.
   the view and registered on the panel registry (#1945).
 - The Demand view's "Current overrides" section is now a panel module of its own, loaded before the
   view and registered on `window.DemandPanels` under the name "overrides" (#1964).
+- The Work queue's decision history section is now a panel module of its own, loaded before the view
+  and registered as `window.QueuePanels.history` (#1977).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

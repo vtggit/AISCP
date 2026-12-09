@@ -1368,10 +1368,9 @@
 
 
   // The view's who-am-I [rule: OVR-10]: once per view load, through
-  // the shared API layer. Only a user whose roles include "admin"
-  // gets the override and withdrawal controls; a failed answer leaves
-  // the view read-only, and an answer after a newer view load is
-  // ignored.
+  // the shared API layer. Only a signed-in admin gets the override
+  // and withdrawal controls; a failed answer leaves the view
+  // read-only, and an answer after a newer view load is ignored.
   function startMeLoad() {
     state.admin = null;
     var seq = ++meSeq;
@@ -1380,8 +1379,7 @@
         if (seq !== meSeq) {
           return;
         }
-        var roles = me && me.user && Array.isArray(me.user.roles) ? me.user.roles : [];
-        state.admin = roles.indexOf('admin') !== -1;
+        state.admin = window.Shared.isAdmin(me);
         render();
       },
       function () {

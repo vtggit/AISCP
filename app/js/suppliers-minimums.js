@@ -401,12 +401,7 @@
         if (mySeq !== meSeq) {
           return; // sign-out or a newer load: this answer is stale
         }
-        minAdmin =
-          !!me &&
-          me.authenticated === true &&
-          !!me.user &&
-          Array.isArray(me.user.roles) &&
-          me.user.roles.indexOf('admin') !== -1;
+        minAdmin = window.Shared.isAdmin(me);
         render();
       },
       function () {

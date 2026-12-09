@@ -1432,12 +1432,7 @@
     render();
     var meCall = global.Api.get('/api/auth/me')
       .then(function (me) {
-        state.isAdmin =
-          !!me &&
-          me.authenticated &&
-          !!me.user &&
-          Array.isArray(me.user.roles) &&
-          me.user.roles.indexOf('admin') !== -1;
+        state.isAdmin = window.Shared.isAdmin(me);
         return null;
       })
       .catch(function () {

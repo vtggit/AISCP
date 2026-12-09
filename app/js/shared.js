@@ -1,7 +1,8 @@
 // AIERP planner screen — the shared view helpers (issue #1620):
 // Shared.esc, Shared.nonEmptyString, Shared.asNumber,
 // Shared.isFiniteNumber, Shared.wholeNumber,
-// Shared.parsedWholeNumber and Shared.moneyLabel.
+// Shared.parsedWholeNumber, Shared.moneyLabel and
+// Shared.isAdmin.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -42,6 +43,18 @@
 // a finite number becomes '$' + Math.round(value) with en-US
 // thousands separators (18720.4 -> "$18,720"); any other value
 // renders as an em dash.
+//
+// Shared.isAdmin is the "is this who-am-I answer an admin" test
+// the views share: it answers true only when the answer is
+// authenticated — authenticated is exactly the boolean true —
+// carries a user, and the user's roles are an array that holds the
+// exact string 'admin'; a truthy non-boolean authenticated, a
+// missing user or roles, non-array roles, or a role that is not
+// 'admin' answer false. The eleven views and cards that read the
+// admin role each wrote the test themselves: three of them never
+// looked at authenticated at all, and four of them took any truthy
+// value for it. Each view still sends its own /api/auth/me read
+// and keeps its own answer for a failed read.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -102,5 +115,13 @@
       return '\u2014';
     }
     return '$' + Math.round(value).toLocaleString('en-US');
+  };
+
+  global.Shared.isAdmin = function (me) {
+    return !!me &&
+      me.authenticated === true &&
+      !!me.user &&
+      Array.isArray(me.user.roles) &&
+      me.user.roles.indexOf('admin') !== -1;
   };
 })(window);

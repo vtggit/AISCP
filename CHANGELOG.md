@@ -457,6 +457,8 @@ code is the authority for details.
 - An e2e test walks the purchasing budget journey on the real backend: a budget saved on the Settings
   screen reaches the Aggregate screen's spend and deferrals and the S&OP review, and leaves them when
   deleted (#1956).
+- An end-to-end test that walks the full saved-scenario journey on the real backend — run, save, see it
+  in the S&OP comparison with its levers applied, delete, and confirm it leaves the comparison (#1949).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

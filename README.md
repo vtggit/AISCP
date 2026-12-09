@@ -165,7 +165,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Demand screen shows how the proposed corrections would have done, in a line under the
   demand signals line: the periods with a proposal, the error as forecast and if corrected, and the
   difference in points. The line appears once a corrected period has completed
-  (`app/js/demand.js`).
+  (`app/js/demand-realised.js`).
 - On a screen 900 pixels wide or less, the Demand view scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
   full height (`app/css/demand.css`).

@@ -653,6 +653,8 @@ code is the authority for details.
   and registered as `window.QueuePanels.history` (#1977).
 - The Buffers screen's Suggested buffers section moved into its own panel module, loaded before the
   view (#1979).
+- The three decision queues' routes now share a common module for their common steps: looking up the
+  current row, listing decisions, recording a proposal, and counting proposals (#1992).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -751,6 +751,8 @@ code is the authority for details.
   values (as in -$91,853), and a figure that rounds to zero reads $0 (#1957).
 - The Scenario screen's lever fields now stand in one row, and Enter in the scenario's name or in a
   class level no longer runs the scenario (#2014).
+- Negative whole-dollar figures now display with the minus before the dollar sign (e.g. "-$5" not
+  "$-5"), consistent across all seven screens that show dollar amounts (#2022).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

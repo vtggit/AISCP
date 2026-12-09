@@ -377,6 +377,8 @@ code is the authority for details.
   that date's rows and leaving every other date untouched (#1511).
 - The share of days in stock per ABC class, from the daily on-hand snapshots (#1522).
 - The Settings service-level card shows the share of days in stock per class (#1523).
+- A service level saved on the Settings screen moves the reorder point and safety stock on the drift
+  rows and in the Work queue, and resetting it to the default restores the original values (#1938).
 
 **Supplier order minimums**
 - A minimum order value per supplier, stored by an admin (`/api/supplier-order-minimums`)

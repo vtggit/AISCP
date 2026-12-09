@@ -150,6 +150,9 @@ code is the authority for details.
   line, with the day's whole total counted when it is at least 50% of the buffer's top of red (#1631).
 - The in-flight release read now selects only the stored plan-release rows that can be in flight
   (#1758).
+- An end-to-end test of the DDMRP buffer journey on the real backend: designating a buffer, planning
+  and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
+  Exceptions inbox verified at each step (#1959).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

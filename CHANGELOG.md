@@ -655,6 +655,8 @@ code is the authority for details.
   view (#1979).
 - The three decision queues' routes now share a common module for their common steps: looking up the
   current row, listing decisions, recording a proposal, and counting proposals (#1992).
+- The Guidance view's stamp lookup moved into a panel module of its own, registered on the view's panel
+  system (#1993).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

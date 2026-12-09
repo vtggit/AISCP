@@ -46,7 +46,8 @@
 //     (each directly after the Why block and before the Decision
 //     block — built from the row's own data, no extra request; see
 //     below), and a Decision block with the row's decision history,
-//     newest first.
+//     newest first — the history panel's section
+//     (app/js/queue-history.js).
 //
 // The remedy panel's section of the detail pane: the "Proposed
 // remedy" section of the Stockout risk tab and the "Proposed action"
@@ -118,33 +119,37 @@
 // Panels: the detail pane's sections the view no longer draws itself,
 // one module of its own each, registered on window.QueuePanels under
 // their names. The view lists its panels by name — PANEL_NAMES,
-// ['remedy', 'reorder', 'draftPo'] — and at boot, right after it adds
-// the root's three listeners, calls attachPanels(): it looks up each
-// name on window.QueuePanels and attaches each registered panel in
-// that order with one host object — the view's rootEl, render,
-// selectedRow and coverValue, and three functions, isAdmin()
-// answering state.isAdmin, kind() answering state.kind and
+// ['remedy', 'reorder', 'draftPo', 'history'] — and at boot, right
+// after it adds the root's three listeners, calls attachPanels(): it
+// looks up each name on window.QueuePanels and attaches each
+// registered panel in that order with one host object — the view's
+// rootEl, render, selectedRow and coverValue, and five functions,
+// isAdmin() answering state.isAdmin, kind() answering state.kind,
 // actionButtonLabel(value) answering the selected kind's action
-// button's label for value; a name with no registered panel, or a
-// panel without the seven functions attach, render, load, clear,
-// reset, click and input, is left out, and the rest of the view
-// works without it. The view keeps the attached panels in order,
-// attachedPanels, and by name, attachedPanelsByName, and calls them,
-// in that order, where it handled the section: renderDetail places
-// each panel's section through panelHtml(name) as below —
-// panelHtml('remedy') and then panelHtml('reorder') between the Why
-// block and the Decision block, and panelHtml('draftPo') after the
-// Decision block; resolveSelection, selectFirstVisible and selectRow
-// call each panel's load(item, site) with the selected row's codes,
-// where they called the section's prefill; with no row to select,
-// selectFirstVisible calls each panel's clear(), where it blanked the
-// section's state; reset calls each panel's reset(), where it blanked
-// the section's state; onRootClick offers the clicked button to each
-// panel's click(button), right before its switch on the button's id,
-// stopping at the first that answers true; and onRootInput offers the
-// input's target to each panel's input(target), in place of the
-// section's three field checks, stopping at the first that answers
-// true.
+// button's label for value, mode() answering state.mode and
+// decisionsPath() answering kindMeta(state.kind).decisionsPath; a
+// name with no registered panel, or a panel without the seven
+// functions attach, render, load, clear, reset, click and input, is
+// left out, and the rest of the view works without it. The view keeps
+// the attached panels in order, attachedPanels, and by name,
+// attachedPanelsByName, and calls them, in that order, where it
+// handled the section: renderDetail places each panel's section
+// through panelHtml(name) as below — panelHtml('remedy') and then
+// panelHtml('reorder') between the Why block and the Decision block,
+// panelHtml('history') at the foot of the Decision block, and
+// panelHtml('draftPo') after the Decision block; resolveSelection,
+// selectFirstVisible and selectRow call each panel's load(item, site)
+// with the selected row's codes, where they called the section's
+// prefill, and a recorded decision calls each panel's load(item, site)
+// again for the decided row while it is still the selected one; with
+// no row to select, selectFirstVisible calls each panel's clear(),
+// where it blanked the section's state; reset calls each panel's
+// reset(), where it blanked the section's state; onRootClick offers
+// the clicked button to each panel's click(button), right before its
+// switch on the button's id, stopping at the first that answers true;
+// and onRootInput offers the input's target to each panel's
+// input(target), in place of the section's three field checks,
+// stopping at the first that answers true.
 //
 // Every call goes through app/js/api.js:
 //   * GET /api/drift?limit=1000&include_decided=true — and the matching
@@ -160,7 +165,8 @@
 //   * POST /api/drift/decisions (or /api/excess, /api/stockout) to
 //     record a decision,
 //   * GET …/decisions?item_code=&site_code= for the selected row's
-//     history, newest first,
+//     history, newest first — the history panel's read
+//     (app/js/queue-history.js),
 //   * GET /api/recommendations/by-key?item_code=&site_code= — the
 //     draft PO panel's (app/js/queue-draftpo.js),
 //   * GET /api/drift/export.csv (or the matching /api/excess and
@@ -195,7 +201,7 @@
   // The view's panels, by name: the view looks each up on
   // window.QueuePanels in this order; a name with no registered
   // panel is left out, and the rest of the view works without it.
-  var PANEL_NAMES = ['remedy', 'reorder', 'draftPo'];
+  var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history'];
 
   var KINDS = [
     {
@@ -291,9 +297,6 @@
     busy: false,
     downloadBusy: null, // 'list' | 'plan' while a download is running
     downloadError: null, // "Download failed. …" note after a failed download
-    history: null, // [decision] newest first
-    historyFor: null, // { item, site }
-    historyLoading: false,
     erpSources: null, // the newest applied GET /api/erp-sources answer
     erpSourceByItemSite: {}, // "item\0site" -> source code or null
     erpSourcesList: [], // [{ code, label }] the filter's sources, answer order
@@ -725,15 +728,6 @@
     }
     parts.push('</div>');
     return parts.join('');
-  }
-
-  function formatDecidedAt(value) {
-    var text = value == null ? '' : String(value);
-    var match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(text);
-    if (match) {
-      return match[1] + ' ' + match[2] + ' UTC';
-    }
-    return text;
   }
 
   // Today + n days as YYYY-MM-DD in the browser's local date — the same
@@ -1189,7 +1183,7 @@
     if (state.postError) {
       parts.push('<p class="q-post-error" role="alert">' + esc(state.postError) + '</p>');
     }
-    parts.push(renderHistory());
+    parts.push(panelHtml('history'));
     parts.push('</section>');
     return parts.join('');
   }
@@ -1276,65 +1270,6 @@
     return parts.join('');
   }
 
-  function renderHistory() {
-    if (!state.history || !state.history.length) {
-      return '';
-    }
-    // The block belongs to the row its read was for: it draws only
-    // while that row is still the selected one, so a history read for
-    // a row the planner has moved on from never paints under another
-    // row — the pane shows nothing until the selected row's own read
-    // lands.
-    if (
-      !state.historyFor ||
-      !state.selected ||
-      state.historyFor.item !== state.selected.item ||
-      state.historyFor.site !== state.selected.site
-    ) {
-      return '';
-    }
-    return (
-      '<div class="q-history">' +
-        '<span class="q-history-title">History</span>' +
-        '<ul class="q-history-list">' +
-        state.history.map(historyItemHtml).join('') +
-        '</ul>' +
-      '</div>'
-    );
-  }
-
-  function historyItemHtml(entry) {
-    var label = 'Undecided';
-    if (entry.decision === 'accepted') {
-      label = 'Accepted';
-      var action = actionLabel(entry);
-      if (action) {
-        label += ' \u00b7 ' + action;
-      }
-    } else if (entry.decision === 'dismissed') {
-      label = 'Dismissed';
-    } else if (entry.decision === 'snoozed') {
-      label = 'Snoozed';
-    } else {
-      label = String(entry.decision);
-    }
-    var by = entry.decided_by ? ' by ' + esc(entry.decided_by) : '';
-    var extras = [];
-    if (entry.reason) {
-      extras.push('reason: ' + esc(entry.reason));
-    }
-    if (entry.snooze_until) {
-      extras.push('until ' + esc(String(entry.snooze_until)));
-    }
-    var extraHtml = extras.length ? ' <span class="q-history-extra">(' + extras.join('; ') + ')</span>' : '';
-    return (
-      '<li class="q-history-item">' +
-        '<span class="q-history-date">' + esc(formatDecidedAt(entry.decided_at)) + '</span> ' +
-        esc(label) + by + extraHtml +
-      '</li>'
-    );
-  }
-
   function renderLoadingOrError() {
     if (!state.loading && state.loadError) {
       return (
@@ -1370,11 +1305,10 @@
 
   /* -------------------------------- data -------------------------------- */
 
-  // The list answers (the three kinds' lists and the decision-history
-  // reads): an array of row objects. A list element that is not an
-  // object (a null the server may list, an array or a scalar) is
-  // dropped — the queue renders the rows it has and a null list
-  // element never crashes the render.
+  // The three kinds' list answers: an array of row objects. A list
+  // element that is not an object (a null the server may list, an
+  // array or a scalar) is dropped — the queue renders the rows it has
+  // and a null list element never crashes the render.
   function asRows(value) {
     if (!Array.isArray(value)) {
       return [];
@@ -1618,8 +1552,6 @@
       state.postError = null;
       state.reasonError = false;
       state.reasonDraft = '';
-      state.history = null;
-      state.historyFor = null;
       recomputeList();
     }
     var item = params.get('item');
@@ -1663,7 +1595,6 @@
         }
         loadPanels(target.item_code, target.site_code);
         render();
-        loadHistory(target.item_code, target.site_code);
         return;
       }
     }
@@ -1671,7 +1602,6 @@
     if (row) {
       loadPanels(row.item_code, row.site_code);
       render();
-      loadHistory(row.item_code, row.site_code);
       return;
     }
     selectFirstVisible();
@@ -1693,68 +1623,22 @@
       state.selected = { item: pick.item_code, site: pick.site_code };
       loadPanels(pick.item_code, pick.site_code);
       render();
-      loadHistory(pick.item_code, pick.site_code);
     } else {
       state.selected = null;
-      state.history = null;
-      state.historyFor = null;
       clearPanels();
       render();
     }
-  }
-
-  function loadHistory(item, site) {
-    state.history = null;
-    state.historyFor = { item: item, site: site };
-    state.historyLoading = true;
-    var meta = kindMeta(state.kind);
-    var path =
-      meta.decisionsPath +
-      '?' +
-      'item_code=' + encodeURIComponent(item) +
-      '&site_code=' + encodeURIComponent(site);
-    global.Api.get(path).then(
-      function (entries) {
-        state.historyLoading = false;
-        var stillCurrent =
-          state.historyFor && state.historyFor.item === item && state.historyFor.site === site;
-        if (stillCurrent) {
-          state.history = asRows(entries);
-          if (state.mode === 'none') {
-            render();
-          }
-        }
-      },
-      function () {
-        // History is supplementary: a failed read hides the block. The
-        // re-render is what clears it — the row switch that started this
-        // load already painted the pane with the previous row's history
-        // (render runs before this load nulls state.history), so without
-        // it that stale block would stay under the new row. A failed read
-        // for a row the user has moved on from must not touch the
-        // current row's history, hence stillCurrent.
-        state.historyLoading = false;
-        var stillCurrent =
-          state.historyFor && state.historyFor.item === item && state.historyFor.site === site;
-        if (stillCurrent) {
-          state.history = [];
-          if (state.mode === 'none') {
-            render();
-          }
-        }
-      }
-    );
   }
 
   /* -------------------------------- panels ------------------------------ */
 
   // The detail pane's panels, in PANEL_NAMES order, attach at boot
   // with one host object — the view's rootEl, render, selectedRow
-  // and coverValue, and three functions answering the view's isAdmin,
-  // kind and actionButtonLabel; a name with no registered panel, or a
-  // panel without the seven functions attach, render, load, clear,
-  // reset, click and input, is left out, and the rest of the view
-  // works without it.
+  // and coverValue, and five functions answering the view's isAdmin,
+  // kind, actionButtonLabel, mode and decisionsPath; a name with no
+  // registered panel, or a panel without the seven functions attach,
+  // render, load, clear, reset, click and input, is left out, and the
+  // rest of the view works without it.
   function attachPanels() {
     window.QueuePanels = window.QueuePanels || {};
     var host = {
@@ -1770,6 +1654,12 @@
       },
       actionButtonLabel: function (value) {
         return actionLabelForValue(kindMeta(state.kind), value);
+      },
+      mode: function () {
+        return state.mode;
+      },
+      decisionsPath: function () {
+        return kindMeta(state.kind).decisionsPath;
       },
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
@@ -1841,8 +1731,6 @@
     state.kind = kind;
     state.pending = null;
     state.selected = null;
-    state.history = null;
-    state.historyFor = null;
     resetTransient();
     recomputeList();
     selectFirstVisible();
@@ -1906,7 +1794,6 @@
     resetTransient();
     loadPanels(item, site);
     render();
-    loadHistory(item, site);
   }
 
   function openMode(mode) {
@@ -1952,16 +1839,16 @@
           stored && typeof stored === 'object' ? stored : { decision: decision };
         resetTransient();
         render();
-        // The history reload follows the selection, not the decision:
+        // The panels' reload follows the selection, not the decision:
         // it runs only while the decided row is still the selected
         // one, so a planner who has moved on keeps that row's own
-        // history.
+        // panels.
         if (
           state.selected &&
           state.selected.item === row.item_code &&
           state.selected.site === row.site_code
         ) {
-          loadHistory(row.item_code, row.site_code);
+          loadPanels(row.item_code, row.site_code);
         }
       },
       function (error) {
@@ -2199,9 +2086,6 @@
     state.busy = false;
     state.downloadBusy = null;
     state.downloadError = null;
-    state.history = null;
-    state.historyFor = null;
-    state.historyLoading = false;
     resetPanels();
     state.decisionSeq = 0;
     state.erpSources = null;

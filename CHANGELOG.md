@@ -708,6 +708,8 @@ code is the authority for details.
   it cannot decode (#1796).
 - Odoo's and AIDW's base URL validation now rejects a path of only slashes, which a previous
   refactoring had let through (#1850).
+- The S&OP review's whole-dollar figures now place the minus sign before the dollar sign for negative
+  values (as in -$91,853), and a figure that rounds to zero reads $0 (#1957).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

@@ -583,8 +583,8 @@
   /* --------------------------- sign-off control ------------------------ */
 
   // The viewer's admin role, from GET /api/auth/me once per
-  // activation: only a user whose roles include "admin" gets the
-  // sign-off control; a failed answer leaves the viewer without it.
+  // activation: only a signed-in admin gets the sign-off control; a
+  // failed answer leaves the viewer without it.
   function startMeLoad() {
     isAdmin = null;
     var mySeq = ++meSeq;
@@ -593,8 +593,7 @@
         if (mySeq !== meSeq) {
           return; // a newer activation or sign-out: this answer is stale
         }
-        var roles = me && me.user && Array.isArray(me.user.roles) ? me.user.roles : [];
-        isAdmin = roles.indexOf('admin') !== -1;
+        isAdmin = window.Shared.isAdmin(me);
         render();
       },
       function () {

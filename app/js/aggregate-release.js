@@ -467,8 +467,8 @@
   }
 
   // The viewer's admin role, from GET /api/auth/me once per
-  // activation: only a user whose roles include "admin" gets the
-  // release control; a failed answer leaves the viewer read-only.
+  // activation: only a signed-in admin gets the release control; a
+  // failed answer leaves the viewer read-only.
   function startMeLoad() {
     releaseAdmin = null;
     var mySeq = ++releaseMeSeq;
@@ -477,8 +477,7 @@
         if (mySeq !== releaseMeSeq) {
           return; // a newer view load was started: this answer is stale
         }
-        var roles = me && me.user && Array.isArray(me.user.roles) ? me.user.roles : [];
-        releaseAdmin = roles.indexOf('admin') !== -1;
+        releaseAdmin = window.Shared.isAdmin(me);
         render();
       },
       function () {

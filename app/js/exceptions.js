@@ -419,12 +419,7 @@
         if (mySeq !== meSeq) {
           return;
         }
-        state.isAdmin =
-          !!me &&
-          me.authenticated === true &&
-          !!me.user &&
-          Array.isArray(me.user.roles) &&
-          me.user.roles.indexOf('admin') !== -1;
+        state.isAdmin = window.Shared.isAdmin(me);
         render();
       },
       function () {

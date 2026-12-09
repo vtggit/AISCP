@@ -561,13 +561,7 @@
     // does.
     var meCall = global.Api.get(ME_PATH).then(
       function (me) {
-        return !!(
-          me &&
-          me.authenticated &&
-          me.user &&
-          Array.isArray(me.user.roles) &&
-          me.user.roles.indexOf('admin') !== -1
-        );
+        return window.Shared.isAdmin(me);
       },
       function () {
         return false;

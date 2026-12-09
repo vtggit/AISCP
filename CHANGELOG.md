@@ -438,6 +438,8 @@ code is the authority for details.
 - An end-to-end test proves the reorder-point journey on the real backend: a decision made in the Work
   queue updates the Overview's Reorder points card with the acceptance count, direction, and to-decide
   figure (#1935).
+- An e2e proof for the Suppliers journey, walking the performance table, risk rows and second-sources
+  table against the seeded receipts on the real backend (#1937).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

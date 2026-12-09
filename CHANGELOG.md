@@ -377,8 +377,6 @@ code is the authority for details.
   that date's rows and leaving every other date untouched (#1511).
 - The share of days in stock per ABC class, from the daily on-hand snapshots (#1522).
 - The Settings service-level card shows the share of days in stock per class (#1523).
-- A service level saved on the Settings screen moves the reorder point and safety stock on the drift
-  rows and in the Work queue, and resetting it to the default restores the original values (#1938).
 
 **Supplier order minimums**
 - A minimum order value per supplier, stored by an admin (`/api/supplier-order-minimums`)
@@ -442,6 +440,9 @@ code is the authority for details.
   figure (#1935).
 - An e2e proof for the Suppliers journey, walking the performance table, risk rows and second-sources
   table against the seeded receipts on the real backend (#1937).
+- An end-to-end test proves the service level journey on the real backend: a service level saved on
+  the Settings screen recomputes an item's reorder point and safety stock, the Work queue shows the
+  new reorder point, and resetting the level restores them (#1938).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

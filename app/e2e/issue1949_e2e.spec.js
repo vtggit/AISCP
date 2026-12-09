@@ -741,6 +741,16 @@ test('issue1949 e2e', async ({ page, request }) => {
   ).toEqual([created]);
   await settled(page);
 
+  // Change the three lever fields first: they still hold the saved
+  // levers from the save, so only the pick can put them back.
+  await page.fill('[data-testid="scenario-service-level"]', '90');
+  await page.fill('[data-testid="scenario-demand-change"]', '0');
+  await page.fill('[data-testid="scenario-lead-time-change"]', '0');
+  expect(
+    await page.inputValue('[data-testid="scenario-service-level"]'),
+    'the service level must read 90 before the pick'
+  ).toBe('90');
+
   // Pick the scenario: the three lever fields read it back.
   await page.selectOption('[data-testid="scenario-saved-select"]', created.id);
   expect(

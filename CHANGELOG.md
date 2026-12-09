@@ -751,6 +751,11 @@ code is the authority for details.
   values (as in -$91,853), and a figure that rounds to zero reads $0 (#1957).
 - The Scenario screen's lever fields now stand in one row, and Enter in the scenario's name or in a
   class level no longer runs the scenario (#2014).
+- Negative whole-dollar figures now read with the minus before the dollar sign (-$5, not $-5), and a
+  figure that rounds to zero reads $0, on the seven screens that now share one whole-dollar
+  formatter (#2022).
+- The Work queue's draft PO form now treats a blank quantity or unit price as missing rather than as 0,
+  so the Preview and Create buttons stay disabled until both are entered (#2012).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

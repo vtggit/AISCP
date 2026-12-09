@@ -9,16 +9,21 @@ decisions are never changed or deleted, and duplicates are accepted as
 separate append-only entries.
 """
 
-import contextlib
 from datetime import date, datetime
 from typing import Literal, Self
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.decision_filters import decision_filters
 from app.api.decision_rules import check_decision_body
+from app.api.decision_service import (
+    current_row,
+    list_decisions,
+    proposal_counts,
+    record_proposal,
+)
 from app.api.validation import require_storable_subject
 from app.auth.authorization import require_role
 from app.auth.display_name import display_name
@@ -111,23 +116,7 @@ def create_excess_decision(
     # module-level import back would be a cycle.
     from app.api.excess import proposed_remedy
 
-    try:
-        rows = excess_ranked()
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    row = next(
-        (
-            candidate
-            for candidate in rows
-            if candidate["item_code"] == body.item_code
-            and candidate["site_code"] == body.site_code
-        ),
-        None,
-    )
-    if row is None:
-        raise HTTPException(
-            status_code=404, detail="no current excess row for item site"
-        )
+    row = current_row(excess_ranked, body.item_code, body.site_code, "excess")
     # The remedy the excess screen proposes for exactly this ranked
     # row — the row the decision snapshots — the two reads each
     # running once, once every check above has passed: a request this
@@ -153,9 +142,7 @@ def create_excess_decision(
     # The proposal is a side note of the stored decision: while no
     # remedy was proposed, or working out or storing one failed, the
     # decision is answered as usual with no proposal row.
-    if remedy is not None:
-        with contextlib.suppress(Exception):
-            _proposal_repo.insert(stored["id"], remedy)
+    record_proposal(_proposal_repo, stored["id"], remedy)
     return stored
 
 
@@ -173,10 +160,7 @@ def list_excess_decisions(
     every item-site that has one.  Results are ordered by decided_at
     DESC, id DESC.
     """
-    item_code, site_code = filters
-    if item_code is not None:
-        return _repo.history(item_code, site_code, limit, offset)
-    return _repo.current(limit, offset)
+    return list_decisions(_repo, filters, limit, offset)
 
 
 class ExcessProposalBucket(BaseModel):
@@ -216,37 +200,6 @@ def excess_proposal_counts() -> dict:
     ``without_proposal`` equals ``accepted``.  Open to any
     authenticated user; the route writes nothing.
     """
-    accepted = [
-        decision
-        for decision in _repo.current_all()
-        if decision["decision"] == "accepted"
-    ]
-    proposals = _proposal_repo.for_decisions([decision["id"] for decision in accepted])
-    buckets = {
-        kind: {"proposed": 0, "chosen": 0}
-        for kind in ("stop_replenishing", "reduce", "dispose")
-    }
-    without_proposal = 0
-    for decision in accepted:
-        proposal = proposals.get(decision["id"])
-        if proposal is None:
-            without_proposal += 1
-            continue
-        kind = proposal.get("kind")
-        if kind not in buckets:
-            without_proposal += 1
-            continue
-        buckets[kind]["proposed"] += 1
-        if decision["action"] == kind:
-            buckets[kind]["chosen"] += 1
-    return {
-        "accepted": len(accepted),
-        "stop_replenishing": buckets["stop_replenishing"],
-        "reduce": buckets["reduce"],
-        "dispose": buckets["dispose"],
-        "total": {
-            "proposed": sum(bucket["proposed"] for bucket in buckets.values()),
-            "chosen": sum(bucket["chosen"] for bucket in buckets.values()),
-        },
-        "without_proposal": without_proposal,
-    }
+    return proposal_counts(
+        _repo, _proposal_repo, ("stop_replenishing", "reduce", "dispose")
+    )

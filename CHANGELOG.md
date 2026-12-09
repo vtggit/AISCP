@@ -624,6 +624,8 @@ code is the authority for details.
   registered as the history panel (#1922).
 - The Order plan's supplier risk badge is now a panel module of its own, registered on the view's panel
   system and loaded before the view (#1924).
+- The Buffers screen's Planned adjustments section is now a panel module of its own, loaded before the
+  view and registered on the view's panel list (#1925).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -282,7 +282,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   from a buffer's average daily usage by the `ddmrp.adjustment_proposal_threshold` share,
   read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). The Buffers
   screen shows them in the Planned adjustments section, and an admin can use one to fill the
-  add form without sending a request (`app/js/buffers.js`).
+  add form without sending a request (`app/js/buffers-adjustments.js`).
 - Every store of `POST /api/ddmrp/adjustments` appends one append-only row of
   `ddmrp_adjustment_proposals` beside the adjustment, with the `proposed_factor` and
   `threshold` from the proposals read for that window, and `GET /api/ddmrp/adjustments/record`
@@ -293,7 +293,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (or where it would be) and before the add form: how many of the saved adjustments where a
   factor was proposed took it, with how many fell below or went above it, or that none have
   been saved where a factor was proposed yet; a failed or unusable read leaves the line out
-  (`app/js/buffers.js`).
+  (`app/js/buffers-adjustments.js`).
 
 ### Exceptions
 

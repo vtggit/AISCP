@@ -205,12 +205,6 @@
 
   var rootEl = null;
 
-  var DOLLAR_FORMATTER = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  });
-
   /* ------------------------------ helpers ------------------------------ */
 
   var esc = window.Shared.esc;
@@ -221,12 +215,7 @@
   var wholeNumber = window.Shared.wholeNumber;
 
   // Whole dollars with thousands separators (10460.7 -> "$10,461").
-  function wholeDollars(value) {
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return DOLLAR_FORMATTER.format(Math.round(value));
-  }
+  var wholeDollars = window.Shared.moneyLabel;
 
   // One grid cell: the bucket's figure for the metric in the unit the
   // toggle shows; on-hand has no dollar figure (an em dash in dollars

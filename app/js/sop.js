@@ -348,14 +348,7 @@
   // Whole dollars with separators (3121987.5 -> "$3,121,988",
   // -91852.87 -> "-$91,853"); a figure that rounds to zero reads
   // "$0"; an em dash when the server carries no usable figure.
-  function wholeDollars(value) {
-    var number = asNumber(value);
-    if (!isFinite(number)) {
-      return EM_DASH;
-    }
-    var whole = Math.round(number);
-    return (whole < 0 ? '-$' : '$') + Math.abs(whole).toLocaleString('en-US');
-  }
+  var wholeDollars = window.Shared.parsedMoneyLabel;
 
   // The month's demand-signal units with separators (1500 ->
   // "1,500"): an em dash when the figure is 0, rounds to 0, or is

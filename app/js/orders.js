@@ -332,23 +332,13 @@
 
   var esc = window.Shared.esc;
 
-  var isNumber = window.Shared.isFiniteNumber;
-
   // A usable finite number, or NaN: a numeric string ("3", "0") counts
   // as its number; null, blank or non-numeric values never do.
   var asNumber = window.Shared.asNumber;
 
   // Whole dollars with separators (18720.4 -> "$18,720"); an em dash
   // when the server carries no usable figure.
-  function wholeDollars(value) {
-    if (typeof value === 'string') {
-      value = value === '' ? NaN : Number(value);
-    }
-    if (!isNumber(value)) {
-      return EM_DASH;
-    }
-    return '$' + Math.round(value).toLocaleString('en-US');
-  }
+  var wholeDollars = window.Shared.parsedMoneyLabel;
 
   // Whole units (12 -> "12"); an em dash without a usable figure.
   var wholeNumber = window.Shared.parsedWholeNumber;

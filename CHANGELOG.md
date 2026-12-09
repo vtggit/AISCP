@@ -747,7 +747,8 @@ code is the authority for details.
   refactoring had let through (#1850).
 - The S&OP review's whole-dollar figures now place the minus sign before the dollar sign for negative
   values (as in -$91,853), and a figure that rounds to zero reads $0 (#1957).
-- The Scenario screen's lever fields now stand in one row (#2014).
+- The Scenario screen's lever fields now stand in one row, and Enter in the scenario's name or in a
+  class level no longer runs the scenario (#2014).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

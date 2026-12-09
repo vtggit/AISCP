@@ -13,8 +13,9 @@ or Decimal — the recommendation's whole-unit
 ``safety_stock`` is null or not a finite number, ``None`` as empty
 cells and ``notes`` joined with ``"; "``.
 Values are quoted by Python's ``csv`` module and any text cell that
-begins with ``=``, ``+``, ``-`` or ``@`` is prefixed with a single
-quote so Excel never evaluates it as a formula.
+begins with ``=``, ``+``, ``-``, ``@``, a tab or a carriage return is
+prefixed with a single quote so a spreadsheet never evaluates it as a
+formula.
 """
 
 import csv
@@ -75,7 +76,13 @@ _NESTED_ROW_KEYS = {
 
 _MONEY_COLUMNS = ("unit_cost", "money_at_stake")
 
-_FORMULA_PREFIXES = ("=", "+", "-", "@")
+#: The first characters that make a spreadsheet read a text cell as a
+#: formula — OWASP's list for CSV injection.  A leading tab or
+#: carriage return counts because a spreadsheet may drop it and read
+#: the rest as a formula.  The Order plan's CSV, which the browser
+#: builds with ``csvGuard`` in ``app/js/orders.js``, guards the same
+#: six.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _text(value: str) -> str:

@@ -405,6 +405,9 @@ function detailWithOverrides(base, storedRows) {
 // opts: rows, details, stored, me, me500AfterFirst (the view's /me
 // answers 500), authConfig, saveGate (holds the save POST open inside
 // the mocked route until resolved), withdrawGate, saveFail, withdrawFail.
+// A request is recorded when it reaches the route, which can be a
+// moment after the action that sends it returns: a check right
+// after such an action polls the record.
 async function mockDemandApi(page, opts = {}) {
   const api = {
     meResponses: [],
@@ -734,7 +737,7 @@ test('issue353 freeform', async ({ page }) => {
   // click on it sends nothing new.
   await expect(saveButton).toBeDisabled();
   await saveButton.dispatchEvent('click');
-  expect(api.savePosts).toEqual([
+  await expect.poll(() => api.savePosts).toEqual([
     {
       item_code: 'A',
       site_code: 'S1',
@@ -788,7 +791,7 @@ test('issue353 freeform', async ({ page }) => {
   await saveButton.click();
   // The refused attempt and the successful retry, on top of the first
   // save: exactly one more request per click.
-  expect(api.savePosts.length).toBe(3);
+  await expect.poll(() => api.savePosts.length).toBe(3);
   await expect(page.locator('[data-testid="override-form"]')).toHaveCount(0);
   const stalePeriod = periodRows.nth(1);
   expect(await stalePeriod.locator('.d-p-eff').textContent()).toBe('42');
@@ -829,7 +832,7 @@ test('issue353 freeform', async ({ page }) => {
   await withdrawReason.fill('  Demand resumed  ');
   await expect(withdrawSave).toBeEnabled();
   await withdrawSave.click();
-  expect(api.withdrawPosts).toEqual([
+  await expect.poll(() => api.withdrawPosts).toEqual([
     {
       item_code: 'B',
       site_code: 'S1',
@@ -916,7 +919,7 @@ test('issue353 freeform', async ({ page }) => {
   await stalePage.fill('[data-testid="override-quantity"]', '7');
   await stalePage.fill('[data-testid="override-reason"]', 'Slow save');
   await stalePage.click('[data-testid="override-save"]');
-  expect(staleApi.savePosts).toEqual([
+  await expect.poll(() => staleApi.savePosts).toEqual([
     {
       item_code: 'A',
       site_code: 'S1',

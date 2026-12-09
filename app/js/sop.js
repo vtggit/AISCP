@@ -118,14 +118,20 @@
 // with wape null it reads "No forecast accuracy yet", and with
 // next_month_wape null the middle part is left out. The line
 // [data-testid="sop-forecast-overrides"] reads "Planner overrides
-// changed the error by <value_added in points to one decimal,
-// signed>" only when overridden_buckets is above 0 and value_added is
-// not null. The line [data-testid="sop-forecast-signals"], directly
-// after the overrides line's place, reads "Demand signals changed the
-// error by <value_added in points to one decimal, signed> on
-// <compared_buckets thousands-separated> periods" only when the
-// fetched answer's compared_buckets is above 0 and its value_added is
-// a number. It is fetched with the review: the screen sends
+// <the overrides' effect on the error>" only when overridden_buckets
+// is above 0 and value_added is not null. The line
+// [data-testid="sop-forecast-signals"], directly after the overrides
+// line's place, reads "Demand signals <the signals' effect on the
+// error> on <compared_buckets thousands-separated> periods" only when
+// the fetched answer's compared_buckets is above 0 and its
+// value_added is a number. The effect of a value_added reads
+// "reduced the error by <size> points" for a value above 0,
+// "increased the error by <size> points" for a value below 0, and
+// "left the error unchanged" when the size reads "0.0"; the size is
+// the value in points (times 100) without its sign, to one decimal.
+// value_added is the error without the overrides (or the signals)
+// minus the error with them, so a positive value is a smaller error.
+// It is fetched with the review: the screen sends
 // GET /api/forecast/accuracy/signals through app/js/api.js once with
 // each load of the review, under its own request-sequence guard, so
 // only the newest answer renders; the review request does not change,
@@ -375,12 +381,22 @@
     return (number >= 0 ? '+' : '') + (number * 100).toFixed(1) + '%';
   }
 
-  // A rate as SIGNED points to one decimal, no percent sign
-  // (0.021 -> "+2.1", -0.012 -> "-1.2"): the planner-override delta
-  // of the error.
-  function signedPoints1(value) {
+  // The effect a value_added has on the error, as the forecast
+  // card's two lines read it: the size is the value in points (times
+  // 100) without its sign, to one decimal; when the size reads "0.0"
+  // it answers "left the error unchanged"; otherwise it answers
+  // "reduced the error by <size> points" for a value above 0, and
+  // "increased the error by <size> points" for a value below 0.
+  function errorEffect(value) {
     var number = asNumber(value);
-    return (number >= 0 ? '+' : '') + (number * 100).toFixed(1);
+    var size = Math.abs(number * 100).toFixed(1);
+    if (size === '0.0') {
+      return 'left the error unchanged';
+    }
+    return (
+      (number > 0 ? 'reduced' : 'increased') +
+      ' the error by ' + size + ' points'
+    );
   }
 
   // A delta in whole units, signed (1234 -> "+1,234",
@@ -948,9 +964,9 @@
     return (
       '<p class="sop-forecast-signals" data-testid="sop-forecast-signals">' +
       esc(
-        'Demand signals changed the error by ' +
-        signedPoints1(data.value_added) +
-        ' points on ' +
+        'Demand signals ' +
+        errorEffect(data.value_added) +
+        ' on ' +
         wholeNumber(buckets) +
         ' periods'
       ) +
@@ -974,10 +990,7 @@
       overridesHtml =
         '<p class="sop-forecast-overrides" data-testid="' +
         (overridesTestId || 'sop-forecast-overrides') + '">' +
-        esc(
-          'Planner overrides changed the error by ' +
-          signedPoints1(forecast.value_added) + ' points'
-        ) +
+        esc('Planner overrides ' + errorEffect(forecast.value_added)) +
         '</p>';
     }
     return (

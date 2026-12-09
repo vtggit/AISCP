@@ -3,19 +3,22 @@
 // ([data-testid="sop-forecast-signals"]) in the live review's
 // forecast card, directly after the place of
 // [data-testid="sop-forecast-overrides"], reading "Demand signals
-// changed the error by <value_added in points to one decimal,
-// signed> on <N periods>" from the overall measures of
-// GET /api/forecast/accuracy/signals:
+// <the signals' effect on the error> on <N periods>" from the overall
+// measures of GET /api/forecast/accuracy/signals:
 //   * fetched with the review: the screen sends the request through
 //     app/js/api.js once with each load of the review, under its own
 //     request-sequence guard — one request per review load, the
 //     review request unchanged;
 //   * compared_buckets 1200 and value_added 0.16 reads "Demand
-//     signals changed the error by +16.0 points on 1,200 periods",
-//     inside the forecast card, N thousands-separated and the sign
-//     the error's improvement (a positive value_added reads with a
-//     leading "+", the way the planner-overrides line does);
-//   * a value_added of -0.3 reads "-30.0 points";
+//     signals reduced the error by 16.0 points on 1,200 periods",
+//     inside the forecast card, N thousands-separated: value_added is
+//     the error without the signals minus the error with them, so a
+//     positive value is a smaller error and reads "reduced the error
+//     by <size> points", a negative value a larger error and reads
+//     "increased the error by <size> points", the size the value in
+//     points (times 100) without its sign, to one decimal;
+//   * a value_added of -0.3 reads "increased the error by 30.0
+//     points";
 //   * while loading, with compared_buckets 0, with a null value_added
 //     or on a failed fetch (a 503), the paragraph is not in the page
 //     and [data-testid="sop-forecast"] still reads its usual text;
@@ -410,7 +413,7 @@ test('issue985 freeform', async ({ page }) => {
   await expect.poll(() => [ctrl.sopGets, ctrl.signalsGets].join(':')).toBe('1:1');
   await expect(forecastLine).toHaveText(FORECAST_TEXT);
   await expect(signalsLine).toHaveText(
-    'Demand signals changed the error by +16.0 points on 1,200 periods',
+    'Demand signals reduced the error by 16.0 points on 1,200 periods',
   );
   // Inside the forecast card, directly after the overrides line's
   // place: the base answer has no overrides line, so the card's
@@ -418,7 +421,7 @@ test('issue985 freeform', async ({ page }) => {
   await expect(forecastCard.locator('[data-testid="sop-forecast-signals"]')).toHaveCount(1);
   await expect(forecastCard.locator('p')).toHaveText([
     FORECAST_TEXT,
-    'Demand signals changed the error by +16.0 points on 1,200 periods',
+    'Demand signals reduced the error by 16.0 points on 1,200 periods',
   ]);
   expect(pageErrors).toEqual([]);
 
@@ -427,16 +430,17 @@ test('issue985 freeform', async ({ page }) => {
   await refresh.click();
   await expect.poll(() => [ctrl.sopGets, ctrl.signalsGets].join(':')).toBe('2:2');
   await expect(signalsLine).toHaveText(
-    'Demand signals changed the error by +16.0 points on 1,200 periods',
+    'Demand signals reduced the error by 16.0 points on 1,200 periods',
   );
   expect(pageErrors).toEqual([]);
 
-  // --- Worse: a negative value_added reads with a leading "-" --------
+  // --- Worse: a negative value_added is a larger error — the line
+  // reads "increased the error by 30.0 points" -----------------------
   ctrl.signalsAnswer = Object.assign({}, SIGNALS_BETTER, { value_added: -0.3 });
   await refresh.click();
   await expect.poll(() => [ctrl.sopGets, ctrl.signalsGets].join(':')).toBe('3:3');
   await expect(signalsLine).toHaveText(
-    'Demand signals changed the error by -30.0 points on 1,200 periods',
+    'Demand signals increased the error by 30.0 points on 1,200 periods',
   );
   await expect(forecastLine).toHaveText(FORECAST_TEXT);
   expect(pageErrors).toEqual([]);
@@ -479,7 +483,7 @@ test('issue985 freeform', async ({ page }) => {
   await refresh.click();
   await expect.poll(() => [ctrl.sopGets, ctrl.signalsGets].join(':')).toBe('7:7');
   await expect(signalsLine).toHaveText(
-    'Demand signals changed the error by +16.0 points on 1,200 periods',
+    'Demand signals reduced the error by 16.0 points on 1,200 periods',
   );
   // ... and the stored sign-off's frozen figures open beside it.
   await historyShow.click();
@@ -493,7 +497,7 @@ test('issue985 freeform', async ({ page }) => {
     'Error 40.0% overall \u00b7 30.0% one month ahead \u00b7 bias +1.0%',
   );
   await expect(page.locator('[data-testid="sop-history-forecast-overrides"]')).toHaveText(
-    'Planner overrides changed the error by +1.0 points',
+    'Planner overrides reduced the error by 1.0 points',
   );
   // ... but they store no demand-signals figure, so the figures hold
   // no [data-testid="sop-forecast-signals"] — the page's one signals
@@ -587,7 +591,7 @@ test('issue985 freeform', async ({ page }) => {
   await expect(statusLine).toHaveText('Review month 2026-11 \u00b7 as of 2026-11-02');
   await expect(forecastLine).toHaveText(FORECAST_TEXT);
   await expect(signalsLine).toHaveText(
-    'Demand signals changed the error by +16.0 points on 1,200 periods',
+    'Demand signals reduced the error by 16.0 points on 1,200 periods',
   );
 
   // ... and no admin-only control of any kind is on it while the page

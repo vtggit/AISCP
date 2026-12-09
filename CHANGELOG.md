@@ -732,6 +732,9 @@ code is the authority for details.
   expire (#1667).
 - The served page now sends Content-Security-Policy, X-Content-Type-Options, X-Frame-Options, and
   Referrer-Policy headers (#1747).
+- CSV exports now guard text cells that begin with a tab or carriage return, in addition to `=`, `+`,
+  `-` and `@`, by prefixing a single quote so a spreadsheet never evaluates the cell as a formula
+  (#2000).
 
 ## [0.2.0] - 2026-10-25
 

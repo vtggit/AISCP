@@ -101,17 +101,17 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `backend/app/repositories/excess_decision_proposals_postgres_repository.py`).
 - The Overview's Stockout risk card shows that measure when the read succeeds: the chosen
   remedies among accepted decisions, by remedy kind, and accepted decisions before proposals
-  were kept (`app/js/overview.js`).
+  were kept (`app/js/overview-blocks.js`).
 - The Overview's Excess and dead stock card shows the excess proposals measure when the read
   succeeds: the chosen actions among accepted decisions, by action kind, and accepted
-  decisions before proposals were kept (`app/js/overview.js`).
+  decisions before proposals were kept (`app/js/overview-blocks.js`).
 - The Overview's Reorder points card shows the drift acceptance measure when the read
   succeeds: the accepted share of decided rows, the share of money at stake when present,
-  and the raise/lower direction counts (`app/js/overview.js`).
+  and the raise/lower direction counts (`app/js/overview-blocks.js`).
 - The Overview's Reorder points card also shows the writeback record's reorder-point measure
   when the read succeeds: how many of the pushed reorder points that were read back were
   still as pushed, as a percentage, or that none have been read back yet; a failed or
-  unusable read or no pushed reorder points leaves the block out (`app/js/overview.js`).
+  unusable read or no pushed reorder points leaves the block out (`app/js/overview-blocks.js`).
 - The Overview's Work scorecard card shows, for each step, how many decisions were made, how
   many had a proposal, and how many took the proposal as it stood, when the read succeeds; for
   the two release rows it instead shows how many decisions were made, how many by a standing

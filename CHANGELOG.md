@@ -633,6 +633,8 @@ code is the authority for details.
   `window.SuppliersPanels.risk` (#1928).
 - The Aggregate view's "Release to ERP" panel now loads as its own module, so the view works without it
   (#1932).
+- The Overview's list card measurement blocks now live in their own module, registered on
+  `window.OverviewBlocks` and attached by the view at boot (#1933).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

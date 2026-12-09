@@ -172,6 +172,7 @@ The tokens are in `app/css/tokens.css`; use them, never raw values.
 | Each row's `decision` | read from those lists, which already return it |
 | Value tiles and list cards | `GET /api/decisions/summary` |
 | Reorder points card's acceptance block | `GET /api/drift/decisions/acceptance` |
+| Reorder points card's pushes block | `GET /api/parameter-writeback/record` |
 | Stockout risk card's proposed remedy block | `GET /api/stockout/proposals` |
 | Excess and dead stock card's proposed action block | `GET /api/excess/proposals` |
 | Value by class card | `GET /api/abc` |

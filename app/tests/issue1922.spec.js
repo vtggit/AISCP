@@ -313,7 +313,8 @@ test('issue1922 freeform', async ({ page, browser }) => {
   const figuresBlock = section.locator('[data-testid="sop-history-figures"]');
   const viewButtons = section.locator('[data-testid="sop-history-view"]');
   await viewButtons.nth(0).click();
-  expect(api.figuresGets).toEqual([7]);
+  // The route counts a read when the request reaches it, which can be after the click returns.
+  await expect.poll(() => api.figuresGets).toEqual([7]);
   await expect(figuresBlock).toBeVisible();
   await expect(figuresBlock.locator('.sop-history-figures-title')).toHaveText(
     'Figures as signed on 2026-10-05 by Pat Admin',
@@ -331,7 +332,7 @@ test('issue1922 freeform', async ({ page, browser }) => {
 
   // -- the frozen figures of the second row: sign-off 5, a 500 -------
   await viewButtons.nth(1).click();
-  expect(api.figuresGets).toEqual([7, 5]);
+  await expect.poll(() => api.figuresGets).toEqual([7, 5]);
   await expect(figuresBlock).toBeVisible();
   await expect(figuresBlock.locator('.sop-history-figures-title')).toHaveText(
     'Figures as signed on 2026-09-03 by kim',

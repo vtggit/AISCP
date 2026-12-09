@@ -4,6 +4,8 @@
 // the signed-in user's bearer token is attached automatically, and a
 // 401 means "signed out" — the token is cleared and the sign-in flow
 // restarts (the handler is installed by the shell, see auth.js/app.js).
+// A write that succeeds marks the Overview's figures stale, whichever
+// view made it, so the Overview's next visit re-requests them.
 (function (global) {
   'use strict';
 
@@ -87,6 +89,17 @@
     };
   }
 
+  // A write that succeeds marks the Overview's figures stale,
+  // whichever view made it: the next time the Overview is the active
+  // view it re-requests its regions. A read, and a write that fails,
+  // leave the figures as they are; a page whose Overview script never
+  // loaded keeps working.
+  function markOverviewStale() {
+    if (global.Overview && typeof global.Overview.invalidate === 'function') {
+      global.Overview.invalidate();
+    }
+  }
+
   async function request(path, options) {
     options = options || {};
     var headers = {};
@@ -148,6 +161,11 @@
       var apiError = new Error(errorMessage(payload, response.status));
       apiError.status = response.status;
       throw apiError;
+    }
+    // A write that succeeds — any method but GET — marks the
+    // Overview's figures stale, whichever view made it.
+    if (String(options.method || 'GET').toUpperCase() !== 'GET') {
+      markOverviewStale();
     }
     return payload;
   }

@@ -249,7 +249,9 @@ async function mockOverviewApi(page) {
 }
 
 // The container's direct children, in order, by their id (or class,
-// for the two that have none).
+// for the two that have none). The spec polls it: each card whose read
+// gets the catch-all 404 leaves the container only when that answer
+// lands, and under load that can trail the checks before the order.
 function containerOrder(page) {
   return page.evaluate(() => {
     const container = document.querySelector('#view-overview .ov');
@@ -324,7 +326,7 @@ test('issue1918 freeform', async ({ page }) => {
   // The container holds, in order, the tiles, the list cards, the
   // Released orders card, the ABC card, the exceptions card and the
   // attention region (the other four cards are gone after their 404).
-  expect(await containerOrder(page)).toEqual([
+  await expect.poll(() => containerOrder(page)).toEqual([
     'ov-region-tiles',
     'ov-cards',
     'ov-region-releases',
@@ -416,7 +418,7 @@ test('issue1918 freeform', async ({ page }) => {
   });
   await expect(page.locator('#ov-region-releases + #ov-region-abc')).toHaveCount(1);
   await expect(page.locator('#ov-region-abc + #ov-region-exceptions')).toHaveCount(1);
-  expect(await containerOrder(page)).toEqual([
+  await expect.poll(() => containerOrder(page)).toEqual([
     'ov-region-tiles',
     'ov-cards',
     'ov-region-releases',
@@ -465,7 +467,7 @@ test('issue1918 freeform', async ({ page }) => {
   await expect(bare.locator('#ov-attention-body')).toHaveText(
     'Nothing needs a decision right now.',
   );
-  expect(await containerOrder(bare)).toEqual([
+  await expect.poll(() => containerOrder(bare)).toEqual([
     'ov-region-tiles',
     'ov-cards',
     'ov-region-releases',

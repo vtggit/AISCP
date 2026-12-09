@@ -680,6 +680,10 @@ code is the authority for details.
   across the Order plan, Expedite, and Suppliers screens through a single module (#2005).
 - The Guidance view's statement forms moved into their own module, `app/js/guidance-statement.js`,
   which the page loads before the view (#2011).
+- Every screen's admin check now uses one shared test (`Shared.isAdmin`) that requires the who-am-I
+  answer to be authenticated with the exact boolean `true`, carry a user, and have an array of roles
+  containing the exact string 'admin', replacing eleven inline copies that varied in strictness
+  (#2003).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -743,6 +747,8 @@ code is the authority for details.
   refactoring had let through (#1850).
 - The S&OP review's whole-dollar figures now place the minus sign before the dollar sign for negative
   values (as in -$91,853), and a figure that rounds to zero reads $0 (#1957).
+- The Scenario screen's lever fields now stand in one row, and Enter in the scenario's name or in a
+  class level no longer runs the scenario (#2014).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

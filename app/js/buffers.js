@@ -44,16 +44,17 @@
 // "The change could not be saved." Non-admins get neither the form
 // nor the Remove buttons.
 //
-// Below the table and the unsized list, three independent sections,
-// each fetched through app/js/api.js on activation and on Refresh,
-// alongside the plan and the zones:
-//   * "Suggested buffers" ([data-testid="buffers-candidates"]) —
-//     GET /api/ddmrp/candidates: one row per candidate, in the
-//     answer's order (item / site, class, annual value in whole
-//     dollars, lead time "<n> d", the reason); for an admin a
-//     "Designate" button ([data-testid="buffers-designate"]) per row
-//     that sends PUT /api/ddmrp/buffers with the pair and then
-//     refetches everything.
+// Below the table, the unsized list and the admin's Add buffer form,
+// three independent sections, each fetched through app/js/api.js on
+// activation and on Refresh, alongside the plan and the zones:
+//   * "Suggested buffers" ([data-testid="buffers-candidates"]), the
+//     candidates panel's section
+//     (app/js/buffers-candidates.js; see "Panels" at the end of this
+//     header) — for an admin a "Designate" button
+//     ([data-testid="buffers-designate"]) per row, the view's: it
+//     sends PUT /api/ddmrp/buffers with the pair, under the lock the
+//     add and remove forms share, and the view then refetches
+//     everything.
 //   * "Planned adjustments", the adjustments panel's section
 //     (app/js/buffers-adjustments.js; see "Panels" at the end of
 //     this header).
@@ -75,27 +76,28 @@
 //
 // Panels: a section can live in a module of its own — a panel,
 // registered on window.BuffersPanels under its name — today the
-// adjustments and the performance panels. The view lists its
-// panels by name — PANEL_NAMES, today
-// ['adjustments', 'performance'] — and at boot, right after it
-// adds its two listeners and before its first render, it attaches
-// each panel whose script loaded, with one host object: the
-// view's render, sectionShellHtml, pairText, zoneValue and
-// factorText and reloadEverything, its root element as rootEl,
-// and isAdmin(), a function that answers state.isAdmin. The
-// panels' sections come in that order right after the suggested
-// buffers, and each panel's load() is called right after the
-// suggested buffers' read; a panel with controls listens for
-// their events on rootEl itself. It calls each panel's reset()
-// on sign-out, before it renders. A panel whose script did not
-// load is left out, and the rest of the screen works without it.
+// candidates, the adjustments and the performance panels. The view
+// lists its panels by name — PANEL_NAMES, today
+// ['candidates', 'adjustments', 'performance'] — and at boot, right
+// after it adds its two listeners and before its first render, it
+// attaches each panel whose script loaded, with one host object:
+// the view's render, sectionShellHtml, pairText, zoneValue and
+// factorText and reloadEverything, its root element as rootEl, and
+// isAdmin(), saving() and designateError(), functions that answer
+// state.isAdmin, state.saving and state.designateError. The
+// panels' sections come in that order right after the unsized list
+// and the admin's Add buffer form, and each panel's load() is
+// called right after the plan and zones read; a panel with
+// controls listens for their events on rootEl itself. It calls
+// each panel's reset() on sign-out, before it renders. A panel
+// whose script did not load is left out, and the rest of the
+// screen works without it.
 (function (global) {
   'use strict';
 
   var PLAN_PATH = '/api/ddmrp/plan';
   var ZONES_PATH = '/api/ddmrp/zones';
   var BUFFERS_PATH = '/api/ddmrp/buffers';
-  var CANDIDATES_PATH = '/api/ddmrp/candidates';
   var ME_PATH = '/api/auth/me';
 
   var ROOT_ID = 'buffers-root';
@@ -111,10 +113,6 @@
   var LOAD_ERROR = 'The buffers could not be loaded.';
   var SAVE_FAILED = 'The change could not be saved.';
   var UNSIZED_TITLE = 'Unsized buffers';
-  var CANDIDATES_TITLE = 'Suggested buffers';
-  var CANDIDATES_EMPTY =
-    'No suggestions: every A and B item-site with a lead time of a week or more is already buffered, or none qualifies.';
-  var CANDIDATES_LOAD_ERROR = 'Suggestions could not be loaded.';
   var TIMES = '\u00d7'; // ×
 
   // hasOwnProperty-guarded look-ups: a bare bracket read would hand
@@ -150,9 +148,6 @@
       confirmRemove: null, // { key } the open remove confirm
       removeError: null, // the last failed remove's message
       designateError: null, // the last failed designation's message
-      candidates: null, // the newest successful candidates answer
-      candidatesLoading: false, // a candidates fetch is out
-      candidatesError: null, // the newest failed candidates fetch's note
     };
   }
 
@@ -167,10 +162,6 @@
   // still out the door, so it can neither render into the fresh
   // session's state nor trigger a follow-up fetch.
   var saveGen = 0;
-  // The section request-sequence guards: one per new endpoint, so a
-  // stale answer from one section's fetch can never render into, or
-  // blank, the other sections.
-  var candidatesSeq = 0;
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -303,13 +294,6 @@
       }
     }
     return out;
-  }
-
-  function candidateRows() {
-    if (!state.candidates || typeof state.candidates !== 'object' || Array.isArray(state.candidates)) {
-      return [];
-    }
-    return Array.isArray(state.candidates.rows) ? state.candidates.rows : [];
   }
 
   // The plan summary's counts; derived from the rows when the answer
@@ -531,66 +515,25 @@
     );
   }
 
-  // The three new sections load as three independent fetches: each
-  // has its own sequence guard and its own one-line error note, so a
-  // failing endpoint never blocks or replaces the main table — and
-  // never the other sections.
-  function loadSections() {
-    loadCandidates();
-    loadPanels();
-  }
-
-  function loadCandidates() {
-    candidatesSeq += 1;
-    var mySeq = candidatesSeq;
-    state.candidatesLoading = true;
-    state.candidatesError = null;
-    render();
-    global.Api.get(CANDIDATES_PATH).then(
-      function (payload) {
-        if (mySeq !== candidatesSeq) {
-          return; // a newer fetch is out: this answer is stale
-        }
-        if (
-          !payload ||
-          typeof payload !== 'object' ||
-          Array.isArray(payload) ||
-          !Array.isArray(payload.rows)
-        ) {
-          state.candidatesError = CANDIDATES_LOAD_ERROR;
-        } else {
-          state.candidates = payload;
-        }
-        state.candidatesLoading = false;
-        render();
-      },
-      function () {
-        if (mySeq !== candidatesSeq) {
-          return;
-        }
-        state.candidatesError = CANDIDATES_LOAD_ERROR;
-        state.candidatesLoading = false;
-        render();
-      }
-    );
-  }
-
-  // Activation and Refresh both fetch everything again — the plan and
-  // the zones, and the three sections alongside them.
+  // Activation and Refresh both fetch everything again — the plan
+  // and the zones, and the panels alongside them: each panel's read
+  // has its own sequence guard and its own one-line note, so a
+  // failing read never blocks or replaces the main table, or the
+  // other sections.
   function loadAll() {
     loadMe();
     loadPlanAndZones();
-    loadSections();
+    loadPanels();
   }
 
   // After a stored designation or adjustment changed: everything that
   // could have moved is fetched again — the plan and the zones, and
-  // the three sections (a designation leaves the candidate pool; an
-  // adjustment moves the plan rows' factors and the adjustments'
+  // the panels' sections (a designation leaves the candidate pool;
+  // an adjustment moves the plan rows' factors and the adjustments'
   // list).
   function reloadEverything() {
     loadPlanAndZones();
-    loadSections();
+    loadPanels();
   }
 
   /* ------------------------------ saving ------------------------------- */
@@ -698,8 +641,10 @@
     );
   }
 
-  // The candidates' Designate button: one PUT with the pair, then a
-  // full refetch — the designation just left the candidate pool.
+  // The candidates panel draws the Designate button, one per row for
+  // an admin; this handler runs the PUT with the pair under the lock
+  // the add and remove forms share, then a full refetch — the
+  // designation just left the candidate pool.
   function doDesignate(itemCode, siteCode) {
     if (!state.isAdmin || state.saving) {
       return;
@@ -809,7 +754,6 @@
       tableRegionHtml() +
       unsizedHtml() +
       (state.isAdmin ? addFormHtml() : '') +
-      candidatesSectionHtml() +
       panelsHtml() +
       '</div>' +
       '</div>'
@@ -1160,105 +1104,10 @@
     );
   }
 
-  function candidatesSectionHtml() {
-    var inner;
-    if (state.candidatesError) {
-      inner =
-        '<p class="bf-section-error" role="alert" data-testid="buffers-candidates-error">' +
-        esc(CANDIDATES_LOAD_ERROR) +
-        '</p>';
-    } else if (state.candidates) {
-      inner =
-        candidateRows().length === 0
-          ? '<p class="bf-section-empty" data-testid="buffers-candidates-empty">' +
-            esc(CANDIDATES_EMPTY) +
-            '</p>'
-          : candidatesTableHtml();
-    } else {
-      inner = '';
-    }
-    return (
-      sectionShellHtml('buffers-candidates', CANDIDATES_TITLE, inner) +
-      (state.designateError
-        ? '<p class="bf-section-error" role="alert" data-testid="buffers-designate-error">' +
-          esc(state.designateError) +
-          '</p>'
-        : '')
-    );
-  }
-
-  function candidatesTableHtml() {
-    var rows = candidateRows();
-    var body = [];
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (!row || typeof row !== 'object') {
-        continue; // a malformed row never breaks the table
-      }
-      body.push(candidateRowHtml(row));
-    }
-    return (
-      '<table class="bf-cand-table">' +
-      '<thead><tr>' +
-      '<th scope="col">Item and Site</th>' +
-      '<th scope="col">Class</th>' +
-      '<th scope="col">Annual value</th>' +
-      '<th scope="col">Lead time</th>' +
-      '<th scope="col">Reason</th>' +
-      (state.isAdmin ? '<th scope="col"></th>' : '') +
-      '</tr></thead>' +
-      '<tbody>' +
-      body.join('') +
-      '</tbody>' +
-      '</table>'
-    );
-  }
-
-  function candidateRowHtml(row) {
-    var dlt = row.dlt_days;
-    if (typeof dlt === 'string') {
-      dlt = dlt === '' ? NaN : Number(dlt);
-    }
-    var leadTime = isFiniteNumber(dlt) ? String(Math.round(dlt)) + ' d' : EM_DASH;
-    return (
-      '<tr class="bf-row">' +
-      '<td class="bf-cell-item">' +
-      '<span class="bf-pair">' +
-      esc(pairText(row.item_code, row.site_code)) +
-      '</span>' +
-      '</td>' +
-      '<td class="bf-cell-num">' +
-      esc(nonEmptyString(row.abc_class) || EM_DASH) +
-      '</td>' +
-      '<td class="bf-cell-num">' +
-      esc('$' + wholeNumber(row.annual_value)) +
-      '</td>' +
-      '<td class="bf-cell-num">' +
-      esc(leadTime) +
-      '</td>' +
-      '<td class="bf-cell-reason">' +
-      esc(nonEmptyString(row.reason) || EM_DASH) +
-      '</td>' +
-      (state.isAdmin
-        ? '<td>' +
-          '<button type="button" class="bf-designate" data-testid="buffers-designate" ' +
-          'data-item="' +
-          esc(row.item_code) +
-          '" data-site="' +
-          esc(row.site_code) +
-          '"' +
-          (state.saving ? ' disabled' : '') +
-          '>Designate</button>' +
-          '</td>'
-        : '') +
-      '</tr>'
-    );
-  }
-
   /* ------------------------------ panels ------------------------------ */
 
   // The screen's panels, by name in the view's panel order.
-  var PANEL_NAMES = ['adjustments', 'performance'];
+  var PANEL_NAMES = ['candidates', 'adjustments', 'performance'];
 
   // The panels attached at boot, in the view's panel order: a name
   // with no registered panel, or a panel without the four functions
@@ -1270,8 +1119,9 @@
   // first render: attach each registered panel with one host object
   // — the view's render, sectionShellHtml, pairText, zoneValue and
   // factorText and reloadEverything, its root element as rootEl,
-  // and isAdmin(), a function that answers state.isAdmin — and keep
-  // the panel in the list; any other name is skipped.
+  // and isAdmin(), saving() and designateError(), functions that
+  // answer state.isAdmin, state.saving and state.designateError —
+  // and keep the panel in the list; any other name is skipped.
   function attachPanels() {
     var host = {
       render: render,
@@ -1283,6 +1133,12 @@
       rootEl: rootEl,
       isAdmin: function () {
         return state.isAdmin;
+      },
+      saving: function () {
+        return state.saving;
+      },
+      designateError: function () {
+        return state.designateError;
       },
     };
     var registry = global.BuffersPanels;
@@ -1304,7 +1160,8 @@
 
   // The attached panels' sections, in the view's panel order: each
   // panel's render() joined — the screen's last sections, right
-  // after the suggested buffers: the planned adjustments, then the
+  // after the unsized list and the admin's Add buffer form: the
+  // suggested buffers, then the planned adjustments, then the
   // performance.
   function panelsHtml() {
     var html = '';
@@ -1363,7 +1220,6 @@
     loadSeq += 1; // any answer still out the door belongs to a past session
     meSeq += 1;
     saveGen += 1;
-    candidatesSeq += 1;
     state = freshState();
     resetPanels();
     render();

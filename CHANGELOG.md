@@ -354,8 +354,6 @@ code is the authority for details.
   (#1056).
 - A Request column on the Expedite screen opens a draft of the expedite request for a line, with
   copy and close controls, and sends nothing (#1307).
-- The supplier risk rules (answer validation, sole-source count, signs, and badge) are now shared
-  across the Order plan, Expedite, and Suppliers screens through a single module (#2005).
 
 **Second sources**
 - For each sole-source item (`GET /api/second-sources`): the other suppliers with terms for
@@ -678,6 +676,8 @@ code is the authority for details.
   current row, listing decisions, recording a proposal, and counting proposals (#1992).
 - The Guidance view's stamp lookup moved into a panel module of its own, registered on the view's panel
   system (#1993).
+- The supplier risk rules (answer validation, sole-source count, signs, and badge) are now shared
+  across the Order plan, Expedite, and Suppliers screens through a single module (#2005).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

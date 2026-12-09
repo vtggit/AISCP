@@ -92,53 +92,20 @@
 //     period's effective or statistical quantity, never the
 //     proposed one — and after a save or a withdrawal the reloaded
 //     detail's correction is what the section shows;
-//     "Current overrides" ([data-testid="demand-overrides"]) lists
-//     the stored rows whose applies is true, in period order
-//     ([data-testid="override-row"], carrying data-period-start),
-//     each with the period's dates, the quantity, the reason, who
-//     made it (created_by_name) and when: "Loading overrides…" while
-//     its request is out, "No overrides for this item-site." with
-//     none, "Overrides are not available." when it failed — the rest
-//     of the detail works either way;
-//     admin only [rule: OVR-10] — the view asks GET /api/auth/me once
-//     per view load, through app/js/api.js, and only a user whose
-//     roles include "admin" sees the controls below; a failed answer
-//     leaves the view read-only. Each forecast period row carries an
-//     "Override" button ([data-testid="override-open"]) that opens a
-//     form under its row ([data-testid="override-form"]) with a
-//     quantity field ([data-testid="override-quantity"], starting at
-//     the period's effective quantity, or its statistical quantity
-//     when nothing is overridden) and a reason field
-//     ([data-testid="override-reason"]); "Save"
-//     ([data-testid="override-save"]) is disabled until the quantity
-//     is a number of 0 or more and the reason is not blank, and sends
-//     POST /api/forecast/overrides with item_code, site_code,
-//     period_start, quantity and the trimmed reason [rule: OVR-1]
-//     [rule: OVR-5] [rule: OVR-6]. One form is open at a time, and
-//     "Cancel" ([data-testid="override-cancel"]) closes it with
-//     nothing sent. Each listed current override whose period_end is
-//     after the forecast's as_of carries a "Withdraw" button
-//     ([data-testid="override-withdraw"]) that opens a form
-//     ([data-testid="withdraw-form"]) with a reason field
-//     ([data-testid="withdraw-reason"]); "Withdraw"
-//     ([data-testid="withdraw-save"]) is disabled until the reason is
-//     not blank and sends
-//     POST /api/forecast/overrides/withdrawals with item_code,
-//     site_code, period_start and the trimmed reason [rule: OVR-9]
-//     [rule: OVR-12]; an override for a completed period has no
-//     "Withdraw" button. After a save or a withdrawal the form
-//     closes, the detail and the overrides load again for the same
-//     item-site, the chosen list row's "Has overrides" marker
-//     follows the reloaded detail, and the focus returns to the
-//     button that opened the form, or to the periods table when that
-//     button is gone; the list is not loaded again and keeps its
-//     scroll position. A refused request shows the server's message
-//     in the form ([data-testid="override-error"] or
-//     [data-testid="withdraw-error"], role="alert") and the form
-//     stays open with what was typed; the send button is disabled
-//     while a request is out, so a double click sends one request. A
-//     save or withdrawal response that arrives after another
-//     item-site has been chosen changes nothing on screen.
+//     "Current overrides" ([data-testid="demand-overrides"]) is the
+//     overrides panel's section (app/js/demand-overrides.js, see
+//     "Panels" below), whose header describes the section and the
+//     admin's forms. The view asks GET /api/auth/me once per view
+//     load, through app/js/api.js, and only a user whose roles
+//     include "admin" sees the panel's controls [rule: OVR-10]: the
+//     "Action" column in "Forecast periods" with each row's
+//     "Override" button, the form under its row, and the "Withdraw"
+//     form of each listed override. A failed answer leaves the view
+//     read-only; after a save or a withdrawal the chosen list row's
+//     "Has overrides" marker follows the reloaded detail, and the
+//     focus goes back to the button that opened the form, or to the
+//     periods table when that button is gone. The list is not loaded
+//     again and keeps its scroll position.
 //     "How this forecast was made" — the method, its parameters, the
 //     number of history buckets used and the arithmetic string
 //     ([data-testid="demand-arithmetic"]); and "Backtest" — the
@@ -154,12 +121,11 @@
 //     the realised accuracy module (app/js/demand-realised.js; see
 //     "Realised accuracy" below).
 //
-// The chosen item-site's stored overrides (GET /api/forecast/overrides
-// with the row's item_code and site_code, limit 200) go out with each
-// detail load, through app/js/api.js: the detail never waits for the
-// response, a response that arrives after another item-site has been
-// chosen changes nothing, and a failed request leaves only the
-// "Current overrides" section unavailable.
+// The "Current overrides" section, with the admin's override and
+// withdrawal forms, is a panel: a module of its own,
+// app/js/demand-overrides.js (loaded before this view), registered on
+// window.DemandPanels under the name "overrides"; that module's
+// header describes the section and the forms.
 //
 // The "Demand signals" section of the detail pane is a panel: a
 // module of its own, app/js/demand-signals.js (loaded before this
@@ -178,23 +144,28 @@
 // reset() and closeForms(); click(target) and input(target), each
 // answering true when the event was the section's — and may also
 // have a seventh, load(item, site), which starts the section's read
-// for the chosen item-site. The view lists its panels by name —
-// PANEL_NAMES, today ['signals', 'empirical'] — and finds the
+// for the chosen item-site, and two optional functions for each row
+// of "Forecast periods": periodAction(bucket), whose HTML goes in
+// the row's "Action" cell, and periodForm(bucket), whose HTML
+// follows the row. The view lists its panels by name — PANEL_NAMES,
+// today ['overrides', 'signals', 'empirical'] — and finds the
 // registered ones in that order; a panel whose script did not load is
 // left out, and the rest of the view works without it. At boot, once
 // the view has found #demand-root and added its listeners, the view
 // attaches each registered panel with one host object: the view's
 // state, rootEl, EM_DASH, QUANTITY_PATTERN, render, startDetailLoad
-// and stillOn, the view's sameCode and quantityText, plus the two
-// functions of the write sequence the panels share with the view's
-// own forms — nextWriteSeq() bumps writeSeq and returns it,
-// writeSeqNow() returns it. The view calls the panels where it called
-// the section: renderDetailBody puts each panel's section at that
-// section's own place, by name, through panelHtml(name, detail) —
-// the render(detail) of the panel registered on window.DemandPanels
-// under that name, an empty string when there is none:
-// panelHtml('signals', detail) after "Current overrides", where the
-// "Demand signals" section used to render, and
+// and stillOn, the view's sameCode, quantityText, isBucket,
+// overrideDays and closeOpenForms, plus the two functions of the
+// write sequence the panels share with the view's own forms —
+// nextWriteSeq() bumps writeSeq and returns it, writeSeqNow() returns
+// it. The view calls the panels where it called the section:
+// renderDetailBody puts each panel's section at that section's own
+// place, by name, through panelHtml(name, detail) — the
+// render(detail) of the panel registered on window.DemandPanels under
+// that name, an empty string when there is none:
+// panelHtml('overrides', detail) after "Proposed correction", where
+// "Current overrides" used to render, panelHtml('signals', detail)
+// after it, where the "Demand signals" section used to render, and
 // panelHtml('empirical', detail) last, where the "Reorder point from
 // past demand" section used to render; startDetailLoad calls
 // loadPanels(item, site), which calls the load of each panel that
@@ -202,12 +173,18 @@
 // setFilter, the list load's branch with no rows and reset() call
 // each panel's reset(), and the panel's reset() clears its own state
 // fields — the view no longer clears the section's fields itself;
-// closeOpenForms() calls each panel's closeForms() where it cleared
-// the panel's form fields, before it bumps writeSeq; the root's click
-// handler gives each target to the panels' click after its override
-// branches and before its row branch, and its input handler gives each
-// target to the panels' input after its override branches, and both
-// stop when one answers true.
+// closeOpenForms() calls each panel's closeForms() and then bumps
+// writeSeq; for an admin [rule: OVR-10], renderPeriods adds the
+// "Action" column while a registered panel has a
+// periodAction(bucket) — periodPanels() returns the registered
+// panels that have one, in the panel order, and none when
+// state.admin is not true — and puts each such panel's
+// periodAction(bucket) in the row's "Action" cell and its
+// periodForm(bucket), when it has one, after the row; the root's
+// click handler gives each target to the panels' click after its
+// filter chips and before its row branch, and its input handler gives
+// each target to the panels' input, and both stop when one answers
+// true.
 //
 // Realised accuracy: the three accuracy lines above the list and the
 // detail panes, the list's "Realised error" column and the detail
@@ -254,11 +231,6 @@
   var EM_DASH = '\u2014';
   var NOT_ENOUGH_HISTORY =
     'Not enough history to backtest. Fewer than 12 buckets, so the forecast is the average.';
-  // The "Current overrides" section's states: the request in flight,
-  // no stored row that applies, and the request failed.
-  var OVERRIDES_LOADING = 'Loading overrides\u2026';
-  var OVERRIDES_NONE = 'No overrides for this item-site.';
-  var OVERRIDES_NOT_AVAILABLE = 'Overrides are not available.';
   // A hostile payload must not build an unbounded chart; the API bounds
   // both bucket lists, so this cap is belt and braces.
   var CHART_MAX_BARS = 400;
@@ -275,31 +247,19 @@
     detailFor: null, // { item, site } the detail pane shows
     detailLoading: false,
     detailError: null,
-    overrides: null, // the stored override rows for the chosen item-site
-    overridesLoading: false, // its request still in flight
-    overridesError: false, // its request failed
     scrollToTop: false, // the next render shows the list from its top
     admin: null, // [rule: OVR-10] null while the view's /me is in flight
-    openOverride: null, // the period_start of the open override form
-    overrideDraft: null, // { quantity, reason } typed in that form
-    overrideError: null, // the server's refusal shown in that form
-    sendingOverride: false, // its save request is out
-    openWithdraw: null, // the stored row id of the open withdrawal form
-    withdrawDraft: null, // { reason } typed in that form
-    withdrawError: null, // the server's refusal shown in that form
-    sendingWithdraw: false, // its withdrawal request is out
     pendingFocus: null, // where the focus returns once the reloaded detail shows
   };
   var listSeq = 0;
   var detailSeq = 0;
-  var overridesSeq = 0; // an overrides response after a newer detail load is ignored
   var meSeq = 0; // the view's /me answer after a newer view load is ignored
   var writeSeq = 0; // a save/withdrawal answer after a newer write or a
   // new choice is stale and changes nothing on screen
   var rootEl = null;
   // The detail pane's panels, by name, in the order the view lists
   // them.
-  var PANEL_NAMES = ['signals', 'empirical'];
+  var PANEL_NAMES = ['overrides', 'signals', 'empirical'];
 
 
   /* ------------------------------ helpers ------------------------------ */
@@ -395,68 +355,12 @@
   // The quantity the override form opens with: the period's effective
   // quantity when an override covers it, its statistical quantity when
   // nothing is overridden, '' when neither is a number.
-  function initialQuantityFor(bucket) {
-    var value = null;
-    if (overrideDays(bucket) > 0 && isNumber(bucket.effective_quantity)) {
-      value = bucket.effective_quantity;
-    } else if (isNumber(bucket.quantity)) {
-      value = bucket.quantity;
-    }
-    return value === null ? '' : String(value);
-  }
-
-  function bucketForPeriod(period) {
-    if (!state.detail || period == null) {
-      return null;
-    }
-    var buckets = asRows(state.detail.forecast);
-    for (var i = 0; i < buckets.length; i++) {
-      if (isBucket(buckets[i]) && String(buckets[i].bucket_start) === String(period)) {
-        return buckets[i];
-      }
-    }
-    return null;
-  }
-
-  // A decimal number of 0 or more, and nothing else: empty, blank,
-  // negative, non-numeric, exponential junk or control characters all
-  // refuse [rule: OVR-6]; zero is allowed [rule: OVR-6].
+  // The quantity pattern the host hands to its panels: a decimal
+  // number of 0 or more, and nothing else — empty, blank, negative,
+  // non-numeric, exponential junk or control characters all refuse
+  // [rule: OVR-6]; zero is allowed [rule: OVR-6]. Each panel refuses
+  // what it must on top of it.
   var QUANTITY_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
-
-  function parseQuantity(text) {
-    var trimmed = String(text == null ? '' : text).trim();
-    if (!QUANTITY_PATTERN.test(trimmed)) {
-      return null;
-    }
-    var num = Number(trimmed);
-    if (!isFinite(num) || num < 0) {
-      return null;
-    }
-    return num;
-  }
-
-  function overrideDraftValid(draft) {
-    return (
-      !!draft &&
-      parseQuantity(draft.quantity) !== null &&
-      String(draft.reason == null ? '' : draft.reason).trim() !== ''
-    );
-  }
-
-  function withdrawDraftValid(draft) {
-    return !!draft && String(draft.reason == null ? '' : draft.reason).trim() !== '';
-  }
-
-  // The send button is disabled while its request is out (a double
-  // click sends one request) and while the draft would be refused
-  // [rule: OVR-5] [rule: OVR-6].
-  function overrideSendDisabled() {
-    return state.sendingOverride || !overrideDraftValid(state.overrideDraft);
-  }
-
-  function withdrawSendDisabled() {
-    return state.sendingWithdraw || !withdrawDraftValid(state.withdrawDraft);
-  }
 
   function asRows(value) {
     return Array.isArray(value) ? value : [];
@@ -1019,7 +923,7 @@
   // the effective quantity beside it.
   function renderPeriods(detail) {
     var buckets = asRows(detail.forecast).filter(isBucket);
-    var admin = state.admin === true;
+    var periodPanelsFound = periodPanels();
     var rows = '';
     for (var i = 0; i < buckets.length && i < CHART_MAX_BARS; i++) {
       var bucket = buckets[i];
@@ -1049,10 +953,12 @@
                 '+' + units(signal) + ' from signals</span>'
               : '') +
           '</td>' +
-          (admin ? '<td class="d-p-act">' + overrideButtonHtml(bucket) + '</td>' : '') +
+          (periodPanelsFound.length
+            ? '<td class="d-p-act">' + periodPanelsHtml(periodPanelsFound, 'periodAction', bucket) + '</td>'
+            : '') +
         '</tr>';
-      if (admin && state.openOverride === String(bucket.bucket_start)) {
-        rows += overrideFormRowHtml(bucket);
+      if (periodPanelsFound.length) {
+        rows += periodPanelsHtml(periodPanelsFound, 'periodForm', bucket);
       }
     }
     return (
@@ -1066,7 +972,7 @@
             '<th scope="col">Statistical</th>' +
             '<th scope="col">Effective</th>' +
             '<th scope="col">Coverage</th>' +
-            (admin ? '<th scope="col" class="d-h-act">Action</th>' : '') +
+            (periodPanelsFound.length ? '<th scope="col" class="d-h-act">Action</th>' : '') +
           '</tr></thead>' +
           '<tbody>' +
             rows +
@@ -1187,201 +1093,6 @@
     return parts.join('');
   }
 
-  // The period row's "Override" button (admin only): it opens the
-  // override form under its row.
-  function overrideButtonHtml(bucket) {
-    return (
-      '<button type="button" class="d-ovr-btn" data-testid="override-open" ' +
-      'data-period-start="' + esc(String(bucket.bucket_start)) + '">Override</button>'
-    );
-  }
-
-  // The override form, as the row under the period it overrides. One
-  // form is open at a time (state.openOverride); the draft the user
-  // typed survives the re-renders that keep happening while it is
-  // open, and a refusal shows the server's message in the form with
-  // what was typed.
-  function overrideFormRowHtml(bucket) {
-    var draft = state.overrideDraft || { quantity: '', reason: '' };
-    return (
-      '<tr class="d-ovr-form-row">' +
-        '<td colspan="5">' +
-          '<div class="d-ovr-form" data-testid="override-form">' +
-            '<div class="d-ovr-fields">' +
-              '<label class="d-ovr-field">' +
-                '<span class="d-ovr-label">Quantity</span>' +
-                '<input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" ' +
-                  'data-testid="override-quantity" value="' + esc(draft.quantity) + '">' +
-              '</label>' +
-              '<label class="d-ovr-field d-ovr-field-wide">' +
-                '<span class="d-ovr-label">Reason</span>' +
-                '<input type="text" autocomplete="off" ' +
-                  'data-testid="override-reason" value="' + esc(draft.reason) + '">' +
-              '</label>' +
-            '</div>' +
-            '<p class="d-ovr-form-error" data-testid="override-error" role="alert">' +
-              (state.overrideError ? esc(state.overrideError) : '') +
-            '</p>' +
-            '<div class="d-ovr-actions">' +
-              '<button type="button" class="btn btn-primary" data-testid="override-save"' +
-                (overrideSendDisabled() ? ' disabled' : '') + '>Save</button>' +
-              '<button type="button" class="btn btn-secondary" data-testid="override-cancel">Cancel</button>' +
-            '</div>' +
-          '</div>' +
-        '</td>' +
-      '</tr>'
-    );
-  }
-
-  // The chosen item-site's stored rows that apply: only the rows whose
-  // applies flag is true — the current override of each period,
-  // neither a withdrawn one nor a superseded row — in period order.
-  function appliesRows() {
-    var rows = Array.isArray(state.overrides) ? state.overrides : [];
-    var applies = [];
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i];
-      if (
-        row &&
-        typeof row === 'object' &&
-        row.applies === true &&
-        typeof row.period_start === 'string'
-      ) {
-        applies.push(row);
-      }
-    }
-    applies.sort(function (left, right) {
-      if (left.period_start < right.period_start) {
-        return -1;
-      }
-      if (left.period_start > right.period_start) {
-        return 1;
-      }
-      return 0;
-    });
-    return applies;
-  }
-
-  // A stored row's "when": the stored date-time as "YYYY-MM-DD HH:MM
-  // UTC"; a value that does not parse renders as-is.
-  function whenText(value) {
-    if (typeof value !== 'string' && typeof value !== 'number') {
-      return EM_DASH;
-    }
-    var parsed = new Date(value);
-    if (isNaN(parsed.getTime())) {
-      return String(value);
-    }
-    function pad(part) {
-      return (part < 10 ? '0' : '') + part;
-    }
-    return (
-      parsed.getUTCFullYear() +
-      '-' +
-      pad(parsed.getUTCMonth() + 1) +
-      '-' +
-      pad(parsed.getUTCDate()) +
-      ' ' +
-      pad(parsed.getUTCHours()) +
-      ':' +
-      pad(parsed.getUTCMinutes()) +
-      ' UTC'
-    );
-  }
-
-  // One listed row of "Current overrides": the period's dates and the
-  // quantity, the reason, who made it and when. An admin sees a
-  // "Withdraw" button on a row whose period has not completed — its
-  // period_end is after the forecast's as_of [rule: OVR-12]; an
-  // override for a completed period has none.
-  function overrideRowHtml(row) {
-    var name = row.created_by_name == null ? EM_DASH : String(row.created_by_name);
-    var end = row.period_end == null ? EM_DASH : String(row.period_end);
-    var reason = row.reason == null ? EM_DASH : String(row.reason);
-    var asOf =
-      state.detail && state.detail.as_of != null ? String(state.detail.as_of) : '';
-    var withdrawable =
-      state.admin === true && row.period_end != null && asOf !== '' && String(row.period_end) > asOf;
-    return (
-      '<div class="d-override-row" data-testid="override-row" data-period-start="' +
-      esc(String(row.period_start)) +
-      '" data-override-id="' + esc(row.id == null ? '' : String(row.id)) + '">' +
-        '<div class="d-ovr-top">' +
-          '<span class="d-ovr-dates">' +
-            esc(String(row.period_start)) +
-            ' \u2013 ' +
-            esc(end) +
-          '</span>' +
-          '<span class="d-ovr-qty">' + esc(quantityText(row.quantity)) + '</span>' +
-        '</div>' +
-        '<p class="d-ovr-reason">' + esc(reason) + '</p>' +
-        '<p class="d-ovr-who">' + esc(name) + ' \u00b7 ' + esc(whenText(row.created_at)) + '</p>' +
-        (state.admin === true
-          ? '<div class="d-ovr-foot">' +
-              (withdrawable
-                ? '<button type="button" class="d-ovr-btn" data-testid="override-withdraw" ' +
-                  'data-override-id="' + esc(row.id == null ? '' : String(row.id)) + '">Withdraw</button>'
-                : '') +
-              (state.openWithdraw === (row.id == null ? '' : String(row.id))
-                ? withdrawFormHtml()
-                : '') +
-            '</div>'
-          : '') +
-      '</div>'
-    );
-  }
-
-  // The withdrawal form, opened under the stored row it withdraws.
-  // Only the reason: the period and the quantity come from the stored
-  // row [rule: OVR-9].
-  function withdrawFormHtml() {
-    var draft = state.withdrawDraft || { reason: '' };
-    return (
-      '<div class="d-withdraw-form" data-testid="withdraw-form">' +
-        '<label class="d-ovr-field d-ovr-field-wide">' +
-          '<span class="d-ovr-label">Reason</span>' +
-          '<input type="text" autocomplete="off" ' +
-            'data-testid="withdraw-reason" value="' + esc(draft.reason) + '">' +
-        '</label>' +
-        '<p class="d-ovr-form-error" data-testid="withdraw-error" role="alert">' +
-          (state.withdrawError ? esc(state.withdrawError) : '') +
-        '</p>' +
-        '<div class="d-ovr-actions">' +
-          '<button type="button" class="btn btn-primary" data-testid="withdraw-save"' +
-            (withdrawSendDisabled() ? ' disabled' : '') + '>Withdraw</button>' +
-          '<button type="button" class="btn btn-secondary" data-testid="withdraw-cancel">Cancel</button>' +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  // The "Current overrides" section of the chosen item-site: "Loading
-  // overrides…" while its request is out, "No overrides for this
-  // item-site." with none, "Overrides are not available." when the
-  // request failed, and the rows that apply in between.
-  function renderOverrides() {
-    var parts = [
-      '<section class="d-section" aria-label="Current overrides">',
-      '<h3>Current overrides</h3>',
-      '<div class="d-overrides" data-testid="demand-overrides">',
-    ];
-    if (state.overridesError) {
-      parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_NOT_AVAILABLE) + '</p>');
-    } else if (state.overridesLoading) {
-      parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_LOADING) + '</p>');
-    } else {
-      var rows = appliesRows();
-      if (!rows.length) {
-        parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_NONE) + '</p>');
-      } else {
-        for (var i = 0; i < rows.length; i++) {
-          parts.push(overrideRowHtml(rows[i]));
-        }
-      }
-    }
-    parts.push('</div></section>');
-    return parts.join('');
-  }
 
   function renderDetailBody(detail) {
     // The legend names the third series while a forecast bucket with
@@ -1407,7 +1118,7 @@
         '</figure>' +
         renderPeriods(detail) +
         renderCorrection(detail) +
-        renderOverrides() +
+        panelHtml('overrides', detail) +
         panelHtml('signals', detail) +
         '<section class="d-section" aria-label="How this forecast was made">' +
           '<h3>How this forecast was made</h3>' +
@@ -1619,7 +1330,6 @@
     state.detailError = null;
     state.detailFor = { item: item, site: site };
     state.detailLoading = true;
-    startOverridesLoad(item, site);
     loadPanels(item, site);
     var seq = ++detailSeq;
     var path =
@@ -1656,41 +1366,6 @@
     );
   }
 
-  // The chosen item-site's stored overrides: one request per detail
-  // load, through the shared API layer. The detail never waits for it;
-  // a response that arrives after another item-site has been chosen
-  // changes nothing on screen; a failure leaves only the "Current
-  // overrides" section unavailable, the rest of the detail works.
-  function startOverridesLoad(item, site) {
-    state.overrides = null;
-    state.overridesLoading = true;
-    state.overridesError = false;
-    var seq = ++overridesSeq;
-    var path =
-      '/api/forecast/overrides?item_code=' +
-      encodeURIComponent(String(item)) +
-      '&site_code=' +
-      encodeURIComponent(String(site)) +
-      '&limit=200';
-    global.Api.get(path).then(
-      function (payload) {
-        if (seq !== overridesSeq) {
-          return; // another item-site was chosen in the meantime
-        }
-        state.overridesLoading = false;
-        state.overrides = Array.isArray(payload) ? payload : [];
-        render();
-      },
-      function () {
-        if (seq !== overridesSeq) {
-          return; // another item-site was chosen in the meantime
-        }
-        state.overridesLoading = false;
-        state.overridesError = true;
-        render();
-      }
-    );
-  }
 
   // The view's who-am-I [rule: OVR-10]: once per view load, through
   // the shared API layer. Only a user whose roles include "admin"
@@ -1719,18 +1394,11 @@
     );
   }
 
-  // Close whatever admin form is open, with nothing sent. Bumping
-  // writeSeq makes a request still in flight stale: its answer changes
+  // Close whatever panel form is open, with nothing sent: each
+  // panel's closeForms() clears its own fields, and bumping writeSeq
+  // makes a request still in flight stale — its answer changes
   // nothing on screen.
   function closeOpenForms() {
-    state.openOverride = null;
-    state.overrideDraft = null;
-    state.overrideError = null;
-    state.sendingOverride = false;
-    state.openWithdraw = null;
-    state.withdrawDraft = null;
-    state.withdrawError = null;
-    state.sendingWithdraw = false;
     closePanelsForms();
     writeSeq += 1;
   }
@@ -1759,6 +1427,37 @@
       }
     }
     return found;
+  }
+
+  // The registered panels that have a periodAction function, in the
+  // panel order: the "Forecast periods" table's "Action" column and
+  // the row forms come from them. None when the user is not an admin
+  // [rule: OVR-10].
+  function periodPanels() {
+    var found = [];
+    if (state.admin !== true) {
+      return found;
+    }
+    var panelsFound = panels();
+    for (var i = 0; i < panelsFound.length; i++) {
+      if (typeof panelsFound[i].periodAction === 'function') {
+        found.push(panelsFound[i]);
+      }
+    }
+    return found;
+  }
+
+  // For one bucket, each found panel's HTML for the hook —
+  // 'periodAction' or 'periodForm' — joined in the panel order; a
+  // panel without the function is skipped.
+  function periodPanelsHtml(found, hook, bucket) {
+    var parts = [];
+    for (var i = 0; i < found.length; i++) {
+      if (typeof found[i][hook] === 'function') {
+        parts.push(found[i][hook](bucket));
+      }
+    }
+    return parts.join('');
   }
 
   // One panel's section for the detail pane, by name: the render
@@ -1802,7 +1501,8 @@
   // At boot, once the root and its listeners are in place: attach each
   // registered panel with one host object — the view's state, rootEl,
   // EM_DASH, QUANTITY_PATTERN, render, startDetailLoad and stillOn,
-  // the view's sameCode and quantityText, plus the two functions of
+  // the view's sameCode, quantityText, isBucket, overrideDays and
+  // closeOpenForms, plus the two functions of
   // the write sequence the panels share with the view's own forms.
   function attachPanels() {
     var found = panels();
@@ -1816,6 +1516,9 @@
       stillOn: stillOn,
       sameCode: sameCode,
       quantityText: quantityText,
+      isBucket: isBucket,
+      overrideDays: overrideDays,
+      closeOpenForms: closeOpenForms,
       nextWriteSeq: function () {
         writeSeq += 1;
         return writeSeq;
@@ -1887,207 +1590,6 @@
       mod.reset();
     }
   }
-  // Open the override form under one period row. One form is open at
-  // a time: opening it closes any open withdrawal form. The quantity
-  // starts at the period's effective quantity, or its statistical
-  // quantity when nothing is overridden.
-  function openOverrideForm(period) {
-    if (state.admin !== true || !state.detail || period == null) {
-      return;
-    }
-    var bucket = bucketForPeriod(period);
-    if (!bucket) {
-      return;
-    }
-    state.openOverride = String(period);
-    state.overrideDraft = { quantity: initialQuantityFor(bucket), reason: '' };
-    state.overrideError = null;
-    state.openWithdraw = null;
-    state.withdrawDraft = null;
-    state.withdrawError = null;
-    render();
-  }
-
-  // Open the withdrawal form under one stored row. One form is open
-  // at a time: opening it closes any open override form.
-  function openWithdrawForm(id) {
-    if (state.admin !== true || id == null) {
-      return;
-    }
-    var rows = Array.isArray(state.overrides) ? state.overrides : [];
-    var found = null;
-    for (var i = 0; i < rows.length; i++) {
-      if (
-        rows[i] &&
-        typeof rows[i] === 'object' &&
-        rows[i].applies === true &&
-        String(rows[i].id) === String(id)
-      ) {
-        found = rows[i];
-        break;
-      }
-    }
-    if (!found) {
-      return;
-    }
-    state.openWithdraw = String(id);
-    state.withdrawDraft = { reason: '' };
-    state.withdrawError = null;
-    state.openOverride = null;
-    state.overrideDraft = null;
-    state.overrideError = null;
-    render();
-  }
-
-  // Save the open override form [rule: OVR-1] [rule: OVR-5] [rule: OVR-6]:
-  // POST /api/forecast/overrides with the chosen item-site, the period,
-  // the quantity and the trimmed reason. The send button is disabled
-  // while the request is out, so a double click sends one request. On
-  // success the form closes and the detail and the overrides load
-  // again for the same item-site; the list is not loaded again. On a
-  // refusal the server's message shows in the form and the form stays
-  // open with what was typed. An answer after another item-site has
-  // been chosen changes nothing on screen.
-  function submitOverride() {
-    if (
-      state.admin !== true ||
-      state.sendingOverride ||
-      state.openOverride == null ||
-      !overrideDraftValid(state.overrideDraft) ||
-      !state.detail
-    ) {
-      return;
-    }
-    var quantity = parseQuantity(state.overrideDraft.quantity);
-    var reason = String(state.overrideDraft.reason).trim();
-    if (quantity === null || reason === '') {
-      return;
-    }
-    var owner = { item: state.detail.item_code, site: state.detail.site_code };
-    var period = state.openOverride;
-    var seq = ++writeSeq;
-    state.sendingOverride = true;
-    state.overrideError = null;
-    render();
-    global.Api.request(
-      '/api/forecast/overrides',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          item_code: owner.item,
-          site_code: owner.site,
-          period_start: period,
-          quantity: quantity,
-          reason: reason,
-        }),
-      }
-    ).then(
-      function () {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return; // another item-site was chosen in the meantime
-        }
-        state.sendingOverride = false;
-        state.openOverride = null;
-        state.overrideDraft = null;
-        state.overrideError = null;
-        state.pendingFocus = { item: owner.item, site: owner.site, kind: 'override-button', key: period };
-        startDetailLoad(owner.item, owner.site);
-        render();
-      },
-      function (error) {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingOverride = false;
-        state.overrideError =
-          error && error.message
-            ? String(error.message)
-            : 'The override could not be saved. Please try again.';
-        render();
-      }
-    );
-  }
-
-  // Withdraw the stored row the open withdrawal form sits under
-  // [rule: OVR-9]: POST /api/forecast/overrides/withdrawals with the
-  // chosen item-site, the stored period and the trimmed reason. Same
-  // shape as a save: disabled while out, the server's refusal in the
-  // form with what was typed, a stale answer changes nothing.
-  function submitWithdraw() {
-    if (
-      state.admin !== true ||
-      state.sendingWithdraw ||
-      state.openWithdraw == null ||
-      !withdrawDraftValid(state.withdrawDraft) ||
-      !state.detail
-    ) {
-      return;
-    }
-    var rows = Array.isArray(state.overrides) ? state.overrides : [];
-    var found = null;
-    for (var i = 0; i < rows.length; i++) {
-      if (
-        rows[i] &&
-        typeof rows[i] === 'object' &&
-        rows[i].applies === true &&
-        String(rows[i].id) === state.openWithdraw
-      ) {
-        found = rows[i];
-        break;
-      }
-    }
-    if (!found || found.period_start == null) {
-      return;
-    }
-    var reason = String(state.withdrawDraft.reason).trim();
-    if (reason === '') {
-      return;
-    }
-    var owner = { item: state.detail.item_code, site: state.detail.site_code };
-    var rowId = String(found.id);
-    var seq = ++writeSeq;
-    state.sendingWithdraw = true;
-    state.withdrawError = null;
-    render();
-    global.Api.request(
-      '/api/forecast/overrides/withdrawals',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          item_code: owner.item,
-          site_code: owner.site,
-          period_start: String(found.period_start),
-          reason: reason,
-        }),
-      }
-    ).then(
-      function () {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingWithdraw = false;
-        state.openWithdraw = null;
-        state.withdrawDraft = null;
-        state.withdrawError = null;
-        state.pendingFocus = { item: owner.item, site: owner.site, kind: 'withdraw-button', key: rowId };
-        startDetailLoad(owner.item, owner.site);
-        render();
-      },
-      function (error) {
-        if (seq !== writeSeq || !stillOn(owner)) {
-          return;
-        }
-        state.sendingWithdraw = false;
-        state.withdrawError =
-          error && error.message
-            ? String(error.message)
-            : 'The withdrawal could not be saved. Please try again.';
-        render();
-      }
-    );
-  }
 
   // Choosing a chip narrows the list without a request. When the
   // chosen row is hidden, the first row still listed becomes the
@@ -2124,10 +1626,6 @@
       state.detailFor = null;
       state.detailLoading = false;
       detailSeq += 1;
-      overridesSeq += 1;
-      state.overrides = null;
-      state.overridesLoading = false;
-      state.overridesError = false;
     }
     state.scrollToTop = true;
     render();
@@ -2148,39 +1646,9 @@
       setFilter(chip.getAttribute('data-filter'));
       return;
     }
-    // The admin override form: open it under a period row, cancel it
-    // with nothing sent, save it.
-    var overrideOpen = target.closest('[data-testid="override-open"]');
-    if (overrideOpen) {
-      openOverrideForm(overrideOpen.getAttribute('data-period-start'));
-      return;
-    }
-    if (target.closest('[data-testid="override-cancel"]')) {
-      closeOpenForms();
-      render();
-      return;
-    }
-    if (target.closest('[data-testid="override-save"]')) {
-      submitOverride();
-      return;
-    }
-    // The admin withdrawal form, opened under a stored row.
-    var withdrawOpen = target.closest('[data-testid="override-withdraw"]');
-    if (withdrawOpen) {
-      openWithdrawForm(withdrawOpen.getAttribute('data-override-id'));
-      return;
-    }
-    if (target.closest('[data-testid="withdraw-cancel"]')) {
-      closeOpenForms();
-      render();
-      return;
-    }
-    if (target.closest('[data-testid="withdraw-save"]')) {
-      submitWithdraw();
-      return;
-    }
-    // The panels' sections: the target is offered to the panels in the
-    // view's panel order; the first that answers true has taken it.
+    // The panels' sections: after the filter chips and before the row
+    // branch, the target is offered to the panels in the view's panel
+    // order; the first that answers true has taken it.
     var foundPanels = panels();
     for (var pi = 0; pi < foundPanels.length; pi++) {
       if (foundPanels[pi].click(target)) {
@@ -2203,46 +1671,18 @@
     }
   }
 
-  // The draft fields update the state on every keystroke and re-evaluate
-  // only their send button: a full re-render per key would drop the
-  // caret, and nothing else on screen depends on the draft.
   function onRootInput(event) {
     var target = event.target;
     if (!target || !target.getAttribute || !rootEl || !rootEl.contains(target)) {
       return;
     }
-    var testid = target.getAttribute('data-testid');
-    if (testid === 'override-quantity' || testid === 'override-reason') {
-      if (state.openOverride == null || !state.overrideDraft) {
+    // The panels' draft fields: the target is offered to the panels
+    // in the view's panel order; the first that answers true has
+    // taken it.
+    var foundPanels = panels();
+    for (var pi = 0; pi < foundPanels.length; pi++) {
+      if (foundPanels[pi].input(target)) {
         return;
-      }
-      if (testid === 'override-quantity') {
-        state.overrideDraft.quantity = target.value;
-      } else {
-        state.overrideDraft.reason = target.value;
-      }
-      var save = rootEl.querySelector('[data-testid="override-save"]');
-      if (save) {
-        save.disabled = overrideSendDisabled();
-      }
-    } else if (testid === 'withdraw-reason') {
-      if (state.openWithdraw == null || !state.withdrawDraft) {
-        return;
-      }
-      state.withdrawDraft.reason = target.value;
-      var withdraw = rootEl.querySelector('[data-testid="withdraw-save"]');
-      if (withdraw) {
-        withdraw.disabled = withdrawSendDisabled();
-      }
-    } else {
-      // The panels' draft fields: the target is offered to the panels
-      // in the view's panel order; the first that answers true has
-      // taken it.
-      var foundPanels = panels();
-      for (var pi = 0; pi < foundPanels.length; pi++) {
-        if (foundPanels[pi].input(target)) {
-          return;
-        }
       }
     }
   }
@@ -2263,7 +1703,6 @@
   function reset() {
     listSeq += 1;
     detailSeq += 1;
-    overridesSeq += 1;
     resetRealised();
     meSeq += 1;
     writeSeq += 1;
@@ -2278,19 +1717,8 @@
     state.detailFor = null;
     state.detailLoading = false;
     state.detailError = null;
-    state.overrides = null;
-    state.overridesLoading = false;
-    state.overridesError = false;
     state.scrollToTop = false;
     state.admin = null;
-    state.openOverride = null;
-    state.overrideDraft = null;
-    state.overrideError = null;
-    state.sendingOverride = false;
-    state.openWithdraw = null;
-    state.withdrawDraft = null;
-    state.withdrawError = null;
-    state.sendingWithdraw = false;
     state.pendingFocus = null;
     resetPanels();
     if (rootEl) {

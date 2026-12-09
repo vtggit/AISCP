@@ -176,7 +176,8 @@
 // "On hand with plan", "Short as is", "Short with plan"; "Money" —
 // "Committed", "Planned", "Total spend", "Budget", "Remaining",
 // "Budget status". Units carry thousands separators, values and
-// money are whole dollars, "From demand signals" reads
+// money are whole dollars, a negative figure has its minus before
+// the dollar sign, as in -$91,853, "From demand signals" reads
 // signal_units with separators or an em dash when it is 0, rounds
 // to 0, or is absent (a frozen row of an older answer), and "Short
 // as is" / "Short with plan" join
@@ -338,14 +339,16 @@
     return Math.round(number).toLocaleString('en-US');
   }
 
-  // Whole dollars with separators (3121987.5 -> "$3,121,988"); an em
-  // dash when the server carries no usable figure.
+  // Whole dollars with separators (3121987.5 -> "$3,121,988",
+  // -91852.87 -> "-$91,853"); a figure that rounds to zero reads
+  // "$0"; an em dash when the server carries no usable figure.
   function wholeDollars(value) {
     var number = asNumber(value);
     if (!isFinite(number)) {
       return EM_DASH;
     }
-    return '$' + Math.round(number).toLocaleString('en-US');
+    var whole = Math.round(number);
+    return (whole < 0 ? '-$' : '$') + Math.abs(whole).toLocaleString('en-US');
   }
 
   // The month's demand-signal units with separators (1500 ->

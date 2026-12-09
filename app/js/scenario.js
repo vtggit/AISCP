@@ -279,6 +279,7 @@
         attributes +
         ' value="' + esc(value) + '"' +
         (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') +
+        '>' +
       '</div>'
     );
   }

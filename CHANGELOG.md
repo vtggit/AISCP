@@ -443,6 +443,8 @@ code is the authority for details.
 - An end-to-end test proves the service level journey on the real backend: a service level saved on
   the Settings screen recomputes an item's reorder point and safety stock, the Work queue shows the
   new reorder point, and resetting the level restores them (#1938).
+- An e2e proof of the forecast override journey: an override saved and withdrawn on the Demand screen
+  is reflected in the Overview's proposals card on the real backend (#1943).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

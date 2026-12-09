@@ -50,6 +50,12 @@
 // the name, the vendor code and the on-time rate of every row are
 // exactly as before. Every value is escaped, and the screen sends
 // no new POST, PUT or DELETE.
+//
+// The rating's rules for each row's badge live in the shared
+// module app/js/supplier-risk.js: this view reads its path
+// (RISK_PATH), its answer's check (riskAnswerValid) and its badge
+// (window.SupplierRisk.badge) from window.SupplierRisk. The read,
+// its request sequence and the badge's markup stay here.
 
 // The Request column (issue #1307): the table's twelfth column,
 // after Why. Each row's cell (.ex-cell-request, never wrapping)
@@ -134,7 +140,7 @@
   'use strict';
 
   var LIST_PATH = '/api/expedite';
-  var RISK_PATH = '/api/supplier-risk';
+  var RISK_PATH = window.SupplierRisk.path;
   var ROOT_ID = 'expedite-root';
   var VIEW_ID = 'view-expedite';
   var APP_ID = 'app';
@@ -371,17 +377,9 @@
 
   /* --------------------------- supplier risk --------------------------- */
 
-  // A well-formed risk answer: an object (never an array or a bare
-  // value) with a suppliers array. Anything else is a failed read —
-  // the rows keep rendering, without badges.
-  function riskAnswerValid(payload) {
-    return (
-      payload &&
-      typeof payload === 'object' &&
-      !Array.isArray(payload) &&
-      Array.isArray(payload.suppliers)
-    );
-  }
+  // The answer's check, from the shared module
+  // app/js/supplier-risk.js (window.SupplierRisk.answerValid).
+  var riskAnswerValid = window.SupplierRisk.answerValid;
 
   // The risk read: one GET /api/supplier-risk per expedite read,
   // under its own request-sequence guard — a late answer from an
@@ -412,77 +410,28 @@
     );
   }
 
-  // The entry's sole-source count as a whole number: the answer
-  // carries it as a number or a numeric string; 0 when it carries no
-  // usable figure.
-  function riskSoleSourceItems(entry) {
-    var items = entry.sole_source_items;
-    if (typeof items === 'string') {
-      items = items === '' ? NaN : Number(items);
-    }
-    if (!isNumber(items)) {
-      return 0;
-    }
-    return Math.round(items);
-  }
-
-  // The entry's true signs in display order — the late sign, the
-  // variable sign and the sole-source sign with its count (the word
-  // item singular when the count is 1); an empty list with no sign.
-  function riskSigns(entry) {
-    var signs = [];
-    if (entry.late === true) {
-      signs.push('Late deliveries');
-    }
-    if (entry.variable === true) {
-      signs.push('Variable lead times');
-    }
-    if (entry.sole_source === true) {
-      var items = riskSoleSourceItems(entry);
-      signs.push('Only supplier of ' + items + (items === 1 ? ' item' : ' items'));
-    }
-    return signs;
-  }
-
-  // The badge of one row's supplier cell: nothing for the row
-  // without a supplier_code, before a valid risk answer has landed,
-  // for a supplier missing from the answer or rated "low" — and
-  // "High risk" (is-high) or "Medium risk" (is-medium) when the
-  // answer rates the row's supplier_code high or medium, its title
-  // the true signs joined by a comma and a space.
+  // The badge of one row's supplier cell: '' for the row without a
+  // non-empty supplier_code, and when the shared module's badge
+  // (window.SupplierRisk.badge, app/js/supplier-risk.js) is null
+  // for the code — otherwise the span
+  // ([data-testid="expedite-supplier-risk"], class ex-supplier-risk
+  // with the badge's colour class) reading the badge's text, its
+  // title the badge's title.
   function supplierRiskBadgeHtml(line) {
     var code = nonEmptyString(line.supplier_code);
-    if (!code || !riskAnswerValid(state.risk)) {
+    if (!code) {
       return '';
     }
-    var suppliers = state.risk.suppliers;
-    for (var i = 0; i < suppliers.length; i++) {
-      var entry = suppliers[i];
-      if (!entry || typeof entry !== 'object') {
-        continue; // a malformed entry never breaks the rows
-      }
-      var entryCode = entry.supplier_code;
-      if (entryCode === null || entryCode === undefined) {
-        continue;
-      }
-      if (String(entryCode) !== code) {
-        continue;
-      }
-      if (entry.risk !== 'high' && entry.risk !== 'medium') {
-        return ''; // rated low (or unrateable): no badge
-      }
-      var level =
-        entry.risk === 'high'
-          ? { text: 'High risk', cls: 'is-high' }
-          : { text: 'Medium risk', cls: 'is-medium' };
-      return (
-        '<span class="ex-supplier-risk ' + level.cls + '" data-testid="expedite-supplier-risk"' +
-        ' title="' + esc(riskSigns(entry).join(', ')) + '">' +
-        esc(level.text) +
-        '</span>'
-      );
+    var badge = window.SupplierRisk.badge(state.risk, code);
+    if (!badge) {
+      return '';
     }
-    return '';
+    return (
+      '<span class="ex-supplier-risk ' + esc(badge.cls) + '" data-testid="expedite-supplier-risk"' +
+      ' title="' + esc(badge.title) + '">' +
+      esc(badge.text) +
+      '</span>'
+    );
   }
 
   /* ------------------------------ rendering ---------------------------- */

@@ -195,6 +195,9 @@ code is the authority for details.
   plan's buffer read answer from one plan build (#1680).
 - An end-to-end test that acknowledges and clears an exception row against the real backend, verifying
   the screen follows the inbox at each step (#1842).
+- An e2e test walks the acknowledgement journey on the real backend: acknowledging and clearing an
+  exception on the Exceptions screen updates the Overview's Exceptions today card, and the measure
+  keeps the record after the clear (#1944).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

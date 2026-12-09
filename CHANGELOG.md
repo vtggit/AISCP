@@ -753,6 +753,8 @@ code is the authority for details.
   class level no longer runs the scenario (#2014).
 - Negative whole-dollar figures now display with the minus before the dollar sign (e.g. "-$5" not
   "$-5"), consistent across all seven screens that show dollar amounts (#2022).
+- The Work queue's draft PO form now treats a blank quantity or unit price as missing rather than as 0,
+  so the Preview and Create buttons stay disabled until both are entered (#2012).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

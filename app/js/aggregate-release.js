@@ -8,8 +8,10 @@
 // carries the baseline-only message and no controls: "Releasing
 // uses the baseline plan. Switch Scenario to Baseline to release."
 // Otherwise the month select ([data-testid="aggregate-release-month"],
-// the current month and the next two as YYYY-MM labels, defaulting
-// to the current month) and a real "Preview release" button
+// the current month and the next two as YYYY-MM labels on the UTC
+// calendar — the server's own, which it reads the released month
+// against, so a browser east or west of UTC offers its month —
+// defaulting to the current month) and a real "Preview release" button
 // ([data-testid="aggregate-release-preview"]) that POSTs
 // /api/aggregate/release with {"month": <month>}. The answer renders
 // a summary line ("<n> purchase orders, $<total_value> in total",
@@ -99,11 +101,15 @@
   var isNumber = window.Shared.isFiniteNumber;
 
   // The YYYY-MM label of the month ``offset`` months from the
-  // current one (offset 0 the current month itself): the release
-  // panel's month options are the current month and the next two.
+  // current one (offset 0 the current month itself), counted from
+  // the UTC year and month of now: the release panel's month options
+  // are the current month and the next two on the UTC calendar — the
+  // server's own, which it reads the released month against, so a
+  // browser east or west of UTC never offers the server's month
+  // shifted by its timezone.
   function monthLabel(offset) {
     var now = new Date();
-    var index = now.getFullYear() * 12 + now.getMonth() + offset;
+    var index = now.getUTCFullYear() * 12 + now.getUTCMonth() + offset;
     var year = Math.floor(index / 12);
     var month = (index % 12) + 1;
     return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0');

@@ -435,6 +435,9 @@ code is the authority for details.
   checking the plan follows the seed and the screen spells it back figure for figure (#1841).
 - An end-to-end test proving the Work queue's excess decision journey—accept with an action and dismiss
   with a reason—against the real backend (#1843).
+- An end-to-end test proves the reorder-point journey on the real backend: a decision made in the Work
+  queue updates the Overview's Reorder points card with the acceptance count, direction, and to-decide
+  figure (#1935).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

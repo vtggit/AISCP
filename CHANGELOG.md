@@ -451,6 +451,9 @@ code is the authority for details.
   new reorder point, and resetting the level restores them (#1938).
 - An e2e proof of the forecast override journey: an override saved and withdrawn on the Demand screen
   is reflected in the Overview's proposals card on the real backend (#1943).
+- An e2e test walks the purchasing budget journey on the real backend: a budget saved on the Settings
+  screen reaches the Aggregate screen's spend and deferrals and the S&OP review, and leaves them when
+  deleted (#1956).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

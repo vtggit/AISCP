@@ -354,6 +354,8 @@ code is the authority for details.
   (#1056).
 - A Request column on the Expedite screen opens a draft of the expedite request for a line, with
   copy and close controls, and sends nothing (#1307).
+- The supplier risk rules (answer validation, sole-source count, signs, and badge) are now shared
+  across the Order plan, Expedite, and Suppliers screens through a single module (#2005).
 
 **Second sources**
 - For each sole-source item (`GET /api/second-sources`): the other suppliers with terms for

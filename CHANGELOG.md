@@ -400,6 +400,9 @@ code is the authority for details.
   minimum, and sends the chosen top-ups in the order-plan release (#1205).
 - The order-plan release confirm now sends the preview's own body with only confirm added, and a
   change to a top-up or the horizon closes the preview without sending a request (#1237).
+- An end-to-end test proves the order-minimum journey on the real backend: a minimum saved on the
+  Suppliers screen appears in the Order plan and the Exceptions inbox, and leaves both when removed
+  (#1953).
 
 **Guidance in the product**
 - Publishing the whole guidance into AISCP, which keeps every version: `PUT /api/guidance`

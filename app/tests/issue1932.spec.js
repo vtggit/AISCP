@@ -436,7 +436,9 @@ test('issue1932 freeform', async ({ page }) => {
 
   // --- Preview -------------------------------------------------------
   await releasePreview.click();
-  expect(ctrl.releasePosts).toEqual([{ month: currentMonth }]);
+  // The POST is recorded when it reaches the mocked route, which can be
+  // a moment after the click returns.
+  await expect.poll(() => ctrl.releasePosts).toEqual([{ month: currentMonth }]);
   await expect(releaseSummary).toHaveText('2 purchase orders, $594 in total');
   const row1 = releaseRows.nth(0).locator('td');
   await expect(row1.nth(0)).toHaveText('WHOLESALE');

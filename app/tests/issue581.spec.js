@@ -359,6 +359,10 @@ test('issue581 freeform', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 
   // --- refresh: ten more minutes make exactly one more fetch ----------
+  // The last step's fetch changed nothing on the page, and it is counted
+  // when it reaches the mocked route: the count is awaited first, one
+  // at load and one for each of the five ten-minute steps so far.
+  await expect.poll(() => ctrl.feedGets).toBe(6);
   const getsBeforeRefresh = ctrl.feedGets;
   await page.clock.runFor(10 * 60 * 1000);
   await expect.poll(() => ctrl.feedGets).toBe(getsBeforeRefresh + 1);

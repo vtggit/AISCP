@@ -600,6 +600,11 @@ test('issue1959 e2e', async ({ page, request }) => {
   const windowStart = adjustPlan.as_of;
   const windowEnd = daysAfter(adjustPlan.as_of, 30);
 
+  // Each read the screen sends on showing it redraws the screen, and
+  // the add form keeps what was typed only from its submit on: wait
+  // until every read has answered, so none can land between the
+  // typing and the click and blank the form.
+  await settled(page);
   const addForm = page.locator('[data-testid="buffers-adjust-add"]');
   await addForm.locator('input[name="item_code"]').fill(ITEM);
   await addForm.locator('input[name="site_code"]').fill(SITE);
@@ -607,6 +612,12 @@ test('issue1959 e2e', async ({ page, request }) => {
   await addForm.locator('input[name="end_on"]').fill(windowEnd);
   await addForm.locator('input[name="factor"]').fill(String(FACTOR));
   await addForm.locator('input[name="note"]').fill(NOTE);
+  await expect(addForm.locator('input[name="item_code"]')).toHaveValue(ITEM);
+  await expect(addForm.locator('input[name="site_code"]')).toHaveValue(SITE);
+  await expect(addForm.locator('input[name="start_on"]')).toHaveValue(windowStart);
+  await expect(addForm.locator('input[name="end_on"]')).toHaveValue(windowEnd);
+  await expect(addForm.locator('input[name="factor"]')).toHaveValue(String(FACTOR));
+  await expect(addForm.locator('input[name="note"]')).toHaveValue(NOTE);
 
   // The waits are armed before the click.
   const postPromise = page.waitForResponse(isAdjustmentsPost, { timeout: READ_TIMEOUT });
@@ -909,6 +920,9 @@ test('issue1959 e2e', async ({ page, request }) => {
   }
   const finalScreenRows = page.locator('[data-testid="exceptions-row"]');
   const finalRowCount = await finalScreenRows.count();
+  expect(finalRowCount, 'the screen must show one row per inbox row').toBe(
+    finalExceptions.rows.length
+  );
   for (let i = 0; i < finalRowCount; i += 1) {
     expect(
       (await finalScreenRows.nth(i).textContent()) || '',

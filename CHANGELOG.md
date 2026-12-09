@@ -645,6 +645,8 @@ code is the authority for details.
   `window.OverviewBlocks` and attached by the view at boot (#1933).
 - The Overview's figures are now marked stale by any successful write made on any view, so the Overview
   re-reads them on its next visit (#1940).
+- The Order plan view's suggested and chosen top-ups are now a panel module of their own, loaded before
+  the view and registered on the panel registry (#1945).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

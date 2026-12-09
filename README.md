@@ -253,18 +253,20 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `suggestion_reason` explaining it, naming the first line that must be ordered within the
   `exceptions.order_minimum_due_days` setting when one does (`backend/app/api/supply_plan.py`).
 - The order plan screen shows a supplier's minimum when present, a below-minimum badge, and
-  the suggested top-ups for supplier groups that are short (`app/js/orders.js`).
+  the suggested top-ups for supplier groups that are short (`app/js/orders.js`,
+  `app/js/orders-topups.js`).
 - The order plan screen's suggested-top-ups section shows a suggestion line, right after the
   section's heading and before its table, for a short supplier group whose top-ups entry carries
   a `suggestion` of `wait`, `add_top_ups` or `order_anyway` and a `suggestion_reason`:
   "Suggested: Wait.", "Suggested: Add the top-ups." or "Suggested: Order anyway." followed by the
-  reason, as text (`app/js/orders.js`).
+  reason, as text (`app/js/orders-topups.js`).
 - The order plan screen marks a plan line whose `source` is `buffer` with a small "Buffer" badge in its Item
   and Site cell, titled "Planned from its DDMRP buffer's order signal" (`app/js/orders.js`).
 - For an admin, the order plan screen shows a checkbox on each suggested top-up row and a
   running line showing whether the chosen top-ups meet the minimum; the release preview sends
   the ticked top-ups, and the confirm sends that preview's body with `confirm: true` added; a
-  tick change or a horizon change closes the preview without a request (`app/js/orders.js`).
+  tick change or a horizon change closes the preview without a request (`app/js/orders.js`,
+  `app/js/orders-topups.js`).
 - Transfer suggestions: where one site holds more of an item than it needs and another site of
   the same ERP is short, move the stock before buying (`backend/app/supply/transfers.py`).
 

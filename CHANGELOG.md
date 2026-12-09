@@ -629,6 +629,10 @@ code is the authority for details.
 - The Suppliers view's Second sources section now lives in its own panel module (#1927).
 - The Demand view's realised accuracy is now in a separate module, and the view degrades gracefully
   when it is absent (#1929).
+- The Suppliers view's Supplier risk section is now a panel module registered on
+  `window.SuppliersPanels.risk` (#1928).
+- The Aggregate view's "Release to ERP" panel now loads as its own module, so the view works without it
+  (#1932).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

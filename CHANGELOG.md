@@ -282,6 +282,9 @@ code is the authority for details.
 - The monthly plan's order-up-to level now includes the review month's extra safety stock for
   service-level recommendations, so planned orders cover the review month as well as the lead time
   (#1633).
+- An e2e test walks the S&OP sign-off journey on the real backend: two sign-offs (one with a note, one
+  without) store the review's figures, and the status line, drift block and Sign-offs list read them
+  back (#1948).
 
 **Demand signals**
 - Demand signals (`/api/demand-signals`): known extra demand from a promotion, deal or event

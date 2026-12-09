@@ -647,6 +647,8 @@ code is the authority for details.
   re-reads them on its next visit (#1940).
 - The Order plan view's suggested and chosen top-ups are now a panel module of their own, loaded before
   the view and registered on the panel registry (#1945).
+- The Demand view's "Current overrides" section is now a panel module of its own, loaded before the
+  view and registered on `window.DemandPanels` under the name "overrides" (#1964).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

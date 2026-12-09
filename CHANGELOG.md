@@ -440,6 +440,9 @@ code is the authority for details.
   figure (#1935).
 - An e2e proof for the Suppliers journey, walking the performance table, risk rows and second-sources
   table against the seeded receipts on the real backend (#1937).
+- An end-to-end test proves the service level journey on the real backend: a service level saved on
+  the Settings screen recomputes an item's reorder point and safety stock, the Work queue shows the
+  new reorder point, and resetting the level restores them (#1938).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

@@ -761,6 +761,8 @@ code is the authority for details.
   so the Preview and Create buttons stay disabled until both are entered (#2012).
 - The Work queue's snooze due date and the release panel's month options now count from the UTC
   calendar, the server's own, so a browser in any timezone gets the correct date and month (#2025).
+- The Order plan's running top-up line now adds the chosen values in whole cents, so a total that meets
+  the minimum no longer reads as still short by a fraction of a cent (#2030).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

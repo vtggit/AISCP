@@ -693,6 +693,8 @@ code is the authority for details.
 - The S&OP review's forecast card now reads whether planner overrides and demand signals reduced or
   increased the forecast error, instead of showing a signed point delta (#2015).
 - The Work queue's figure tiles and Why block are now rendered by a dedicated panel module (#2023).
+- The Buffers screen's table now keeps its full height in the scroll region below the toolbar, so the
+  view scrolls in one place instead of the table scrolling within its own region (#2038).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

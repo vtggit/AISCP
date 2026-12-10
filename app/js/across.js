@@ -38,7 +38,12 @@
 // row per site: site, on hand, daily demand, days of cover, reorder
 // point, suggested order and the state — "Stockout likely",
 // "Stockout at risk" or "Excess <n> units" when those apply, else an
-// em dash. A null figure reads an em dash. A side with no sites reads
+// em dash. Daily demand and days of cover read through the one
+// Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }) made once
+// above figureText: thousands separators, at most two decimals,
+// trailing zeros dropped; on hand, the reorder point, the suggested
+// order and the side's total on hand read as whole numbers. A null
+// figure reads an em dash. A side with no sites reads
 // "No stock record in this ERP." The site table scrolls inside its own
 // region, and at 390x844 the two sides stack.
 //
@@ -135,18 +140,24 @@
     return Math.round(number).toLocaleString('en-US');
   }
 
+  // The one formatter for the figures that may carry decimals (daily
+  // demand, days of cover), made once here, above figureText.
+  var figureFormat = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 2,
+  });
+
   // A unit figure that may carry decimals (daily demand, days of
-  // cover): whole figures with separators, fractional ones as their
-  // own text; an em dash without a usable figure.
+  // cover), written through the one Intl.NumberFormat('en-US',
+  // { maximumFractionDigits: 2 }) made once above it: thousands
+  // separators, at most two decimals, trailing zeros dropped
+  // (32.519444444444446 -> "32.52", 1620.1 -> "1,620.1", 120 ->
+  // "120"); an em dash without a usable figure.
   function figureText(value) {
     var number = asNumber(value);
     if (!isFinite(number)) {
       return EM_DASH;
     }
-    if (Math.round(number) === number) {
-      return Math.round(number).toLocaleString('en-US');
-    }
-    return String(number);
+    return figureFormat.format(number);
   }
 
   // The ERP name a side head reads: "Acumatica", "Odoo", or otherwise

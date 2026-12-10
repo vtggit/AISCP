@@ -5,12 +5,13 @@
 // an object with four functions: attach(host), which binds the
 // host's render, sectionShellHtml, pairText, factorText,
 // reloadEverything and isAdmin to module variables of the same
-// names and adds the panel's own click and submit listeners to the
-// host's root element; render(), which returns the section's HTML;
-// load(), which sends the section's three reads; and reset(), which
-// moves the section's three sequences and its save generation on by
-// one and puts its state back to a fresh state, without rendering.
-// At boot, right after the view adds its two listeners and before
+// names and adds the panel's own click, submit and input listeners
+// to the host's root element; render(), which returns the
+// section's HTML; load(), which sends the section's three reads;
+// and reset(), which moves the section's three sequences and its
+// save generation on by one and puts its state back to a fresh
+// state, without rendering. At boot, right after the view adds its
+// three listeners and before
 // its first render, the view attaches the panel with one host object
 // holding the view's render, sectionShellHtml, pairText, zoneValue
 // and factorText and reloadEverything, its root element as rootEl,
@@ -31,11 +32,14 @@
 // "×<factor>", the note); for an admin an add form
 // ([data-testid="buffers-adjust-add"]) with optional item and
 // site, start and end dates, factor and note, that sends POST
-// /api/ddmrp/adjustments — a 409, 422 or 404 shows the server's
-// detail inline and keeps the six-field draft — and a Delete per
-// line ([data-testid="buffers-adjust-delete"]) that, after the
-// inline "Delete this adjustment?", sends the DELETE with the
-// id. Any other failure shows "The change could not be saved.".
+// /api/ddmrp/adjustments. The six-field draft follows each
+// keystroke — the panel's input listener on the view's root copies
+// every field's value into it as it is typed — so a rebuild before
+// the save keeps what was typed, and a 409, 422 or 404 shows the
+// server's detail inline and keeps the draft. A Delete per line
+// ([data-testid="buffers-adjust-delete"]) that, after the inline
+// "Delete this adjustment?", sends the DELETE with the id. Any
+// other failure shows "The change could not be saved.".
 // Directly after the stored lines (or their empty note), and
 // before the add form, a proposals block
 // ([data-testid="buffers-adjust-proposals"]) — GET
@@ -106,15 +110,29 @@
   var ALL_BUFFERS_SCOPE = 'All buffers';
   var DELETE_ADJUSTMENT_QUESTION = 'Delete this adjustment?';
 
+  // The add form's six fields, by name, in the form's order: the
+  // draft's keys and the input listener's names.
+  var ADJUST_DRAFT_FIELDS = [
+    'item_code',
+    'site_code',
+    'start_on',
+    'end_on',
+    'factor',
+    'note',
+  ];
+
   var EM_DASH = '\u2014';
   var SAVE_FAILED = 'The change could not be saved.';
   var TIMES = '\u00d7'; // ×
   var EN_DASH = '\u2013'; // –
 
   // The "Planned adjustments" add form's draft: six fields, item and
-  // site optional. A failed save (the 409 conflict above all) keeps
-  // this object, so the re-render re-types the six fields into the
-  // form instead of wiping them.
+  // site optional. It follows each keystroke — the panel's input
+  // listener on the view's root copies every field's value into it
+  // as it is typed — so a rebuild before the save keeps what was
+  // typed, and a failed save (the 409 conflict above all) keeps the
+  // object, so the re-render re-types the six fields into the form
+  // instead of wiping them.
   function freshAdjustDraft() {
     return {
       item_code: '',
@@ -184,6 +202,7 @@
     isAdmin = host.isAdmin;
     host.rootEl.addEventListener('click', onRootClick);
     host.rootEl.addEventListener('submit', onRootSubmit);
+    host.rootEl.addEventListener('input', onRootInput);
   }
 
   /* ------------------------------ events ------------------------------- */
@@ -227,15 +246,38 @@
     }
   }
 
+  // The add form's keystrokes: the panel's input listener on the
+  // view's root copies each field's value into the draft as it is
+  // typed, so a rebuild re-types the form from the draft. The Add
+  // buffer form's two fields carry the same names but live in the
+  // view's own form, whose listener keeps them.
+  function onRootInput(event) {
+    var target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (!target.closest('[data-testid="buffers-adjust-add"]')) {
+      return;
+    }
+    var name = target.getAttribute ? target.getAttribute('name') : null;
+    if (ADJUST_DRAFT_FIELDS.indexOf(name) === -1) {
+      return;
+    }
+    if (!state.adjustDraft) {
+      state.adjustDraft = freshAdjustDraft();
+    }
+    state.adjustDraft[name] = typeof target.value === 'string' ? target.value : '';
+  }
+
   // The adjust form's six fields, read as plain strings: the draft
   // lives in state from here on, so a re-render (a failed save above
   // all) re-types the form exactly as the user left it.
   function readAdjustDraft(form) {
-    var fields = ['item_code', 'site_code', 'start_on', 'end_on', 'factor', 'note'];
     var draft = {};
-    for (var i = 0; i < fields.length; i++) {
-      var input = form.querySelector('input[name="' + fields[i] + '"]');
-      draft[fields[i]] = input && typeof input.value === 'string' ? input.value : '';
+    for (var i = 0; i < ADJUST_DRAFT_FIELDS.length; i++) {
+      var input = form.querySelector('input[name="' + ADJUST_DRAFT_FIELDS[i] + '"]');
+      draft[ADJUST_DRAFT_FIELDS[i]] =
+        input && typeof input.value === 'string' ? input.value : '';
     }
     state.adjustDraft = draft;
   }

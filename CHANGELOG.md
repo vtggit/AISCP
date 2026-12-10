@@ -154,6 +154,9 @@ code is the authority for details.
   (#1758).
 - The Buffers screen's Add buffer form and Planned adjustments add form now keep their typed values
   when the view re-renders, and a successful add clears the Add buffer form's fields (#2037).
+- The Buffers screen's Planned adjustments add form fields and proposal Use buttons are now disabled
+  while an adjustment's add or delete is in flight, and a Use that still arrives types nothing in
+  (#2040).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

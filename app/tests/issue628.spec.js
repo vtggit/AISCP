@@ -573,8 +573,13 @@ test('issue628 freeform', async ({ page }) => {
   await expect(page.locator('#view-releases')).toBeVisible();
   const narrowReleases = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(narrowReleases).toBeLessThanOrEqual(390);
+  const expediteGetsBeforeNarrow = ctrl.expediteGets;
   await page.click('.nav-btn[data-view="expedite"]');
   await expect(page.locator('#view-expedite')).toBeVisible();
+  // The Expedite screen reads its list again on each visit. That read
+  // reaches the mock before the viewer pass below takes its counts, or
+  // it could be counted after them.
+  await expect.poll(() => ctrl.expediteGets).toBe(expediteGetsBeforeNarrow + 1);
   const narrowExpedite = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(narrowExpedite).toBeLessThanOrEqual(390);
   expect(pageErrors).toEqual([]);

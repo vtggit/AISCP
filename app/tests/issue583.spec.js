@@ -431,9 +431,14 @@ test('issue583 freeform', async ({ page }) => {
 
   // "Open Releases" is a real link to #/releases, and it navigates.
   await expect(openLink).toHaveAttribute('href', '#/releases');
+  const getsBeforeOpen = ctrl.releasesGets;
   await openLink.click();
   await expect(page).toHaveURL(/#\/releases$/);
   await expect(page.locator('#view-releases')).toBeVisible();
+  // The Releases screen reads the same list as the card. Its read
+  // reaches the mock before the counts below are taken, or it could be
+  // counted after them.
+  await expect.poll(() => ctrl.releasesGets).toBe(getsBeforeOpen + 1);
   await page.evaluate(() => {
     window.location.hash = '#/overview';
   });

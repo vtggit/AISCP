@@ -291,6 +291,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). The Buffers
   screen shows them in the Planned adjustments section, and an admin can use one to fill the
   add form without sending a request (`app/js/buffers-adjustments.js`).
+- While an adjustment's add or delete is out, the Planned adjustments add form's six fields,
+  its Add adjustment button, each stored line's Delete button, and each proposal's Use button
+  are disabled, and a Use that still arrives types nothing in
+  (`app/js/buffers-adjustments.js`).
 - Every store of `POST /api/ddmrp/adjustments` appends one append-only row of
   `ddmrp_adjustment_proposals` beside the adjustment, with the `proposed_factor` and
   `threshold` from the proposals read for that window, and `GET /api/ddmrp/adjustments/record`

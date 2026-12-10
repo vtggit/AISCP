@@ -353,7 +353,9 @@ test('issue1922 freeform', async ({ page, browser }) => {
     '2026-11',
   );
   expect(api.listGets).toEqual(['50', '50']);
-  expect(api.reviewGets).toEqual([3, 3]);
+  // The route counts a read when the request reaches it, and the list's answer does not
+  // prove the review's read has reached it yet.
+  await expect.poll(() => api.reviewGets).toEqual([3, 3]);
   await expect(firstRow.locator('td').nth(1)).toHaveText('Pat Admin');
   await expect(firstRow.locator('td').nth(2)).toHaveText('2026-11-02');
   await expect(firstRow.locator('td').nth(3)).toHaveText('Looks right');
@@ -408,7 +410,8 @@ test('issue1922 freeform', async ({ page, browser }) => {
   await page2.click('[data-testid="sop-signoff-confirm"]');
   await expect(page2.locator('[data-testid="sop-signoff-panel"]')).toHaveCount(0);
   expect(api2.signoffPosts).toEqual([{ month: '2026-11', months: 3, note: 'Looks right' }]);
-  expect(api2.reviewGets).toEqual([3, 3]);
+  // The route counts a read when the request reaches it, which can be after the panel closes.
+  await expect.poll(() => api2.reviewGets).toEqual([3, 3]);
   expect(api2.listGets).toEqual([]);
   expect(api2.figuresGets).toEqual([]);
 

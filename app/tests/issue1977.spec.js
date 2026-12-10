@@ -57,7 +57,7 @@
 //   * the sources: app/index.html loads js/queue-history.js after
 //     js/queue-draftpo.js and before js/queue.js; with comments
 //     removed, app/js/queue.js names none of the moved code and holds
-//     the four-panel PANEL_NAMES and the history's placement line;
+//     the five-panel PANEL_NAMES and the history's placement line;
 //   * without the module: a second page that aborts its request for
 //     js/queue-history.js still decides (D1's Accept posts and the
 //     badge reads "Accepted"), D2 can be selected with no history and
@@ -650,7 +650,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   ]) {
     expect(stripped.includes(name)).toBe(false);
   }
-  expect(stripped).toContain("var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history'];");
+  expect(stripped).toContain("var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'why'];");
   expect(stripped).toContain("parts.push(panelHtml('history'));");
 
   // The page raised no error.

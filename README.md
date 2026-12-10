@@ -83,6 +83,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Accept, dismiss (with a reason) or snooze each drift, excess and stockout row; decisions
   are append-only history (`backend/app/api/planner_decisions.py`,
   `excess_decisions.py`, `stockout_decisions.py`).
+- The Work queue's snooze date is today plus the chosen days as YYYY-MM-DD on the UTC calendar, the server's
+  own date (`app/js/queue.js`).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
   decision reloads history only while the decided row is still selected (`app/js/queue-history.js`,
   `app/js/queue.js`).

@@ -766,6 +766,9 @@ code is the authority for details.
 - The standing grants runs table on the Releases view now counts failed release groups apart from
   held-back entries, badges a released run that left out at least one failed release group as "Partly
   released", and reads the failed count in the Reason column when the run has no own reason (#2031).
+- The Overview now draws only each region's latest read: an older read that lands after a newer one
+  no longer replaces the current figures, and a failed one no longer shows its error or drops its
+  card over them. A read still out at sign-out no longer refills the emptied regions (#2034).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

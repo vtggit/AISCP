@@ -854,6 +854,8 @@ test('issue728 freeform', async ({ page }) => {
       skipped: 0,
     },
   };
+  const previewGetsBeforeProto = ctrl.previewGets;
+  const historyGetsBeforeProto = ctrl.historyGets;
   await pushBtn.click();
   await confirmBtn.click();
   await expect.poll(() => ctrl.confirmBodies.length).toBe(5);
@@ -870,6 +872,11 @@ test('issue728 freeform', async ({ page }) => {
   await expect(protoLine).toContainText('proto outcome');
   await expect(page.locator('#writeback-root')).not.toContainText('[object Object]');
   expect(pageErrors).toEqual([]);
+  // A confirm that went through reads the preview and the history again.
+  // Both reads reach the mock before the viewer pass below takes its
+  // counts, or they could be counted after them.
+  await expect.poll(() => ctrl.previewGets).toBe(previewGetsBeforeProto + 1);
+  await expect.poll(() => ctrl.historyGets).toBe(historyGetsBeforeProto + 1);
 
   // --- 390x844: the page does not scroll sideways ------------------------
   await page.setViewportSize({ width: 390, height: 844 });

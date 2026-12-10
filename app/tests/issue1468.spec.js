@@ -713,11 +713,31 @@ test('issue1468 freeform', async ({ page }) => {
   await expect(adjustForm.locator('input[name="note"]')).toHaveValue('');
   expect(pageErrors).toEqual([]);
 
+  // Each Refresh below sends the who-am-I read, the plan, the zones and
+  // each panel's read again, and its step waits until every one of them
+  // has reached the mock. A check that already holds passes at once, so
+  // without the wait a read still on its way could take a later step's
+  // answer, or be counted after the viewer pass below takes its counts.
+  const readCounts = () => [
+    ctrl.meRequests.length,
+    ctrl.planGets,
+    ctrl.zonesGets,
+    ctrl.candidatesGets,
+    ctrl.adjustmentsGets,
+    ctrl.proposalsGets,
+    ctrl.performanceGets,
+  ];
+  const refreshAndWait = async () => {
+    const before = readCounts();
+    await refresh.click();
+    await expect.poll(() => readCounts().every((n, i) => n > before[i])).toBe(true);
+  };
+
   // --- failures: the proposals read answers 500 -----------------------
   // No block, no error note for it, and the stored adjustment and
   // the form still show.
   ctrl.proposalsAnswer = { status: 500, json: { detail: 'upstream unavailable' } };
-  await refresh.click();
+  await refreshAndWait();
   await expect(proposals).toHaveCount(0);
   await expect(page.locator('[data-testid="buffers-adjust-proposals-error"]')).toHaveCount(0);
   await expect(adjustLines).toHaveCount(1);
@@ -728,14 +748,14 @@ test('issue1468 freeform', async ({ page }) => {
   // ... and an answer with an empty proposals array leaves the block
   // out as well.
   ctrl.proposalsAnswer = { as_of: '2026-11-20', threshold: 0.25, periods: 3, proposals: [] };
-  await refresh.click();
+  await refreshAndWait();
   await expect(proposals).toHaveCount(0);
   await expect(adjustLines).toHaveCount(1);
   expect(pageErrors).toEqual([]);
 
   // --- narrow screens: the block shown, no sideways scroll ------------
   ctrl.proposalsAnswer = null;
-  await refresh.click();
+  await refreshAndWait();
   await expect(proposals).toBeVisible();
   await expect(proposalLines).toHaveCount(2);
   page.setViewportSize({ width: 390, height: 844 });

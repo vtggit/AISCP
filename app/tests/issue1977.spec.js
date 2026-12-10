@@ -291,14 +291,15 @@ async function mockQueueApi(page) {
     holdRead(kind, item, site) {
       holdNextReads.add(key(kind, item, site));
     },
-    // Land the held read with the history held when it arrived.
-    releaseRead(kind, item, site) {
+    // Land the held read with the history held when it arrived. The read
+    // can still be on its way to the mock when the test gets here: it is
+    // waited for, so it is never left held for good.
+    async releaseRead(kind, item, site) {
       const k = key(kind, item, site);
+      await expect.poll(() => pendingReads.has(k)).toBe(true);
       const pending = pendingReads.get(k);
       pendingReads.delete(k);
-      if (pending) {
-        pending.route.fulfill({ status: 200, json: pending.snapshot });
-      }
+      await pending.route.fulfill({ status: 200, json: pending.snapshot });
     },
     // Answer the row's reads 500 (fail true) or with the history (false).
     setFailReads(kind, item, site, fail) {
@@ -313,11 +314,10 @@ async function mockQueueApi(page) {
     holdNextPost() {
       holdNextPost = true;
     },
-    releasePost() {
-      holdNextPost = false;
-      if (heldPost.route) {
-        heldPost.route.fulfill({ status: 201, json: heldPost.entry });
-      }
+    // The post too is waited for, so it lands here and not on its own.
+    async releasePost() {
+      await expect.poll(() => heldPost.route !== null).toBe(true);
+      await heldPost.route.fulfill({ status: 201, json: heldPost.entry });
     },
   };
 
@@ -433,7 +433,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   await page.click('.q-row[data-item="D2"]');
   await expect(page.locator('.q-row[data-item="D2"]')).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('.q-history')).toHaveCount(0);
-  api.releaseRead('drift', 'D2', 'S1');
+  await api.releaseRead('drift', 'D2', 'S1');
   const d2Items = page.locator('.q-history-item');
   await expect(d2Items).toHaveCount(1);
   await expect(d2Items.nth(0)).toHaveText('2026-11-21 10:00 UTC Snoozed (until 2026-12-31)');
@@ -469,7 +469,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   // same path stays on screen while it is out.
   await expect(page.locator('.q-history-item')).toHaveCount(2);
   await expect.poll(() => api.reads.length).toBe(5);
-  api.releaseRead('drift', 'D2', 'S1');
+  await api.releaseRead('drift', 'D2', 'S1');
   // ... and after it lands.
   await expect(page.locator('.q-history-item')).toHaveCount(2);
   await expect(page.locator('.q-history-item').nth(0)).toHaveText(
@@ -489,7 +489,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   );
   // The held read then lands with the empty history it read, and the
   // accepted entry still shows.
-  api.releaseRead('drift', 'D3', 'S1');
+  await api.releaseRead('drift', 'D3', 'S1');
   await page.waitForTimeout(1000);
   await expect(page.locator('.q-history-item')).toHaveCount(1);
   await expect(page.locator('.q-history-item').nth(0)).toHaveText(
@@ -508,7 +508,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   await expect(page.locator('.q-history-item').nth(0)).toHaveText(
     '2026-11-20 10:00 UTC Dismissed by planner2 (reason: old)',
   );
-  api.releasePost();
+  await api.releasePost();
   // The post lands: the tab count reads 1, D4 and D1 are not read
   // again, and D1's entry still shows.
   await expect(page.locator('.q-tab[data-kind="drift"]')).toHaveText('Reorder points 1');
@@ -557,7 +557,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   await page.fill('#q-reason', 'keep this reason');
   // The read then lands: no history shows (the view re-renders only
   // while its mode is 'none'), and the reason still reads.
-  api.releaseRead('drift', 'D1', 'S1');
+  await api.releaseRead('drift', 'D1', 'S1');
   await page.waitForTimeout(1000);
   await expect(page.locator('.q-history')).toHaveCount(0);
   await expect(page.locator('#q-reason')).toHaveValue('keep this reason');
@@ -601,7 +601,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   await expect(page.locator('.q-tab[data-kind="stockout"]')).toHaveClass(/is-on/);
   await expect(page.locator('.q-row[data-item="X1"]')).toHaveAttribute('aria-current', 'true');
   await expect(page.locator('.q-history')).toHaveCount(0);
-  api.releaseRead('stockout', 'X1', 'S1');
+  await api.releaseRead('stockout', 'X1', 'S1');
   await expect(page.locator('.q-history-item')).toHaveCount(1);
   await expect(page.locator('.q-history-item').nth(0)).toHaveText(
     '2026-12-02 11:30 UTC Accepted \u00b7 Expedite by planner3',

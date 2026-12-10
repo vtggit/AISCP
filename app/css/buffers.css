@@ -3,8 +3,8 @@
    tokens.css; the zone status styling uses the zone tokens only. */
 
 /* The view owns its full height: the bar and the notes keep their
-   natural size, the table scrolls inside its own region, and the
-   document never does. */
+   natural size, everything below the toolbar scrolls in one region
+   (.bf-scroll), and the document never does. */
 #view-buffers.is-active {
   display: flex;
   flex-direction: column;
@@ -89,14 +89,16 @@
   flex-shrink: 0;
 }
 
-/* The table scrolls within its own region: the page never scrolls,
-   and at narrow widths the region — not the document — takes the
-   horizontal overflow. */
+/* The table keeps its full height in the scroll region below the
+   toolbar, so the view scrolls in one place. flex none, never flex
+   1: the sections below never shrink, so a table region that could
+   shrink would take all of the squeeze and scroll on its own. At
+   narrow widths it takes the horizontal overflow. */
 .bf-table-region {
-  flex: 1;
+  flex: none;
   min-height: calc(var(--row-min) * 2);
   min-width: 0;
-  overflow: auto;
+  overflow-x: auto;
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-card);
   background: var(--color-surface);

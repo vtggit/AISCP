@@ -40,6 +40,11 @@
 // ([data-testid="buffers-adjust-delete"]) that, after the inline
 // "Delete this adjustment?", sends the DELETE with the id. Any
 // other failure shows "The change could not be saved.".
+// While an add or a delete is out, the form's six fields, its
+// "Add adjustment" button, every line's Delete and every
+// proposal's Use are disabled, and a Use that still arrives does
+// nothing: a refusal then shows against the values that were sent,
+// and a success clears only those.
 // Directly after the stored lines (or their empty note), and
 // before the add form, a proposals block
 // ([data-testid="buffers-adjust-proposals"]) — GET
@@ -65,7 +70,7 @@
 // "Proposed from the forecast: <forecast_daily>/day against
 // <adu_base>/day" — and clears a previous add error, without
 // sending anything; the admin saves with "Add adjustment" as
-// before.
+// before. The button is disabled while an add or a delete is out.
 // After the proposals block (or where the block would sit
 // without it), and before the add form, a record line
 // ([data-testid="buffers-adjust-record"]) — GET
@@ -287,9 +292,14 @@
   // String(factor) and the note with the line's one-decimal figures
   // — and clears a previous add error. It renders and sends
   // nothing; the admin saves with "Add adjustment" as before.
+  // While an add or a delete is out it does nothing: the button is
+  // disabled, and a Use that still arrives types nothing in.
   function useProposalAdjustment(index) {
     if (!isAdmin() || !state.proposals) {
       return;
+    }
+    if (state.adjustSaving) {
+      return; // an add or a delete is out the door: nothing is typed in
     }
     var proposal = state.proposals[Number(index)];
     if (!isUsableProposal(proposal)) {
@@ -732,7 +742,9 @@
       '<button type="button" class="btn btn-secondary bf-adjust-use" ' +
       'data-testid="buffers-adjust-use" data-index="' +
       String(index) +
-      '">Use</button>'
+      '"' +
+      (state.adjustSaving ? ' disabled' : '') +
+      '>Use</button>'
     );
   }
 
@@ -884,39 +896,50 @@
     );
   }
 
+  // The admin's add form: the six fields in the form's order (item,
+  // site, start, end, factor, note) and the "Add adjustment"
+  // button. While an add or a delete is out the six fields and the
+  // button carry disabled, so the in-flight draft cannot be edited
+  // or re-sent and a Use that still arrives types nothing in.
   function adjustFormHtml() {
     var draft = state.adjustDraft || freshAdjustDraft();
     return (
       '<form class="bf-add bf-adjust-add" data-testid="buffers-adjust-add">' +
       '<span class="bf-add-label">Plan adjustment</span>' +
       '<label class="bf-add-field">Item code (optional)' +
-      '<input type="text" name="item_code" autocomplete="off" spellcheck="false" ' +
-      'value="' +
+      '<input type="text" name="item_code" autocomplete="off" spellcheck="false"' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.item_code) +
       '" maxlength="64"></label>' +
       '<label class="bf-add-field">Site code (optional)' +
-      '<input type="text" name="site_code" autocomplete="off" spellcheck="false" ' +
-      'value="' +
+      '<input type="text" name="site_code" autocomplete="off" spellcheck="false"' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.site_code) +
       '" maxlength="64"></label>' +
       '<label class="bf-add-field">Start date' +
-      '<input type="date" name="start_on" required ' +
-      'value="' +
+      '<input type="date" name="start_on" required' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.start_on) +
       '"></label>' +
       '<label class="bf-add-field">End date' +
-      '<input type="date" name="end_on" required ' +
-      'value="' +
+      '<input type="date" name="end_on" required' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.end_on) +
       '"></label>' +
       '<label class="bf-add-field">Factor' +
-      '<input type="number" name="factor" step="any" min="0" max="10" required ' +
-      'value="' +
+      '<input type="number" name="factor" step="any" min="0" max="10" required' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.factor) +
       '"></label>' +
       '<label class="bf-add-field">Note (optional)' +
-      '<input type="text" name="note" autocomplete="off" ' +
-      'value="' +
+      '<input type="text" name="note" autocomplete="off"' +
+      (state.adjustSaving ? ' disabled' : '') +
+      ' value="' +
       esc(draft.note) +
       '" maxlength="200"></label>' +
       '<button type="submit" class="btn btn-primary bf-add-submit" ' +

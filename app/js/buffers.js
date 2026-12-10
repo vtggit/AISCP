@@ -16,8 +16,10 @@
 // plan summary's stocked_out plus critical plus low. Choosing a chip
 // filters the table client-side, with no new request.
 //
-// The table ([data-testid="buffers-table"]) scrolls within its own
-// region, one row per plan row in the answer's order: Item and Site,
+// The table ([data-testid="buffers-table"]) keeps its full height
+// in the scroll region below the toolbar, in a region of its own
+// that takes the sideways scroll at narrow widths, one row per plan
+// row in the answer's order: Item and Site,
 // Zones (a horizontal bar of red, amber and green segments whose
 // widths are proportional to the red, yellow and green zones, a
 // marker where the net flow sits against the top of green — capped at

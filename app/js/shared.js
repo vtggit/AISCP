@@ -56,6 +56,20 @@
 // " 7 " -> "$7", "-3.6" -> "-$4"; " ", true, [5] and {} -> an em
 // dash).
 //
+// Shared.loadErrorText is the one line every view shows when a read
+// fails (#2061): "Couldn't load <what>: <message>." with exactly one
+// full stop — a message that already ends in one keeps just that one
+// (the spec's example: a failed answer whose message ends in a full
+// stop, "The database is unavailable.", reads "Couldn't load the
+// exceptions: The database is unavailable."), and a failure carrying
+// no message at all reads "Couldn't load <what>." The failure may be
+// the read's own error (an Error, whose message is used), a bare
+// message string, or null for an answer that is not what the read
+// asked for; anything else (an empty message, a non-string) reads
+// without one. The views keep their own words for <what>; the line
+// itself is written here only, so spec #2062's Exceptions view and
+// the Overview/Work-queue lines that already write it read alike.
+//
 // Shared.isAdmin is the "is this who-am-I answer an admin" test
 // the views share: it answers true only when the answer is
 // authenticated — authenticated is exactly the boolean true —
@@ -130,6 +144,31 @@
 
   global.Shared.parsedMoneyLabel = function (value) {
     return global.Shared.moneyLabel(global.Shared.asNumber(value));
+  };
+
+  global.Shared.loadErrorText = function (what, failure) {
+    var message = null;
+    if (typeof failure === 'string') {
+      message = failure;
+    } else if (
+      failure &&
+      typeof failure === 'object' &&
+      typeof failure.message === 'string'
+    ) {
+      message = failure.message;
+    }
+    var line = "Couldn't load " + what;
+    if (message) {
+      // Exactly one full stop: a message ending in one keeps it, and
+      // the line adds none of its own.
+      line += ': ' + message;
+      if (message.charAt(message.length - 1) !== '.') {
+        line += '.';
+      }
+    } else {
+      line += '.';
+    }
+    return line;
   };
 
   global.Shared.isAdmin = function (me) {

@@ -49,12 +49,20 @@
 // ([data-testid="releases-grant-run"]) per run, in the answer's
 // order: Started (started_at in UTC as YYYY-MM-DD HH:MM), Process,
 // Outcome (a badge — "Released", "Nothing due", "Skipped" or
-// "Failed", the last in the risk tokens), Sent ("<documents>
+// "Failed", the last in the risk tokens, and "Partly released", in
+// the risk tokens too, for a released run that left out at least
+// one failed release group), Sent ("<documents>
 // order(s), <value in dollars and cents>"; a failed run's reads
 // "Tried <documents> order(s), <value>" — what it tried to send,
 // none or only some of it having reached the ERP; an em dash when
-// documents is 0), Held back (the number of left_out entries, or an
-// em dash when there are none) and Reason (or an em dash). With no
+// documents is 0), Held back (the number of left_out entries that
+// are not failed release groups, or an em dash when there are
+// none) and Reason (the run's own reason; without one,
+// "<n> order(s) failed to release" with at least one failed release
+// group, else an em dash). The left_out entries count the way the
+// exceptions inbox counts them: an entry that is an object whose
+// reason is the string "release_error" is a failed release group;
+// every other entry is a held-back one. With no
 // run it reads "No runs yet.".
 //
 // An admin — the role the screen's probe reads off the shell's
@@ -124,6 +132,11 @@
     skipped: 'Skipped',
     failed: 'Failed',
   };
+
+  // A released run that left out at least one failed release group:
+  // its outcome badge's label, in the risk tokens the way
+  // "Failed"'s.
+  var PARTLY_RELEASED_LABEL = 'Partly released';
 
   var EM_DASH = '\u2014';
 
@@ -694,21 +707,27 @@
       '<tr class="rl-grant-run-row" data-testid="releases-grant-run">' +
       '<td class="rl-grant-started">' + esc(utcStamp(run.started_at)) + '</td>' +
       '<td class="rl-grant-process">' + esc(processLabel(run.process)) + '</td>' +
-      '<td>' + outcomeBadgeHtml(run.outcome) + '</td>' +
+      '<td>' + outcomeBadgeHtml(run) + '</td>' +
       '<td class="rl-grant-money">' + esc(sentText(run)) + '</td>' +
       '<td class="rl-grant-money">' + esc(heldBackText(run.left_out)) + '</td>' +
-      '<td class="rl-grant-reason">' + esc(nonEmptyString(run.reason) || EM_DASH) + '</td>' +
+      '<td class="rl-grant-reason">' + esc(runReasonText(run)) + '</td>' +
       '</tr>'
     );
   }
 
-  // The runs' Outcome badge: "Failed" in the risk tokens, the rest
-  // neutral; an unknown outcome reads itself.
-  function outcomeBadgeHtml(outcome) {
-    var key = typeof outcome === 'string' ? outcome : '';
-    var label = OUTCOME_LABEL[key] || (key !== '' ? key : EM_DASH);
+  // The runs' Outcome badge: "Failed" and "Partly released" — a
+  // released run that left out at least one failed release group —
+  // in the risk tokens, the rest neutral; an unknown outcome reads
+  // itself.
+  function outcomeBadgeHtml(run) {
+    var key = typeof run.outcome === 'string' ? run.outcome : '';
+    var partlyReleased =
+      key === 'released' && leftOutCounts(run.left_out).failed > 0;
+    var label = partlyReleased
+      ? PARTLY_RELEASED_LABEL
+      : OUTCOME_LABEL[key] || (key !== '' ? key : EM_DASH);
     var cls =
-      key === 'failed'
+      key === 'failed' || partlyReleased
         ? 'rl-grant-outcome rl-grant-outcome--failed'
         : 'rl-grant-outcome rl-grant-outcome--neutral';
     return (
@@ -799,11 +818,40 @@
     );
   }
 
-  // The runs' Held back column: the number of left_out entries, or
-  // an em dash when there are none.
-  function heldBackText(leftOut) {
+  // A run's left_out entries counted the way the exceptions inbox
+  // counts them: an entry that is an object whose reason is the
+  // string "release_error" is a failed release group; every other
+  // entry is a held-back one.
+  function leftOutCounts(leftOut) {
     var list = Array.isArray(leftOut) ? leftOut : [];
-    return list.length === 0 ? EM_DASH : String(list.length);
+    var failed = 0;
+    for (var i = 0; i < list.length; i++) {
+      var entry = list[i];
+      if (entry && typeof entry === 'object' && entry.reason === 'release_error') {
+        failed += 1;
+      }
+    }
+    return { failed: failed, held: list.length - failed };
+  }
+
+  // The runs' Held back column: the number of left_out entries that
+  // are not failed release groups, or an em dash when there are
+  // none.
+  function heldBackText(leftOut) {
+    var held = leftOutCounts(leftOut).held;
+    return held === 0 ? EM_DASH : String(held);
+  }
+
+  // The runs' Reason column: the run's own reason; without one,
+  // "<n> order(s) failed to release" with at least one failed
+  // release group in the run's left_out, else an em dash.
+  function runReasonText(run) {
+    var own = nonEmptyString(run.reason);
+    if (own) {
+      return own;
+    }
+    var failed = leftOutCounts(run.left_out).failed;
+    return failed > 0 ? failed + ' order(s) failed to release' : EM_DASH;
   }
 
   // The form's number inputs as typed: a finite number, else null —

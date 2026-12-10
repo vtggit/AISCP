@@ -771,6 +771,8 @@ code is the authority for details.
 - The Overview now draws only each region's latest read: an older read that lands after a newer one
   no longer replaces the current figures, and a failed one no longer shows its error or drops its
   card over them. A read still out at sign-out no longer refills the emptied regions (#2034).
+- The Demand list's "Has overrides" marker now reflects the reloaded detail's overridden-bucket count
+  once another row is chosen after a save or withdrawal (#2036).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

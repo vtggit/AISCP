@@ -522,29 +522,37 @@
   // The running line under the outcome, while at least one row of
   // the block is ticked: "With the chosen top-ups: <total>", the
   // block's total_value plus the ticked rows' value in dollars and
-  // cents, continuing " \u2014 meets the minimum." when the total
-  // stands at or above the block's minimum, else " \u2014 still
-  // short by <minimum minus total>." — and nothing with no row
-  // ticked.
+  // cents, the total added in whole cents, continuing " \u2014
+  // meets the minimum." when the total stands at or above the
+  // block's minimum, else " \u2014 still short by <minimum minus
+  // total>." — and nothing with no row ticked.
   function topUpsChosenLineHtml(group, entry) {
     var chosen = chosenTopUpsOf(group, entry);
     if (chosen.length === 0) {
       return ''; // nothing ticked: no line
     }
-    var total = asNumber(group.total_value);
+    // The sum is kept in whole cents, not dollars: in dollars the
+    // values drift in binary fractions — 533.92 + 70.8 + 395.28 is
+    // 999.9999999999999, a total that shows as $1,000.00 yet
+    // compares short of the 1000.00 minimum and reads "still short
+    // by $0.00" — while the same cents add exactly: 53392 + 7080 +
+    // 39528 is 100000.
+    var totalCents = Math.round(asNumber(group.total_value) * 100);
     for (var i = 0; i < chosen.length; i++) {
       var value = asNumber(chosen[i].value);
       if (!isNaN(value)) {
-        total += value;
+        totalCents += Math.round(value * 100);
       }
     }
+    var total = totalCents / 100;
     var text = 'With the chosen top-ups: ' + dollarsCents(total);
     var minimum = groupMinimum(group);
     if (!isNaN(total) && !isNaN(minimum)) {
+      var minimumCents = Math.round(minimum * 100);
       text +=
-        total >= minimum
+        totalCents >= minimumCents
           ? ' ' + EM_DASH + ' meets the minimum.'
-          : ' ' + EM_DASH + ' still short by ' + dollarsCents(minimum - total) + '.';
+          : ' ' + EM_DASH + ' still short by ' + dollarsCents((minimumCents - totalCents) / 100) + '.';
     }
     return (
       '<p class="op-top-ups-chosen" data-testid="orders-top-ups-chosen">' +

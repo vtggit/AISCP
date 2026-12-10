@@ -46,7 +46,10 @@
 //     is above 0 shows a small marker
 //     ([data-testid="demand-row-overridden"], the accessible text
 //     "Has overrides") beside its item code; a row with none has no
-//     marker;
+//     marker; after a save or a withdrawal the marker follows the
+//     reloaded detail, also once another row is chosen — the detail
+//     answer's count of overridden buckets is written back into the
+//     row, and the list is not read again;
 //   * a detail pane (right, --detail-width): the item-site heading,
 //     its demand class and as-of date, an SVG chart
 //     (svg[data-testid="demand-chart"]) with one rect per history
@@ -350,17 +353,43 @@
 
   /* ---------------------- admin overrides [rule: OVR-10] -------------- */
 
-  // Whether the reloaded detail carries any overridden forecast bucket —
-  // the chosen row's "Has overrides" marker follows this, because the
-  // list itself is not loaded again after a save or a withdrawal.
-  function detailHasOverrides(detail) {
-    var buckets = asRows(detail.forecast);
+  // How many of the detail's forecast buckets carry at least one
+  // overridden day: the buckets in asRows(detail.forecast) for which
+  // isBucket holds and overrideDays is above 0.
+  function overriddenBucketCount(detail) {
+    var count = 0;
+    var buckets = asRows(detail && detail.forecast);
     for (var i = 0; i < buckets.length; i++) {
       if (isBucket(buckets[i]) && overrideDays(buckets[i]) > 0) {
-        return true;
+        count += 1;
       }
     }
-    return false;
+    return count;
+  }
+
+  // Whether the reloaded detail carries any overridden forecast
+  // bucket — the chosen row's "Has overrides" marker follows this,
+  // because the list itself is not loaded again after a save or a
+  // withdrawal.
+  function detailHasOverrides(detail) {
+    return overriddenBucketCount(detail) > 0;
+  }
+
+  // The detail answer's count of overridden forecast buckets written
+  // back into the item-site's row in state.rows — the row whose
+  // item_code and site_code match through sameCode — so the row's
+  // marker keeps reading the detail's count once another row is
+  // chosen; no other row changes.
+  function followOverriddenCount(item, site, detail) {
+    for (var i = 0; i < state.rows.length; i++) {
+      if (
+        sameCode(state.rows[i].item_code, item) &&
+        sameCode(state.rows[i].site_code, site)
+      ) {
+        state.rows[i].overridden_buckets = overriddenBucketCount(detail);
+        return;
+      }
+    }
   }
 
   // The quantity the override form opens with: the period's effective
@@ -833,10 +862,11 @@
     var realised = realisedCellText(row.item_code, row.site_code);
     // The row's marker: its overridden_buckets count from the list is
     // above 0 — the item cell then carries the "Has overrides" marker
-    // beside the item code; a row with none has no marker. The chosen
-    // row follows its reloaded detail instead: a save or a withdrawal
-    // loads the detail again without loading the list, so the marker
-    // reads the detail's overridden buckets once it is in.
+    // beside the item code; a row with none has no marker. Each detail
+    // answer writes its count of overridden buckets back into its row,
+    // so a save's or a withdrawal's marker keeps reading the reloaded
+    // detail once the row is no longer the chosen one; the chosen row
+    // reads its reloaded detail directly.
     var overridden = isNumber(row.overridden_buckets) && row.overridden_buckets > 0;
     if (
       selected &&
@@ -1389,6 +1419,7 @@
         state.detailLoading = false;
         if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
           state.detail = detail;
+          followOverriddenCount(item, site, detail);
         } else {
           state.detailError =
             'The forecast detail could not be loaded. Please try again.';

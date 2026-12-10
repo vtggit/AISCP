@@ -341,6 +341,8 @@ code is the authority for details.
   #1026, #1027, #1038).
 - Odoo open purchase, open sales and demand line quantities are converted to the item's base unit
   before they are used (#1592).
+- The Across ERPs view's site rows now show daily demand and days of cover with thousands separators
+  and at most two decimals, trailing zeros dropped (#2026).
 
 **Supplier risk**
 - A risk rating per supplier (`GET /api/supplier-risk`): Medium for late deliveries or variable
@@ -686,6 +688,7 @@ code is the authority for details.
   (#2003).
 - The S&OP review's forecast card now reads whether planner overrides and demand signals reduced or
   increased the forecast error, instead of showing a signed point delta (#2015).
+- The Work queue's figure tiles and Why block are now rendered by a dedicated panel module (#2023).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -756,6 +759,8 @@ code is the authority for details.
   formatter (#2022).
 - The Work queue's draft PO form now treats a blank quantity or unit price as missing rather than as 0,
   so the Preview and Create buttons stay disabled until both are entered (#2012).
+- The Work queue's snooze due date and the release panel's month options now count from the UTC
+  calendar, the server's own, so a browser in any timezone gets the correct date and month (#2025).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

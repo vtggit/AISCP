@@ -730,15 +730,22 @@
     return parts.join('');
   }
 
-  // Today + n days as YYYY-MM-DD in the browser's local date — the same
-  // "today" the server-side snooze validation uses.
+  // Today + n days as YYYY-MM-DD on the UTC calendar: the server
+  // checks a snooze against its own date, the UTC one, which the
+  // Exceptions view's snooze counts from too.
   function snoozeDate(days) {
     var date = new Date();
-    date.setDate(date.getDate() + days);
+    date.setUTCDate(date.getUTCDate() + days);
     function pad(value) {
       return (value < 10 ? '0' : '') + value;
     }
-    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+    return (
+      date.getUTCFullYear() +
+      '-' +
+      pad(date.getUTCMonth() + 1) +
+      '-' +
+      pad(date.getUTCDate())
+    );
   }
 
   function snoozeOptions(meta) {

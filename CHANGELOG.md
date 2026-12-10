@@ -686,6 +686,7 @@ code is the authority for details.
   (#2003).
 - The S&OP review's forecast card now reads whether planner overrides and demand signals reduced or
   increased the forecast error, instead of showing a signed point delta (#2015).
+- The Work queue's figure tiles and Why block are now rendered by a dedicated panel module (#2023).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

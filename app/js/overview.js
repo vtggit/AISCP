@@ -101,11 +101,13 @@
 //
 // Panels: a panel is a card in a module of its own. It registers
 // itself on window.OverviewPanels under its name, as an object with
-// a string regionId and four functions: attach(host), which binds
+// a string regionId and five functions: attach(host), which binds
 // the host's regionEls and countLabel to module variables of the
 // same names; ensure(), which creates the card if it is not in the
-// DOM; remove(), which drops the card from the DOM; and load(),
-// which starts the card's read and answers that read's promise.
+// DOM; remove(), which drops the card from the DOM; load(), which
+// starts the card's read and answers that read's promise, settled
+// with the read's answer, and draws nothing; and render(answer),
+// which draws the card from that answer.
 // The view lists its panels by name — PANEL_NAMES, today
 // ['abc', 'exceptions', 'supply', 'overrides', 'work', 'grants']
 // — and holds the attached panels in panelsByRegion, by their
@@ -121,18 +123,35 @@
 // window.OverviewPanels and attaches each registered panel in that
 // order with one host object — the view's regionEls and
 // countLabel; a name with no registered panel, or a panel without a
-// string regionId and the four functions attach, ensure, remove and
-// load, is left out, and the rest of the view works without it. It
+// string regionId and the five functions attach, ensure, remove,
+// load and render, is left out, and the rest of the view works
+// without it. It
 // records each attached panel in panelsByRegion under its regionId
 // and calls the panel's ensure(). For a region with an attached
 // panel, the region dispatch calls the panel in place of the work
 // card's branches: showSkeleton calls the panel's ensure() before
 // its other branches; loadRegion takes the panel's load() as the
-// region's read ahead of its other branches; the read's failure
-// handler calls the panel's remove() ahead of its other branches;
+// region's read ahead of its other branches and draws the read's
+// answer through the panel's render() while the read is the
+// region's latest; the read's failure handler calls the panel's
+// remove() ahead of its other branches;
 // activate loads the region on every activation where it named the
 // work card's region; and reset calls the panel's remove() ahead of
 // its other branches.
+//
+// A region's reads are numbered as the view starts them: readCount
+// counts the reads, one per loadRegion call, and latestRead holds,
+// by the region's id, the number of the region's latest read. Only
+// a region's latest read counts: an answer draws, and a failure
+// shows its error, only while latestRead still holds that read's
+// number — a read that started earlier and settles after the
+// region re-loaded draws nothing, and its failure handler does
+// nothing while the read is not the region's latest. The count
+// never restarts: reset() sets latestRead back to {} with the rest
+// of the view's state but leaves readCount where it stands, so a
+// read started before a sign-out settles with a number no region
+// of the next session holds, and counts as none of the next
+// session's.
 //
 // Blocks: a block is a card's own read, a module of its own,
 // app/js/overview-blocks.js. It registers itself on
@@ -250,6 +269,11 @@
   var blocksByKind = {};
   var started = false;
   var stale = false;
+  // latestRead holds, by the region's id, the number of that
+  // region's latest read; readCount counts the reads the view has
+  // started, one per loadRegion call, and never restarts.
+  var latestRead = {};
+  var readCount = 0;
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -418,8 +442,8 @@
   // The panels attach with one host object — the view's regionEls
   // and countLabel, the names the panels' code reads. A name
   // PANEL_NAMES lists with no registered panel, or a panel without a
-  // string regionId and the four functions attach, ensure, remove
-  // and load, is left out. Each attached panel is recorded in
+  // string regionId and the five functions attach, ensure, remove,
+  // load and render, is left out. Each attached panel is recorded in
   // panelsByRegion under its regionId, and its ensure() runs, so
   // its section stands before the first skeleton.
   function attachPanels() {
@@ -437,7 +461,8 @@
         typeof panel.attach !== 'function' ||
         typeof panel.ensure !== 'function' ||
         typeof panel.remove !== 'function' ||
-        typeof panel.load !== 'function'
+        typeof panel.load !== 'function' ||
+        typeof panel.render !== 'function'
       ) {
         continue;
       }
@@ -556,20 +581,35 @@
   }
 
   function loadRegion(regionId) {
+    // This read's number: the view's next read, and the region's
+    // latest while latestRead[regionId] still holds it.
+    readCount += 1;
+    var number = readCount;
+    latestRead[regionId] = number;
     showSkeleton(regionId);
     // A region with an attached panel — the work panel's, today —
-    // takes the panel's load() as the region's read.
+    // takes the panel's load() as the region's read, and the view
+    // draws the read's answer through the panel's render().
     var panel = panelsByRegion[regionId];
     var work;
     if (panel) {
-      work = panel.load();
+      work = panel.load().then(function (answer) {
+        // The answer draws only while the read is the region's latest.
+        if (latestRead[regionId] === number) {
+          panel.render(answer);
+        }
+      });
     } else if (regionId === 'ov-region-tiles') {
       work = global.Api.get(SUMMARY_PATH).then(function (summary) {
-        renderTiles(summary);
+        if (latestRead[regionId] === number) {
+          renderTiles(summary);
+        }
       });
     } else if (regionId === 'ov-region-releases') {
       work = global.Api.get(RELEASES_PATH).then(function (answer) {
-        renderReleases(answer);
+        if (latestRead[regionId] === number) {
+          renderReleases(answer);
+        }
       });
     } else if (regionId === 'ov-attention-body') {
       work = Promise.all([
@@ -577,11 +617,13 @@
         global.Api.get(KINDS_BY_KIND.excess.endpoint),
         global.Api.get(KINDS_BY_KIND.stockout.endpoint),
       ]).then(function (results) {
-        renderAttention({
-          drift: results[0],
-          excess: results[1],
-          stockout: results[2],
-        });
+        if (latestRead[regionId] === number) {
+          renderAttention({
+            drift: results[0],
+            excess: results[1],
+            stockout: results[2],
+          });
+        }
       });
     } else {
       var kind = regionId.slice('ov-region-card-'.length);
@@ -605,13 +647,19 @@
         })(blocks[i]);
       }
       work = Promise.all(reads).then(function (results) {
-        renderCard(KINDS_BY_KIND[kind], results[0], results[1], results.slice(2));
+        if (latestRead[regionId] === number) {
+          renderCard(KINDS_BY_KIND[kind], results[0], results[1], results.slice(2));
+        }
       });
     }
     work.catch(function (error) {
+      // The read is no longer the region's latest: its failure
+      // shows nothing.
+      if (latestRead[regionId] !== number) {
+        return;
+      }
       // A region with an attached panel — the work panel's, today —
       // drops the panel's card when its read fails.
-      var panel = panelsByRegion[regionId];
       if (panel) {
         panel.remove();
       } else if (regionId === 'ov-region-releases') {
@@ -656,10 +704,15 @@
     stale = true;
   }
 
-  // Sign out drops the session: the next sign-in re-loads the Overview.
+  // Sign out drops the session: the next sign-in re-loads the
+  // Overview. latestRead goes back to {} with the rest of the
+  // view's state, but readCount stands: a read started before the
+  // sign-out settles with a number no region of the next session
+  // holds, and draws nothing.
   function reset() {
     started = false;
     stale = false;
+    latestRead = {};
     REGION_IDS.forEach(function (regionId) {
       // A region with an attached panel — the work panel's, today —
       // drops the panel's card with the rest.

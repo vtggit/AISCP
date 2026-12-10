@@ -273,12 +273,12 @@
     countLabel = host.countLabel;
   }
 
-  // The card's read: the answer renders through renderGrants, and a
-  // failed read rejects.
+  // The card's read: it answers the read's promise, settled with
+  // the read's answer, and draws nothing; a failed read still
+  // rejects. The view draws the answer through the panel's render
+  // while the read is the card's latest.
   function load() {
-    return global.Api.get(STANDING_GRANTS_PATH).then(function (answer) {
-      renderGrants(answer);
-    });
+    return global.Api.get(STANDING_GRANTS_PATH);
   }
 
   // The view looks the panel up on window.OverviewPanels under its
@@ -291,6 +291,7 @@
       ensure: ensureGrantsSection,
       remove: removeGrantsSection,
       load: load,
+      render: renderGrants,
     };
   }
 })(window);

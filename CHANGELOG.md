@@ -341,6 +341,8 @@ code is the authority for details.
   #1026, #1027, #1038).
 - Odoo open purchase, open sales and demand line quantities are converted to the item's base unit
   before they are used (#1592).
+- The Across ERPs view's site rows now show daily demand and days of cover with thousands separators
+  and at most two decimals, trailing zeros dropped (#2026).
 
 **Supplier risk**
 - A risk rating per supplier (`GET /api/supplier-risk`): Medium for late deliveries or variable

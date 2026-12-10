@@ -36,13 +36,17 @@
 //
 // Admin designation controls: the "Add buffer" form
 // ([data-testid="buffers-add"]) with item and site code inputs sends
-// PUT /api/ddmrp/buffers; each row and each unsized line has a
+// PUT /api/ddmrp/buffers. Its two codes live in the view's state
+// (state.addDraft) from the first keystroke on — the root's input
+// listener copies each value in as it is typed — so every rebuild
+// re-types them, the add's own included and a failed add's, and a
+// successful add clears them. Each row and each unsized line has a
 // "Remove" button ([data-testid="buffers-remove"]) that, after the
-// inline confirm reading "Stop buffering <item> / <site>?", sends the
-// DELETE with the pair as query parameters. Both refetch afterwards.
-// A 404 shows the server's detail inline; any other failure shows
-// "The change could not be saved." Non-admins get neither the form
-// nor the Remove buttons.
+// inline confirm reading "Stop buffering <item> / <site>?", sends
+// the DELETE with the pair as query parameters. Both refetch
+// afterwards. A 404 shows the server's detail inline; any other
+// failure shows "The change could not be saved." Non-admins get
+// neither the form nor the Remove buttons.
 //
 // Below the table, the unsized list and the admin's Add buffer form,
 // three independent sections, each fetched through app/js/api.js on
@@ -79,7 +83,7 @@
 // candidates, the adjustments and the performance panels. The view
 // lists its panels by name — PANEL_NAMES, today
 // ['candidates', 'adjustments', 'performance'] — and at boot, right
-// after it adds its two listeners and before its first render, it
+// after it adds its three listeners and before its first render, it
 // attaches each panel whose script loaded, with one host object:
 // the view's render, sectionShellHtml, pairText, zoneValue and
 // factorText and reloadEverything, its root element as rootEl, and
@@ -135,6 +139,14 @@
 
   var rootEl = null;
 
+  // The "Add buffer" form's draft: the two codes the admin is typing.
+  // Fresh and empty; the root's input listener fills it as the admin
+  // types, a successful add clears it and a failed one keeps it, so
+  // a rebuild re-types the form from state instead of wiping it.
+  function freshAddDraft() {
+    return { item_code: '', site_code: '' };
+  }
+
   function freshState() {
     return {
       isAdmin: false, // positive /api/auth/me answer only (fail closed)
@@ -143,6 +155,7 @@
       loading: false, // a plan/zones fetch is out
       error: null, // the newest failed load: { status, message }
       filter: 'all', // 'all' | 'signals' | 'alerts'
+      addDraft: freshAddDraft(), // the Add buffer form's two typed codes
       saving: false, // a PUT or DELETE is out
       addError: null, // the last failed add's message
       confirmRemove: null, // { key } the open remove confirm
@@ -552,6 +565,9 @@
           return; // a reset happened: this answer belongs to a past session
         }
         state.saving = false;
+        // A successful add starts the next draft empty before the
+        // view draws again; a failed one keeps what was typed.
+        state.addDraft = freshAddDraft();
         render();
         reloadEverything();
       },
@@ -561,6 +577,8 @@
         }
         state.saving = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
+        // The draft stays in state: a failed add keeps what was typed,
+        // and the re-render below re-types the two codes into the form.
         state.addError = status === 404 ? error.message : SAVE_FAILED;
         render();
       }
@@ -728,7 +746,28 @@
     if (!itemInput || !siteInput) {
       return;
     }
+    state.addDraft = { item_code: itemInput.value, site_code: siteInput.value };
     doAdd(itemInput.value, siteInput.value);
+  }
+
+  // The "Add buffer" form's keystrokes: the root's input listener
+  // copies each typed code into state.addDraft as it is typed, so a
+  // rebuild re-types the form from state. The Plan adjustment form's
+  // fields carry the same names; they live in the adjustments
+  // panel's form, which this listener leaves alone.
+  function onRootInput(event) {
+    var target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (!target.closest('[data-testid="buffers-add"]')) {
+      return;
+    }
+    var name = target.getAttribute ? target.getAttribute('name') : null;
+    if (name !== 'item_code' && name !== 'site_code') {
+      return;
+    }
+    state.addDraft[name] = typeof target.value === 'string' ? target.value : '';
   }
 
   /* ------------------------------ rendering ---------------------------- */
@@ -1041,15 +1080,16 @@
   }
 
   function addFormHtml() {
+    var draft = state.addDraft;
     return (
       '<form class="bf-add" data-testid="buffers-add">' +
       '<span class="bf-add-label">Add buffer</span>' +
       '<label class="bf-add-field">Item code' +
       '<input type="text" name="item_code" autocomplete="off" spellcheck="false" ' +
-      'required maxlength="64"></label>' +
+      'required maxlength="64" value="' + esc(draft.item_code) + '"></label>' +
       '<label class="bf-add-field">Site code' +
       '<input type="text" name="site_code" autocomplete="off" spellcheck="false" ' +
-      'required maxlength="64"></label>' +
+      'required maxlength="64" value="' + esc(draft.site_code) + '"></label>' +
       '<button type="submit" class="btn btn-primary bf-add-submit" ' +
       'data-testid="buffers-add-submit"' +
       (state.saving ? ' disabled' : '') +
@@ -1110,7 +1150,7 @@
   // screen works without it.
   var panels = [];
 
-  // At boot, right after the root's two listeners and before the
+  // At boot, right after the root's three listeners and before the
   // first render: attach each registered panel with one host object
   // — the view's render, sectionShellHtml, pairText, zoneValue and
   // factorText and reloadEverything, its root element as rootEl,
@@ -1227,6 +1267,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('submit', onRootSubmit);
+    rootEl.addEventListener('input', onRootInput);
     attachPanels();
     render();
 

@@ -301,18 +301,24 @@
 
   // The card's two reads, as the view's loadRegion made them: the
   // list, and beside it the measure with its own catch that answers
-  // null, joined in one Promise.all. The two answers render through
-  // renderExceptions; a failed list read rejects, and a failed
-  // measure read only leaves the measure line out.
+  // null, joined in one Promise.all. The read's promise settles
+  // with [list, measure] and draws nothing; a failed list read
+  // still rejects, and a failed measure read only leaves the
+  // measure line out. The view draws the answer through the
+  // panel's render while the read is the card's latest.
   function load() {
     return Promise.all([
       global.Api.get(EXCEPTIONS_PATH),
       global.Api.get(EXCEPTIONS_PROPOSALS_PATH).catch(function () {
         return null;
       }),
-    ]).then(function (results) {
-      renderExceptions(results[0], results[1]);
-    });
+    ]);
+  }
+
+  // The view's draw of the card from the read's answer: the list
+  // and the measure, as load() settled them.
+  function render(results) {
+    renderExceptions(results[0], results[1]);
   }
 
   // The view looks the panel up on window.OverviewPanels under its
@@ -325,6 +331,7 @@
       ensure: ensureExceptionsSection,
       remove: removeExceptionsSection,
       load: load,
+      render: render,
     };
   }
 })(window);

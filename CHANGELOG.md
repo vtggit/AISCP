@@ -93,6 +93,8 @@ code is the authority for details.
   the read fails (#1687).
 - The Work queue now keeps the list and detail panes' scroll and the keyboard focus when it re-renders
   the same list or selected row, starting other lists and rows at their top (#1735).
+- The Demand view's detail pane now keeps its scroll position when the view re-renders the same
+  item-site's detail, and a newly chosen item-site opens at its top (#2035).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

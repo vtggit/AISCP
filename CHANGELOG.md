@@ -763,6 +763,9 @@ code is the authority for details.
   calendar, the server's own, so a browser in any timezone gets the correct date and month (#2025).
 - The Order plan's running top-up line now adds the chosen values in whole cents, so a total that meets
   the minimum no longer reads as still short by a fraction of a cent (#2030).
+- The standing grants runs table on the Releases view now counts failed release groups apart from
+  held-back entries, badges a released run that left out at least one failed release group as "Partly
+  released", and reads the failed count in the Reason column when the run has no own reason (#2031).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

@@ -224,6 +224,11 @@
 // At 1440x900 neither the document nor the view scrolls: the list pane
 // and the detail pane scroll on their own. At 900px and below the
 // panes stack and the page never scrolls sideways.
+// The detail pane's scroll position is kept across every rebuild that
+// shows the same item-site's detail before and after it — an opened
+// or closed form, a panel's answer, a pressed chip, the reloaded
+// detail after a save (the skeleton shown meanwhile does not count) —
+// and a newly chosen item-site opens at its top.
 (function (global) {
   'use strict';
 
@@ -256,6 +261,12 @@
   var meSeq = 0; // the view's /me answer after a newer view load is ignored
   var writeSeq = 0; // a save/withdrawal answer after a newer write or a
   // new choice is stale and changes nothing on screen
+  // The detail pane's last remembered position — the item-site key
+  // and its scrollTop — and the key of the item-site whose detail
+  // the pane draws now: the position is restored across a rebuild
+  // only while both name the same item-site.
+  var detailScroll = null;
+  var detailDrawnKey = null;
   var rootEl = null;
   // The detail pane's panels, by name, in the order the view lists
   // them.
@@ -460,13 +471,16 @@
     return !!active && active.getAttribute('data-view') === 'demand';
   }
 
-  // A re-render rebuilds the whole view, but two things must survive
-  // it: the list's scroll position and the keyboard focus. Choosing a
+  // A re-render rebuilds the whole view, but three things must
+  // survive it: the list's scroll position, the detail pane's scroll
+  // position — kept only while the rebuild shows the same item-site's
+  // detail before and after it — and the keyboard focus. Choosing a
   // row re-renders twice (once on the choice, again when the detail
   // lands or fails), and a pressed chip re-renders too; in none of
   // those moments may the scrolled list jump or the focus leave the
-  // control the user is on. The one deliberate move is a chip's
-  // narrowed list, which opens from its top.
+  // control the user is on. The deliberate moves are a chip's
+  // narrowed list, which opens from its top, and a newly chosen
+  // item-site, whose detail opens at the pane's top.
   function render() {
     if (!rootEl) {
       return;
@@ -475,6 +489,13 @@
     var oldBody = rootEl.querySelector('.d-list-body');
     var nextScrollTop = state.scrollToTop ? 0 : oldBody ? oldBody.scrollTop : 0;
     state.scrollToTop = false;
+    // The detail pane's position, read before the swap: a detached
+    // element's scroll reads 0. Nothing is remembered while the pane
+    // draws the hint, an error or the skeleton.
+    var oldDetail = rootEl.querySelector('.d-detail');
+    if (oldDetail && detailDrawnKey !== null) {
+      detailScroll = { key: detailDrawnKey, scrollTop: oldDetail.scrollTop };
+    }
     if (state.loading) {
       rootEl.innerHTML = renderSkeleton();
     } else if (state.error) {
@@ -483,6 +504,16 @@
       rootEl.innerHTML = renderEmpty();
     } else {
       rootEl.innerHTML = renderMain();
+    }
+    var newDetail = rootEl.querySelector('.d-detail');
+    detailDrawnKey = newDetail ? detailBodyKey() : null;
+    if (
+      newDetail &&
+      detailDrawnKey !== null &&
+      detailScroll &&
+      detailScroll.key === detailDrawnKey
+    ) {
+      newDetail.scrollTop = detailScroll.scrollTop;
     }
     var body = rootEl.querySelector('.d-list-body');
     if (body) {
@@ -835,6 +866,18 @@
         '<span class="d-realised">' + esc(realised) + '</span>' +
       '</button>'
     );
+  }
+
+  // The key of the item-site whose detail body the pane draws now —
+  // the same choice renderDetail makes: a selected row, no detail
+  // error and a detail answer. Null while the pane draws the hint,
+  // an error or the skeleton.
+  function detailBodyKey() {
+    var row = selectedRow();
+    if (!row || state.detailError || !state.detail) {
+      return null;
+    }
+    return JSON.stringify([String(row.item_code), String(row.site_code)]);
   }
 
   function renderDetail() {
@@ -1704,6 +1747,8 @@
     resetRealised();
     meSeq += 1;
     writeSeq += 1;
+    detailScroll = null;
+    detailDrawnKey = null;
     state.loading = false;
     state.ready = false;
     state.error = null;

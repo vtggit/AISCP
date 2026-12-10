@@ -302,6 +302,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   factor was proposed took it, with how many fell below or went above it, or that none have
   been saved where a factor was proposed yet; a failed or unusable read leaves the line out
   (`app/js/buffers-adjustments.js`).
+- The Buffers screen's Add buffer and Planned adjustments add forms keep their typed values in
+  state across redraws, so a rebuild before saving re-types them; a successful add clears the
+  Add buffer form (`app/js/buffers.js`, `app/js/buffers-adjustments.js`).
 
 ### Exceptions
 
@@ -525,7 +528,8 @@ views are:
 - **Buffers**: the DDMRP buffers with their zones, net flow, order signals and on-hand alerts,
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
-  performance.
+  performance; the Add buffer and planned adjustment forms keep their typed values across
+  rebuilds.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

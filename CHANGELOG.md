@@ -152,6 +152,8 @@ code is the authority for details.
   line, with the day's whole total counted when it is at least 50% of the buffer's top of red (#1631).
 - The in-flight release read now selects only the stored plan-release rows that can be in flight
   (#1758).
+- The Buffers screen's Add buffer form and Planned adjustments add form now keep their typed values
+  when the view re-renders, and a successful add clears the Add buffer form's fields (#2037).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

@@ -5,8 +5,9 @@
 // attaches — attach(host); render(), which answers the empty string,
 // the panel's section sits in the short supplier blocks, which the
 // view renders; reset(), which clears the panel's fields on the
-// view's state; and click(target), which answers false, the panel
-// takes no click — plus the three optional functions the view's
+// view's state; and click(target), which answers true for the
+// failed read's Retry button and false for any other target —
+// plus the three optional functions the view's
 // helpers call: groupSection(group), the panel's section of one
 // supplier block (the view's panelSectionsHtml(group) joins it into
 // the block, right after the lines' table); planSettled(answer,
@@ -50,9 +51,14 @@
 // shortfall above 0 ends, after its lines' table, with a section
 // ([data-testid="orders-top-ups"], class op-top-ups) headed
 // "Suggested top-ups": while the read is out it reads "Looking for
-// top-ups…"; a failed read or a malformed answer (anything but an
-// object with a suppliers array) makes it read "Top-ups could not
-// be loaded." without a page error; otherwise it shows the answer's
+// top-ups…"; a failed read — whatever its status — or a malformed
+// answer (anything but an object with a suppliers array) shows the
+// "Couldn't load the suggested top-ups" line Shared.loadErrorText
+// writes, with the read's own message when there is one, in
+// [data-testid="orders-top-ups-error"] with role="alert" and a
+// Retry button ([data-testid="orders-top-ups-retry"]) right after
+// the line that sends the read again — click(target) answers true
+// for it — without a page error; otherwise it shows the answer's
 // entry whose supplier_code and source_system equal the block's, as
 // a table ([data-testid="orders-top-ups-lines"]) with the columns
 // Item and Site, Pulled forward, Order by, Quantity, Value and
@@ -125,7 +131,9 @@
   var TOP_UPS_PATH = '/api/supply-plan/top-ups';
   var TOP_UPS_TITLE = 'Suggested top-ups';
   var TOP_UPS_LOOKING = 'Looking for top-ups\u2026';
-  var TOP_UPS_FAILED = 'Top-ups could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var TOP_UPS_LOAD_WHAT = 'the suggested top-ups';
   var TOP_UPS_NONE = 'No top-ups suggested.';
   var TOP_UPS_REACHES = 'Adding these reaches the minimum.';
   // The suggestion tokens an entry can carry, and the label each
@@ -292,8 +300,11 @@
   // short block, where n is the horizon that plan read asked for —
   // never on a plan answer without a short block. Under its own
   // request-sequence guard: a late answer from an older plan read
-  // or from before sign-out is dropped. A failed or malformed
-  // answer lands as the generic message, without a page error.
+  // or from before sign-out is dropped. A failed read — whatever
+  // its status — lands as the "Couldn't load the suggested
+  // top-ups" line Shared.loadErrorText writes with the read's own
+  // message, and an answer that is not a top-ups answer as that
+  // line without a message, without a page error.
   function sendTopUps() {
     topUpsSeq += 1;
     var mySeq = topUpsSeq;
@@ -309,7 +320,7 @@
         state.topUpsLoading = false;
         if (!topUpsAnswerValid(payload)) {
           state.topUps = null;
-          state.topUpsError = TOP_UPS_FAILED;
+          state.topUpsError = global.Shared.loadErrorText(TOP_UPS_LOAD_WHAT, null);
         } else {
           // A new top-ups answer — one the screen does not already
           // hold — may have moved the suggestions: the chosen
@@ -324,13 +335,13 @@
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== topUpsSeq) {
           return;
         }
         state.topUpsLoading = false;
         state.topUps = null;
-        state.topUpsError = TOP_UPS_FAILED;
+        state.topUpsError = global.Shared.loadErrorText(TOP_UPS_LOAD_WHAT, error);
         render();
       }
     );
@@ -613,6 +624,21 @@
     );
   }
 
+  // The failed read's line and its Retry: the line
+  // ([data-testid="orders-top-ups-error"]) with role="alert"
+  // holding the message, and right after it the Retry button
+  // ([data-testid="orders-top-ups-retry"]) that sends the read
+  // again.
+  function topUpsErrorHtml(message) {
+    return (
+      '<p class="op-top-ups-error" role="alert" data-testid="orders-top-ups-error">' +
+      esc(message) +
+      '</p>' +
+      '<button type="button" class="btn btn-secondary op-top-ups-retry"' +
+      ' data-testid="orders-top-ups-retry">Retry</button>'
+    );
+  }
+
   // The top-ups section of one short block: after the lines' table,
   // the "Suggested top-ups" heading and — while the read is out,
   // the looking line; on a failed or malformed read, the failure
@@ -639,10 +665,7 @@
         esc(TOP_UPS_LOOKING) +
         '</p>';
     } else if (state.topUpsError) {
-      html +=
-        '<p class="op-top-ups-error" data-testid="orders-top-ups-error">' +
-        esc(TOP_UPS_FAILED) +
-        '</p>';
+      html += topUpsErrorHtml(state.topUpsError);
     } else if (topUpsAnswerValid(state.topUps)) {
       var entry = topUpsEntryFor(group);
       if (entry) {
@@ -658,10 +681,7 @@
           '</p>';
       }
     } else {
-      html +=
-        '<p class="op-top-ups-error" data-testid="orders-top-ups-error">' +
-        esc(TOP_UPS_FAILED) +
-        '</p>';
+      html += topUpsErrorHtml(global.Shared.loadErrorText(TOP_UPS_LOAD_WHAT, null));
     }
     html += '</section>';
     return html;
@@ -783,8 +803,20 @@
     return '';
   }
 
-  // The panel takes no click: every target is not its.
-  function clickPanel() {
+  // The panel's click: the failed read's Retry sends the read
+  // again and re-renders, so the blocks read "Looking for
+  // top-ups…" while it is out — true for it, false for any other
+  // target.
+  function clickPanel(target) {
+    if (
+      target &&
+      target.closest &&
+      target.closest('[data-testid="orders-top-ups-retry"]')
+    ) {
+      sendTopUps();
+      render();
+      return true;
+    }
     return false;
   }
 

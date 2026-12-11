@@ -34,12 +34,17 @@
 // line's item and quantity), Outcome, ERP status (erp_status, else
 // an em dash) and Released (the date of created_at). An empty answer
 // reads "No transfer orders released yet.", a 403 — the audit route
-// is admin-only — reads "Only an admin can see transfer orders.",
-// and any other failure reads "Transfer orders could not be loaded."
-// in [data-testid="releases-transfers-error"], leaving the releases
-// table unchanged. The answer, error and pending flag live in module
-// state, survive a re-render and clear on sign-out; an answer that
-// arrives after sign-out is discarded.
+// is admin-only — reads "Only an admin can see transfer orders."
+// with no Retry, and a failed read — any other status — or an
+// answer that is not a list reads the "Couldn't load the transfer
+// orders" line Shared.loadErrorText writes, with the read's own
+// message when there is one (a malformed answer carries none), in
+// [data-testid="releases-transfers-error"] with role="alert" and a
+// Retry button ([data-testid="releases-transfers-retry"]) right
+// after the line that sends the read again, leaving the releases
+// table unchanged. The answer, error and pending flag live in
+// module state, survive a re-render and clear on sign-out; an
+// answer that arrives after sign-out is discarded.
 (function (global) {
   'use strict';
 
@@ -50,7 +55,9 @@
   var TRANSFERS_SHOW_LABEL = 'Show transfer orders';
   var TRANSFERS_REFRESH_LABEL = 'Refresh transfer orders';
   var TRANSFERS_ADMIN_ERROR = 'Only an admin can see transfer orders.';
-  var TRANSFERS_GENERIC_ERROR = 'Transfer orders could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var TRANSFERS_LOAD_WHAT = 'the transfer orders';
   var TRANSFERS_EMPTY_NOTE = 'No transfer orders released yet.';
 
   var EM_DASH = '\u2014';
@@ -92,9 +99,13 @@
   // The section's on-demand fetch: one request per click of its
   // button, never on opening the view. The answer is a bare array of
   // audit rows; a 403 (the route is admin-only) reads its own
-  // message, every other failure the generic one. A 200 with rows or
-  // an empty list lands the answer, and from then on the button reads
-  // "Refresh transfer orders" — later failures never change it.
+  // message, a failed read with any other status the "Couldn't load
+  // the transfer orders" line Shared.loadErrorText writes with the
+  // read's own message, and an answer that is not a list that line
+  // without a message — the error keeps its status, 0 for a
+  // malformed answer. A 200 with rows or an empty list lands the
+  // answer, and from then on the button reads "Refresh transfer
+  // orders" — later failures never change it.
   function loadTransfers() {
     transfersSeq += 1;
     var mySeq = transfersSeq;
@@ -108,7 +119,10 @@
         }
         state.transfers.loading = false;
         if (!Array.isArray(payload)) {
-          state.transfers.error = { status: 0, message: TRANSFERS_GENERIC_ERROR };
+          state.transfers.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(TRANSFERS_LOAD_WHAT, null),
+          };
         } else {
           state.transfers.rows = payload;
           state.transfers.error = null;
@@ -123,7 +137,10 @@
         var status = error && typeof error.status === 'number' ? error.status : 0;
         state.transfers.error = {
           status: status,
-          message: status === 403 ? TRANSFERS_ADMIN_ERROR : TRANSFERS_GENERIC_ERROR,
+          message:
+            status === 403
+              ? TRANSFERS_ADMIN_ERROR
+              : global.Shared.loadErrorText(TRANSFERS_LOAD_WHAT, error),
         };
         render();
       }
@@ -155,6 +172,11 @@
         '<p class="rl-transfers-error" role="alert" data-testid="releases-transfers-error">' +
         esc(transfers.error.message) +
         '</p>';
+      if (transfers.error.status !== 403) {
+        html +=
+          '<button type="button" class="btn btn-secondary rl-transfers-retry" ' +
+          'data-testid="releases-transfers-retry">Retry</button>';
+      }
     } else if (transfers.rows !== null) {
       if (transfers.rows.length === 0) {
         html +=
@@ -230,9 +252,14 @@
   /* ------------------------------ events ------------------------------- */
 
   // The section's own click on the host's root element: the
-  // section's button — the view's branch, unchanged.
+  // section's button — the view's branch, unchanged — and the
+  // failed read's Retry, which sends the read again.
   function onRootClick(event) {
     if (event.target.closest ? event.target.closest('[data-testid="releases-transfers-show"]') : null) {
+      loadTransfers();
+      return;
+    }
+    if (event.target.closest ? event.target.closest('[data-testid="releases-transfers-retry"]') : null) {
       loadTransfers();
       return;
     }

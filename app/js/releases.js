@@ -55,11 +55,11 @@
 // With no orders an empty note shows ("Nothing has been released to
 // the ERP yet."); with orders but the selected chip matching none of
 // them, a note says so instead ("No orders are <chip label,
-// lower-cased>."). A 502 or 503 shows the server's detail inline
-// with a Retry; any other failure shows "Releases could not be
-// loaded."
-// with a Retry that re-fetches. Every API value is inserted as text,
-// never as markup. Sign-out resets the view to its first-load state.
+// lower-cased>."). A failed fetch shows the shared "Couldn't load
+// the released orders" line — with the failure's message when it
+// carries one — inline with a Retry that re-fetches. Every API value
+// is inserted as text, never as markup. Sign-out resets the view to
+// its first-load state.
 //
 // Below the table, the Transfer orders section is the transfers
 // panel's (app/js/releases-transfers.js; see "Panels" at the end of
@@ -101,7 +101,9 @@
   var APP_ID = 'app';
 
   var EM_DASH = '\u2014';
-  var GENERIC_ERROR = 'Releases could not be loaded.';
+  // The thing the view failed to load: Shared.loadErrorText writes
+  // the failed fetch's line from it.
+  var LOAD_WHAT = 'the released orders';
 
   // The viewer's role, read off the shell's sign-in /api/auth/me
   // answer the way the Order plan screen reads it: the screen keeps
@@ -280,7 +282,7 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = { status: 0, message: global.Shared.loadErrorText(LOAD_WHAT, null) };
         } else {
           state.data = payload;
           state.expanded = null; // a new answer: any expansion collapses
@@ -293,18 +295,7 @@
         }
         state.loading = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        if (status === 502 || status === 503) {
-          // The server's detail, when it carries one.
-          state.error = {
-            status: status,
-            message:
-              error && typeof error.message === 'string' && error.message !== ''
-                ? error.message
-                : GENERIC_ERROR,
-          };
-        } else {
-          state.error = { status: status, message: GENERIC_ERROR };
-        }
+        state.error = { status: status, message: global.Shared.loadErrorText(LOAD_WHAT, error) };
         render();
       }
     );

@@ -557,17 +557,12 @@
       });
   }
 
-  // The Released orders card's error: a 502 or 503 carries the
-  // server's detail (the ERP is unreachable), any other failure gets
-  // the generic line — the same split as the Releases view. The block
-  // stays a single row (message and Retry side by side) so a failed
-  // card grows the Overview no taller than a row of figures.
+  // The Released orders card's error: the shared line the Releases
+  // view shows for a failed read. The block stays a single row
+  // (message and Retry side by side) so a failed card grows the
+  // Overview no taller than a row of figures.
   function showReleasesError(error) {
-    var status = error && typeof error.status === 'number' ? error.status : 0;
-    var message = error && typeof error.message === 'string' ? error.message : '';
-    var text = (status === 502 || status === 503) && message
-      ? message
-      : 'Released orders could not be loaded.';
+    var text = window.Shared.loadErrorText(REGION_LABELS['ov-region-releases'], error);
     regionEls['ov-region-releases'].innerHTML =
       '<div class="ov-releases-error" role="alert">' +
         '<p class="ov-releases-error-msg">' + esc(text) + '</p>' +

@@ -31,7 +31,9 @@
 // centres an empty state on both axes: the heading "No decisions
 // recorded yet", a sentence pointing at the Work queue, and an
 // "Open the Work queue" link to #/queue. A failed load shows an
-// inline error with a Retry button that repeats the three requests.
+// inline error with a Retry button that repeats the three requests,
+// the line Shared.loadErrorText writes from "the decision log" and
+// the read's own message when it carries one.
 //
 // The list cut line (issue #1600): the server lists at most 1,000
 // decisions per list, so when one or more of the three answers is an
@@ -50,6 +52,10 @@
   'use strict';
 
   var EM_DASH = '\u2014';
+
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the decision log';
 
   var ENDPOINTS = [
     {
@@ -359,10 +365,7 @@
           return;
         }
         state.loading = false;
-        state.error =
-          error && error.message
-            ? String(error.message)
-            : 'The decision log could not be loaded. Please try again.';
+        state.error = global.Shared.loadErrorText(LOAD_WHAT, error);
         render();
       });
   }

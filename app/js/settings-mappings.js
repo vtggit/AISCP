@@ -731,8 +731,9 @@
 
   // The inline card message after a failed save or delete: the
   // response's detail when an HTTP error answer carried one — api.js
-  // puts a string detail into error.message verbatim and any other
-  // detail as its JSON — the fixed message otherwise.
+  // puts a detail into error.message as text: a string as it is, a
+  // validation list as <field>: <message> entries, an object's
+  // message, anything else as its JSON — the fixed message otherwise.
   function mappingErrorMessage(error) {
     var normalized = normalizeRequestError(error);
     if (

@@ -4,6 +4,9 @@
 // the signed-in user's bearer token is attached automatically, and a
 // 401 means "signed out" — the token is cleared and the sign-in flow
 // restarts (the handler is installed by the shell, see auth.js/app.js).
+// A failed answer rejects with an Error whose message is the detail
+// as text: a string as it is, a validation list as <field>:
+// <message> entries, an object's message, anything else as its JSON.
 // A write that succeeds marks the Overview's figures stale, whichever
 // view made it, so the Overview's next visit re-requests them.
 (function (global) {
@@ -38,15 +41,87 @@
     onUnauthorized = typeof handler === 'function' ? handler : null;
   }
 
-  function errorMessage(payload, status) {
-    if (payload && payload.detail) {
-      if (typeof payload.detail === 'string') {
-        return payload.detail;
+  // The request parts pydantic's loc arrays open with — never the
+  // field name.
+  var DETAIL_SCOPES = ['body', 'query', 'path', 'header', 'cookie'];
+
+  // A failed answer's detail as one line of text, or null when there
+  // is none. A validation list — an array — reads its entries that
+  // carry a non-empty string msg: the message, a leading pydantic
+  // "Value error, " dropped, and "<field>: " prefixed where the
+  // entry's loc is an array holding a string beyond the request
+  // scopes (body, query, path, header, cookie) — the last such
+  // string, so ["body", "lines", 0] reads "lines: …" and ["body"]
+  // reads the message alone — the entries joined with "; "; a list
+  // with no such entry goes on. An object with a non-empty string
+  // message reads that message. Anything else reads its JSON, or
+  // null when that throws.
+  function detailText(detail) {
+    if (Array.isArray(detail)) {
+      var texts = [];
+      for (var i = 0; i < detail.length; i++) {
+        var entry = detail[i];
+        if (
+          !entry ||
+          typeof entry !== 'object' ||
+          typeof entry.msg !== 'string' ||
+          entry.msg === ''
+        ) {
+          continue;
+        }
+        var message = entry.msg;
+        if (message.indexOf('Value error, ') === 0) {
+          message = message.slice('Value error, '.length);
+        }
+        var field = null;
+        if (Array.isArray(entry.loc)) {
+          for (var j = 0; j < entry.loc.length; j++) {
+            var part = entry.loc[j];
+            if (typeof part === 'string' && DETAIL_SCOPES.indexOf(part) === -1) {
+              field = part;
+            }
+          }
+        }
+        if (field !== null) {
+          message = field + ': ' + message;
+        }
+        texts.push(message);
       }
-      try {
-        return JSON.stringify(payload.detail);
-      } catch (error) {
-        // fall through to the generic message
+      if (texts.length > 0) {
+        return texts.join('; ');
+      }
+    }
+    if (
+      detail &&
+      typeof detail === 'object' &&
+      typeof detail.message === 'string' &&
+      detail.message !== ''
+    ) {
+      return detail.message;
+    }
+    try {
+      return JSON.stringify(detail);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // The Error message of a failed answer: a string detail as it is
+  // (an empty string gives nothing), any other detail through
+  // detailText — false and 0 among them, not skipped for being
+  // falsy — and "Request failed (<status>)." where there is no
+  // detail or the text gives nothing.
+  function errorMessage(payload, status) {
+    var detail = payload ? payload.detail : null;
+    if (typeof detail === 'string') {
+      return detail === ''
+        ? 'Request failed (' + status + ').'
+        : detail;
+    }
+    if (detail !== null && detail !== undefined) {
+      var text = detailText(detail);
+      if (text) {
+        return text;
       }
     }
     return 'Request failed (' + status + ').';

@@ -705,6 +705,7 @@ code is the authority for details.
 - The Work queue's figure tiles and Why block are now rendered by a dedicated panel module (#2023).
 - The Buffers screen's table now keeps its full height in the scroll region below the toolbar, so the
   view scrolls in one place instead of the table scrolling within its own region (#2038).
+- The Scenario view's saved-scenarios control is now in its own module, loaded before the view (#2044).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

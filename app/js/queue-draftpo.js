@@ -33,11 +33,14 @@
 // prefilled from GET /api/recommendations/by-key (the suggested order
 // quantity and the unit cost, when each is a finite number), and a
 // Preview (confirm false) / Create (confirm true) pair posting to
-// POST /api/replenishment/actions/draft-po. The outcome — would-create
-// with the origin, already-exists / already-existed with the existing
-// order's name, created with the new order's name, or the server's
-// 409 / 502 / 422 detail — renders in the section's own status region;
-// no decision or row state is touched by it. When the answer carries
+// POST /api/replenishment/actions/draft-po. The outcome — a
+// would-create with the origin, an already-exists with the existing
+// order's name from the Preview's (confirm false) answer's `existing`
+// object, an already-existed with the top-level name from the
+// Create's (confirm true) answer's `already_existed` boolean, a
+// created with the new order's name, or the server's 409 / 502 / 422
+// detail — renders in the section's own status region; no decision or
+// row state is touched by it. When the answer carries
 // `target` — the Odoo item, site and vendor codes the client was
 // actually called with — the status region also shows them in their
 // own line, "Odoo item <item_code> · site <site_code> · vendor
@@ -193,27 +196,33 @@
     );
   }
 
-  // The result region's text for a successful answer. An `existing`
-  // object (with a name) wins for the already-exists / already-existed
-  // texts; the top-level name and origin carry the created /
-  // would-create texts. Every string is escaped before it reaches the
-  // page.
+  // The result region's text for a successful answer. The Create's
+  // answer (confirm true) carries the already-existed signal in its
+  // `already_existed` boolean — true reads the already-existed text,
+  // any other value the created text — with the top-level name, and
+  // it never reads `existing`; the Preview's answer (confirm false)
+  // carries the already-exists signal in an `existing` object, whose
+  // name (the top-level one when it has none) is the existing
+  // order's, and otherwise reads the would-create text with the
+  // origin. Every string is escaped before it reaches the page.
   function draftPoResultHtml(confirm, data) {
     data = data && typeof data === 'object' ? data : {};
-    var existing = data.existing;
-    var hasExisting = !!existing && typeof existing === 'object';
     var name = typeof data.name === 'string' ? data.name : '';
-    if (hasExisting) {
+    if (confirm) {
+      if (data.already_existed === true) {
+        return (
+          'Draft purchase order already existed: ' +
+          esc(name) +
+          '. Its unit price was left as it was.'
+        );
+      }
+      return 'Draft purchase order created: ' + esc(name);
+    }
+    var existing = data.existing;
+    if (existing && typeof existing === 'object') {
       var existingName = typeof existing.name === 'string' ? existing.name : '';
       var shown = existingName !== '' ? existingName : name;
-      return (
-        (confirm
-          ? 'Draft purchase order already existed: '
-          : 'A draft purchase order already exists: ') + esc(shown)
-      );
-    }
-    if (confirm) {
-      return 'Draft purchase order created: ' + esc(name);
+      return 'A draft purchase order already exists: ' + esc(shown);
     }
     var origin = typeof data.origin === 'string' ? data.origin : '';
     return (

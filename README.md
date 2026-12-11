@@ -283,6 +283,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `app/js/orders-topups.js`).
 - Transfer suggestions: where one site holds more of an item than it needs and another site of
   the same ERP is short, move the stock before buying (`backend/app/supply/transfers.py`).
+- When a suggested-top-ups or transfer-suggestions read fails or its answer is malformed, the
+  order plan screen shows the read's message, when there is one, and a Retry button that sends
+  that read again (`app/js/orders-topups.js`, `app/js/orders-transfers.js`).
 
 ### DDMRP buffers
 

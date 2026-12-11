@@ -732,6 +732,8 @@ code is the authority for details.
   include the read's own message when it carries one (#2067).
 - The Suppliers view's supplier performance and order minimums load errors now carry the server's
   message, each with a Retry (#2071).
+- The Order plan's suggested top-ups and transfer suggestions load errors now carry the server's
+  message, each with a Retry button (#2075).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

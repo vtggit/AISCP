@@ -2,8 +2,8 @@
 // Shared.esc, Shared.nonEmptyString, Shared.asNumber,
 // Shared.isFiniteNumber, Shared.wholeNumber,
 // Shared.parsedWholeNumber, Shared.moneyLabel,
-// Shared.parsedMoneyLabel and
-// Shared.isAdmin.
+// Shared.parsedMoneyLabel, Shared.isAdmin and
+// Shared.loadErrorText.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -67,6 +67,19 @@
 // looked at authenticated at all, and four of them took any truthy
 // value for it. Each view still sends its own /api/auth/me read
 // and keeps its own answer for a failed read.
+//
+// Shared.loadErrorText is the "couldn't load" line the views share
+// for a failed read: "Couldn't load " (the apostrophe is U+2019),
+// the thing that failed to load, ": " and the message when there is
+// one — the message is the failure itself when it is a string, else
+// the failure's message when that is a string, else nothing — and a
+// full stop at the end, unless the line already ends in a full
+// stop, a question mark, an exclamation mark or an ellipsis (U+2026):
+// a server detail often carries its own ending, and the line must
+// not read with the full stop doubled. The message is trimmed
+// before it joins the line and the finished line is trimmed too; an
+// empty result is none. The helper does not escape: the caller
+// escapes what it inserts.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -138,5 +151,24 @@
       !!me.user &&
       Array.isArray(me.user.roles) &&
       me.user.roles.indexOf('admin') !== -1;
+  };
+
+  global.Shared.loadErrorText = function (what, failure) {
+    var message =
+      typeof failure === 'string'
+        ? failure
+        : failure && typeof failure.message === 'string'
+          ? failure.message
+          : '';
+    var line = 'Couldn\u2019t load ' + what;
+    if (message.trim() !== '') {
+      line += ': ' + message.trim();
+    }
+    line = line.trim();
+    var last = line.charAt(line.length - 1);
+    if (line !== '' && last !== '.' && last !== '?' && last !== '!' && last !== '\u2026') {
+      line += '.';
+    }
+    return line === '' ? null : line;
   };
 })(window);

@@ -51,7 +51,7 @@
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input and
 // no count. A failed fetch shows "The guidance could not be loaded."
-// with a "Try again" button that sends the request again, and the
+// with a "Retry" button that sends the request again, and the
 // rest of the app works as before. The screen is read-only: it sends
 // no POST, PUT or DELETE through the whole pass. Every API value is
 // set as text (a statement of <img src=x onerror=window.__pwned=1>
@@ -635,22 +635,22 @@ test('issue1126 freeform', async ({ page }) => {
   );
   expect(pageErrors).toEqual([]);
 
-  // --- failed: the 503 and the "Try again" request ---------------------
+  // --- failed: the 503 and the "Retry" request ------------------------
   ctrl.publication = PUBLICATION;
   ctrl.items = freshItems(ITEMS);
   ctrl.status = 503;
   await page.click('[data-testid="guidance-refresh"]');
   await expect.poll(() => ctrl.gets).toBe(8);
   await expect(page.locator('[data-testid="guidance-error"]')).toHaveText(
-    'The guidance could not be loaded.',
+    'Couldn\u2019t load the guidance: unavailable.',
   );
   const retry = page.locator('[data-testid="guidance-retry"]');
-  await expect(retry).toHaveText('Try again');
+  await expect(retry).toHaveText('Retry');
   await retry.click();
   await expect.poll(() => ctrl.gets).toBe(9);
   // The 503 repeats: the error stays, the rest of the app works.
   await expect(page.locator('[data-testid="guidance-error"]')).toHaveText(
-    'The guidance could not be loaded.',
+    'Couldn\u2019t load the guidance: unavailable.',
   );
   expect(pageErrors).toEqual([]);
 

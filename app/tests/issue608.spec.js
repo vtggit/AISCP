@@ -31,10 +31,11 @@
 // answer's stale_excluded is above 0, a note reads "<n> line(s)
 // promised more than 90 days ago are not shown."
 //
-// With no lines the screen reads "Nothing to chase today."; a 422
-// shows the server's detail inline with a Retry, any other failure
-// "The expedite list could not be loaded." with a Retry. Every API
-// value is escaped; at 390x844 the page does not scroll sideways.
+// With no lines the screen reads "Nothing to chase today."; every
+// failure shows the "Couldn't load the expedite list" line
+// Shared.loadErrorText writes, with the read's own message when there
+// is one, with a Retry. Every API value is escaped; at 390x844 the
+// page does not scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route. The mocked expedite answer has
@@ -606,15 +607,19 @@ test('issue608 freeform', async ({ page }) => {
   // --- a 422: the server's detail inline, with a Retry ---------------
   ctrl.expediteNext = { status: 422, json: { detail: 'as_of must not be after today' } };
   await refresh.click();
-  await expect(errorMsg).toHaveText('as_of must not be after today');
+  await expect(errorMsg).toHaveText(
+    'Couldn\u2019t load the expedite list: as_of must not be after today.',
+  );
   await expect(retry).toBeVisible();
   await expect(table).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- any other failure: the generic message, with a Retry ----------
+  // --- every failure shows its message, with a Retry ----------------
   ctrl.expediteNext = { status: 503, json: { detail: 'upstream exploded' } };
   await retry.click();
-  await expect(errorMsg).toHaveText('The expedite list could not be loaded.');
+  await expect(errorMsg).toHaveText(
+    'Couldn\u2019t load the expedite list: upstream exploded.',
+  );
   await expect(retry).toBeVisible();
 
   // --- Retry recovers --------------------------------------------------

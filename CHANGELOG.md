@@ -95,6 +95,8 @@ code is the authority for details.
   the same list or selected row, starting other lists and rows at their top (#1735).
 - The Demand view's detail pane now keeps its scroll position when the view re-renders the same
   item-site's detail, and a newly chosen item-site opens at its top (#2035).
+- The Work queue's draft purchase order panel now says when a Create reused an existing draft that its
+  unit price was left as it was (#2041).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

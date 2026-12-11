@@ -720,6 +720,8 @@ code is the authority for details.
   button (#2063).
 - The Order plan and Expedite screens' load-error lines now include the server's message when the read
   fails, instead of a generic message (#2064).
+- The Releases view and the Overview's Released orders card now show the failure's message in their
+  load-error line whatever the status, not only 502 and 503 (#2065).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

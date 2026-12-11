@@ -258,6 +258,28 @@
   font-size: 14px;
 }
 
+/* A failed list read: the shared load-error line in an announced
+   alert block, with its Retry — the Order plan's error look
+   (.op-error in orders.css), under this view's own class names. */
+.ex-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-5) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-risk-soft);
+}
+
+.ex-load-error-msg {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-risk);
+  overflow-wrap: anywhere;
+}
+
 /* The first-load skeleton. */
 .ex-skel-wrap {
   display: flex;

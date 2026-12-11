@@ -98,7 +98,9 @@
 // admin can acknowledge exceptions."
 //
 // With no rows the table is replaced by "No exceptions today."; a
-// failed fetch shows "Exceptions could not be loaded." Every API
+// failed fetch shows Shared.loadErrorText's line — "Couldn't load the
+// exceptions: <the server's message>." — in an announced alert block
+// with a Retry button that reads the list again. Every API
 // value is inserted through the DOM APIs as text, never through
 // innerHTML. Sign-out resets the view to its first-load state.
 (function (global) {
@@ -118,7 +120,9 @@
   var EMPTY = 'No exceptions today.';
   var NEW_ONLY_EMPTY = 'Nothing new today.';
   var FILTER_EMPTY = 'No exceptions match these filters.';
-  var LOAD_ERROR = 'Exceptions could not be loaded.';
+  // What a failed list read could not load: Shared.loadErrorText
+  // writes the line ("Couldn't load the exceptions: <message>.").
+  var LOAD_WHAT = 'the exceptions';
   var ADMIN_NOTE = 'Only an admin can acknowledge exceptions.';
   var ACTION_403 = 'Only an admin can acknowledge exceptions.';
   var ACTION_FAILED = 'The change could not be saved.';
@@ -466,7 +470,7 @@
           // "All signals" so the select and its state agree.
           state.kindFilter = '';
           state.answer = null;
-          state.error = LOAD_ERROR;
+          state.error = global.Shared.loadErrorText(LOAD_WHAT, null);
         } else {
           state.answer = payload;
           // A refetch keeps the Signal choice only while the answer
@@ -488,12 +492,12 @@
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== listSeq) {
           return;
         }
         state.loading = false;
-        state.error = LOAD_ERROR;
+        state.error = global.Shared.loadErrorText(LOAD_WHAT, error);
         render();
       }
     );
@@ -569,6 +573,10 @@
     }
     if (target.closest('[data-testid="exceptions-refresh"]')) {
       loadAll();
+      return;
+    }
+    if (target.closest('[data-testid="exceptions-retry"]')) {
+      loadList();
       return;
     }
     var button = target.closest('button[data-action]');
@@ -755,6 +763,24 @@
     );
   }
 
+  // A failed list read: the shared line in an announced alert block,
+  // with a Retry that reads the list again (the toolbar's Refresh
+  // still reads who is signed in as well).
+  function loadErrorBlock() {
+    var block = el('div', 'ex-load-error', null, { role: 'alert' });
+    block.appendChild(
+      el('p', 'ex-load-error-msg', state.error, {
+        'data-testid': 'exceptions-load-error',
+      })
+    );
+    var retry = el('button', 'btn btn-secondary', 'Retry', {
+      'data-testid': 'exceptions-retry',
+    });
+    retry.type = 'button';
+    block.appendChild(retry);
+    return block;
+  }
+
   function skeleton() {
     var wrap = el('div', 'ex-skel-wrap', null, { 'aria-hidden': 'true' });
     wrap.appendChild(el('div', 'skel skel-line'));
@@ -769,9 +795,7 @@
     if (state.loading) {
       region.appendChild(skeleton());
     } else if (state.error) {
-      region.appendChild(
-        el('p', 'ex-empty', LOAD_ERROR, { 'data-testid': 'exceptions-load-error' })
-      );
+      region.appendChild(loadErrorBlock());
     } else if (!answer) {
       // Never loaded yet (pre-sign-in activation, or right after a
       // reset): the first-load state is the skeleton.

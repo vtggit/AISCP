@@ -5,7 +5,7 @@
 // view attaches — attach(host); render(), which returns the section's
 // HTML; reset(), which clears the panel's fields on the view's
 // state; and click(target), which answers true for the section's
-// four buttons and false for any other target — plus the panel's
+// five buttons and false for any other target — plus the panel's
 // lineMarks(): null while no row is marked, else a function that
 // takes a plan line and answers the row's note element, or the empty
 // string for a line no suggestion receives at. At boot, once the
@@ -21,7 +21,7 @@
 // condition; its reset() through resetPanels, where the view used to
 // bump the section's sequences and clear its state fields; and its
 // click(target) from the root's click handler, where the view
-// handled the section's four buttons, stopping when it answers true.
+// handled the section's five buttons, stopping when it answers true.
 // The plan rows' marks come to the view's groupsHtml through the
 // panel's lineMarks: the row's note element and its data-transfer
 // mark are the panel's to build.
@@ -51,10 +51,16 @@
 // route's decimal string read as a number, the way the release
 // groups' value is read) and Why (the arithmetic, as text). With
 // no suggestions the section reads "No transfers suggested: no
-// site holds surplus another site needs."; a failed request shows
-// "Transfer suggestions could not be loaded." in
-// [data-testid="orders-transfers-error"] without a page error and
-// the supplier blocks unchanged. The section's answer, error and
+// site holds surplus another site needs."; a failed read — whatever
+// its status — or an answer that is not a transfers answer shows
+// the "Couldn't load the transfer suggestions" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, in [data-testid="orders-transfers-error"] with
+// role="alert" and a Retry button
+// ([data-testid="orders-transfers-retry"]) right after the line
+// that sends the read again — the panel's click(target) answers
+// true for it — without a page error and the supplier blocks
+// unchanged. The section's answer, error and
 // pending flag live in module state and survive a full re-render
 // of #orders-root; sign-out clears them and an answer arriving
 // after sign-out is discarded.
@@ -116,7 +122,9 @@
   var TRANSFERS_TITLE = 'Transfer suggestions';
   var TRANSFERS_SHOW_LABEL = 'Show transfer suggestions';
   var TRANSFERS_REFRESH_LABEL = 'Refresh transfer suggestions';
-  var TRANSFERS_FAILED = 'Transfer suggestions could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var TRANSFERS_LOAD_WHAT = 'the transfer suggestions';
   var TRANSFERS_EMPTY = 'No transfers suggested: no site holds surplus another site needs.';
   var TRANSFER_RELEASE_PATH = '/api/supply-plan/transfers/release';
   var TRANSFER_RELEASE_403 = 'Only an admin can release transfers.';
@@ -209,8 +217,11 @@
   // app/js/api.js, sent only when the section's button is clicked —
   // never on view activation, the plan's Refresh or a horizon
   // change. A stale answer (a newer click, or the sign-out's reset)
-  // is discarded; a failure lands in module state as the generic
-  // message, without a page error.
+  // is discarded; a failed read — whatever its status — lands in
+  // module state as the "Couldn't load the transfer suggestions"
+  // line Shared.loadErrorText writes with the read's own message,
+  // and an answer that is not a transfers answer as that line
+  // without a message, without a page error.
   function loadTransfers() {
     if (state.transfersLoading) {
       return; // a request is already out: one request per click
@@ -227,18 +238,18 @@
         }
         state.transfersLoading = false;
         if (!transfersAnswerValid(payload)) {
-          state.transfersError = TRANSFERS_FAILED;
+          state.transfersError = global.Shared.loadErrorText(TRANSFERS_LOAD_WHAT, null);
         } else {
           state.transfers = payload;
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== transfersSeq) {
           return;
         }
         state.transfersLoading = false;
-        state.transfersError = TRANSFERS_FAILED;
+        state.transfersError = global.Shared.loadErrorText(TRANSFERS_LOAD_WHAT, error);
         render();
       }
     );
@@ -539,7 +550,9 @@
       html +=
         '<p class="op-transfers-error" role="alert" data-testid="orders-transfers-error">' +
         esc(state.transfersError) +
-        '</p>';
+        '</p>' +
+        '<button type="button" class="btn btn-secondary op-transfers-retry"' +
+        ' data-testid="orders-transfers-retry">Retry</button>';
     }
     if (!state.transfersLoading && !state.transfersError && state.transfers) {
       html += transfersAnswerHtml(state.transfers);
@@ -794,15 +807,19 @@
     };
   }
 
-  // The section's four buttons, as the view's root click handler
-  // handled them: the show/refresh read, the row's release preview,
-  // the panel's confirm and the panel's cancel — true for each,
-  // false for any other target.
+  // The section's five buttons, as the view's root click handler
+  // handled them: the show/refresh read, the failed read's Retry,
+  // the row's release preview, the panel's confirm and the panel's
+  // cancel — true for each, false for any other target.
   function click(target) {
     if (!target || !target.closest) {
       return false;
     }
     if (target.closest('[data-testid="orders-transfers-show"]')) {
+      loadTransfers();
+      return true;
+    }
+    if (target.closest('[data-testid="orders-transfers-retry"]')) {
       loadTransfers();
       return true;
     }

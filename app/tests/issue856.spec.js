@@ -21,9 +21,12 @@
 // numbers, the way the release groups' value already is. Why shows
 // the arithmetic as text, never as markup. With no suggestions the
 // section reads "No transfers suggested: no site holds surplus
-// another site needs."; a failed request shows "Transfer suggestions
-// could not be loaded." in [data-testid="orders-transfers-error"],
-// without a page error and the supplier blocks unchanged. The
+// another site needs."; a failed request shows the "Couldn't load
+// the transfer suggestions" line Shared.loadErrorText writes, with
+// the read's own message when there is one — the pass's 503 reads
+// "Couldn't load the transfer suggestions: Service Unavailable." —
+// in [data-testid="orders-transfers-error"], without a page error
+// and the supplier blocks unchanged. The
 // section's answer, error and pending flag live in module state and
 // survive a full re-render of #orders-root; sign-out clears them,
 // and an answer arriving after sign-out is discarded.
@@ -555,7 +558,9 @@ test('issue856 freeform', async ({ page }) => {
   ctrl.transfersAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await transfersShow.click();
   await expect.poll(() => ctrl.transfersGets).toBe(3);
-  await expect(transfersError).toHaveText('Transfer suggestions could not be loaded.');
+  await expect(transfersError).toHaveText(
+    'Couldn\u2019t load the transfer suggestions: Service Unavailable.',
+  );
   await expect(transfersEmptyNote).toHaveCount(0);
   await expect(transfersTable).toHaveCount(0);
   await expect(groups).toHaveCount(3);

@@ -19,9 +19,13 @@
 // own request-sequence guard; a plan answer with no such block sends
 // no top-ups read. Each short block ends, after its lines' table,
 // with a "Suggested top-ups" section: "Looking for top-ups…" while
-// the read is out, "Top-ups could not be loaded." on a failed or
-// malformed answer (without a page error), otherwise the answer's
-// entry for the block as a table — Item and Site, Pulled forward,
+// the read is out, and on a failed or malformed answer the
+// "Couldn't load the suggested top-ups" line Shared.loadErrorText
+// writes, with the read's own message when there is one — the
+// admin pass's failed read reads "Couldn't load the suggested
+// top-ups: top-ups boom." in each short block (without a page
+// error) — otherwise the answer's entry for the block as a table —
+// Item and Site, Pulled forward,
 // Order by, Quantity, Value, Holding cost — one row per top-up in
 // the answer's order, then the outcome line: "Adding these reaches
 // the minimum.", "Still short by <still_short> after these." or
@@ -747,7 +751,7 @@ test('issue1167 freeform', async ({ page }) => {
   for (const index of [0, 1, 2]) {
     await expect(groups.nth(index).locator('[data-testid="orders-top-ups"]')).toBeVisible();
     await expect(groups.nth(index).locator('[data-testid="orders-top-ups-error"]')).toHaveText(
-      'Top-ups could not be loaded.',
+      'Couldn\u2019t load the suggested top-ups: top-ups boom.',
     );
   }
   // ... and the blocks without a shortfall keep showing no section.

@@ -714,7 +714,9 @@ test('issue862 freeform', async ({ page }) => {
   ctrl.transfersAnswer = { status: 500, json: { detail: 'Internal Server Error' } };
   await transfersShow.click();
   await expect.poll(() => ctrl.transfersGets).toBe(6);
-  await expect(transfersError).toHaveText('Transfer suggestions could not be loaded.');
+  await expect(transfersError).toHaveText(
+    'Couldn\u2019t load the transfer suggestions: Internal Server Error.',
+  );
   await expect(markedRows).toHaveCount(0);
   await expect(transferNotes).toHaveCount(0);
   // The plan itself stands: the rows and their quantities untouched.

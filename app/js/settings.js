@@ -150,6 +150,10 @@
   // A null value reads as an em dash.
   var EM_DASH = '\u2014';
 
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the settings';
+
   var state = {
     loading: false,
     error: null,
@@ -583,10 +587,7 @@
           return;
         }
         state.loading = false;
-        state.error =
-          error && error.message
-            ? String(error.message)
-            : 'The settings could not be loaded. Please try again.';
+        state.error = global.Shared.loadErrorText(LOAD_WHAT, error);
         render();
       }
     );

@@ -536,7 +536,7 @@ test('issue463 freeform', async ({ page }) => {
   ctrl.projectionNext = { status: 500, json: { detail: 'The projection service is down.' } };
   await monthsSelect.selectOption('12');
   await expect(page.locator('[data-testid="aggregate-error-msg"]')).toHaveText(
-    'The projection service is down.',
+    'Couldn\u2019t load the projection: The projection service is down.',
   );
   await expect(page.locator('[data-testid="aggregate-retry"]')).toBeVisible();
   const fetchesBeforeRetry = ctrl.projectionGets.length;

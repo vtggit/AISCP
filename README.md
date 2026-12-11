@@ -408,6 +408,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Push to ERP screen shows the writeback record directly after the bar and before the outstanding pane,
   with a line for each kind that has pushed values; the block is absent while the read is out, after a
   failed or malformed read, or when no kind has a line (`app/js/writeback.js`).
+- The Push to ERP screen keeps in its selection only previously selected rows that are writable in the
+  latest preview answer;
+  a 403 keeps the selection, while any other push failure reads the preview, history and record again
+  (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
   confirms; a reused draft must hold what is confirmed — its single line must match the
   confirm's item, supplier and quantity (within 0.005), otherwise the confirm answers 409

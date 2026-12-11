@@ -122,6 +122,9 @@ code is the authority for details.
   the values read back, or that none have been read back yet (#1589).
 - Parameter write-back pushes now store their audit row as pending before the ERP call and set the
   row's outcome after the write, so a row still pending means the result is unknown (#1604).
+- The Push to ERP screen now reads its lists again after a push that failed with anything but a 403,
+  and each preview answer keeps in the selection only the pairs whose row is writable, so a pair that
+  was written or is blocked now leaves it (#2043).
 
 **DDMRP**
 - Buffer designations by an admin, buffer zones from average daily usage and lead time with the

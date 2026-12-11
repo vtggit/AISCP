@@ -157,6 +157,8 @@ code is the authority for details.
 - The Buffers screen's Planned adjustments add form fields and proposal Use buttons are now disabled
   while an adjustment's add or delete is in flight, and a Use that still arrives types nothing in
   (#2040).
+- The Buffers screen now keeps its scroll position and the keyboard focus when it re-renders, and a
+  pressed filter chip or a new session opens at the top (#2039).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

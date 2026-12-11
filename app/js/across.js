@@ -60,9 +60,11 @@
 // read shows no line, and the rest of the screen is exactly as before.
 //
 // With no rows the screen reads "No items are matched across ERPs
-// yet." with a link to #/settings. A failed fetch shows "The
-// comparison could not be loaded." with a "Try again" button that
-// sends the request again, and the rest of the app works as before.
+// yet." with a link to #/settings. A failed fetch — or an answer
+// that is not a rows object — shows the "Couldn't load the
+// comparison" line Shared.loadErrorText writes, with the read's
+// own message when there is one, with a "Retry" button that sends
+// the request again, and the rest of the app works as before.
 //
 // The screen is read-only: it has no button that writes, and it sends
 // no POST, PUT or DELETE. Every API value is escaped or set as text,
@@ -79,7 +81,9 @@
   var CURRENCIES_PATH = '/api/erp-currencies';
 
   var EM_DASH = '\u2014';
-  var GENERIC_ERROR = 'The comparison could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the comparison';
   var COUNT_ONE = ' item short in one ERP with excess in the other';
   var COUNT_MANY = ' items short in one ERP with excess in the other';
   var COUNT_ZERO = 'No item is short in one ERP with excess in the other.';
@@ -219,18 +223,24 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(LOAD_WHAT, null),
+          };
         } else {
           state.data = payload;
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== seq) {
           return;
         }
         state.loading = false;
-        state.error = { status: 0, message: GENERIC_ERROR };
+        state.error = {
+          status: 0,
+          message: global.Shared.loadErrorText(LOAD_WHAT, error),
+        };
         render();
       }
     );
@@ -319,9 +329,9 @@
     return (
       '<div class="across-error" role="alert">' +
       '<p class="across-error-msg" data-testid="across-error">' +
-      esc(GENERIC_ERROR) +
+      esc(state.error.message) +
       '</p>' +
-      '<button type="button" class="btn btn-primary across-retry" data-testid="across-retry">Try again</button>' +
+      '<button type="button" class="btn btn-secondary across-retry" data-testid="across-retry">Retry</button>' +
       '</div>'
     );
   }

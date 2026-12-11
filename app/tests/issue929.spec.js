@@ -38,9 +38,10 @@
 // exactly 1 and absent at 0, and [data-testid="sop-links"] holds
 // "Open Demand" (#/demand), "Open Aggregate" (#/aggregate), "Open
 // Scenario" (#/scenario) and "Open Order plan" (#/orders). A failed
-// fetch shows "The review could not be loaded." in
-// [data-testid="sop-error"] in place of the figures, and Refresh
-// tries again.
+// fetch shows the load-error line in
+// [data-testid="sop-error"] in place of the figures — the pass's
+// 503 reads "Couldn't load the S&OP review: Service Unavailable." —
+// and Refresh tries again.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route (the same mocks and sign-in as the
@@ -595,7 +596,9 @@ test('issue929 freeform', async ({ page }) => {
   ctrl.sopAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await refresh.click();
   await expect.poll(() => ctrl.sopGets).toBe(getsBeforeSigned + 9);
-  await expect(errorNote).toHaveText('The review could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the S&OP review: Service Unavailable.',
+  );
   await expect(table).toHaveCount(0);
   expect(pageErrors).toEqual([]);
   ctrl.sopAnswer = null;

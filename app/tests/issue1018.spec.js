@@ -36,9 +36,10 @@
 // sites reads "No stock record in this ERP."
 //
 // With no rows the screen reads "No items are matched across ERPs
-// yet." with a link to #/settings. A failed fetch shows "The
-// comparison could not be loaded." with a "Try again" button that
-// sends another request, and the rest of the app works as before.
+// yet." with a link to #/settings. A failed fetch shows the
+// "Couldn't load the comparison" line, with the read's own message
+// when there is one, with a "Retry" button that sends another
+// request, and the rest of the app works as before.
 //
 // The screen is read-only: it has no button that writes, and the whole
 // pass sends no POST, PUT or DELETE. Every API value is escaped or set
@@ -518,19 +519,19 @@ test('issue1018 freeform', async ({ page }) => {
   await expect(cards).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- failed: the 503 and the "Try again" request ---------------------
+  // --- failed: the 503 and the "Retry" request -------------------------
   ctrl.status = 503;
   await page.reload();
   await expect(page.locator('#app')).toBeVisible();
   await expect.poll(() => ctrl.gets).toBe(6);
   await expect(page.locator('[data-testid="across-error"]')).toHaveText(
-    'The comparison could not be loaded.',
+    'Couldn\u2019t load the comparison: upstream unavailable.',
   );
   await page.click('[data-testid="across-retry"]');
   await expect.poll(() => ctrl.gets).toBe(7);
   // The 503 repeats: the error stays, the rest of the app works.
   await expect(page.locator('[data-testid="across-error"]')).toHaveText(
-    'The comparison could not be loaded.',
+    'Couldn\u2019t load the comparison: upstream unavailable.',
   );
   expect(pageErrors).toEqual([]);
 

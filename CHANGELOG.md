@@ -421,6 +421,9 @@ code is the authority for details.
 - The current guidance, an item's history and what a stamp names (`GET /api/guidance` and two
   read routes), and the Guidance screen with each item's history, a find box that also looks
   up a stamp, and formatted statements (#1125, #1126, #1128, #1129, #1130, #1151).
+- The supplier pickers on the Suppliers screen carry an accessible name, the current service-level row
+  on the Settings screen is marked for assistive technology, and the focus ring in the sidebar uses a
+  colour with sufficient contrast against the dark ground (#2048).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

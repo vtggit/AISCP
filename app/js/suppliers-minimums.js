@@ -42,10 +42,15 @@
 // of updated_at, " by " and updated_by). While the list read is out
 // a short skeleton shows (never the word "Loading"); an empty list
 // reads "No order minimums are stored."
-// ([data-testid="suppliers-minimums-empty"]); a failed or
-// malformed answer — anything but an array, or an array carrying a
-// malformed row — reads "Order minimums could not be loaded."
-// ([data-testid="suppliers-minimums-error"]) and renders no rows.
+// ([data-testid="suppliers-minimums-empty"]); a failed read,
+// whatever its status, reads the "Couldn't load the order
+// minimums" line Shared.loadErrorText writes, with the read's own
+// message when there is one, in
+// ([data-testid="suppliers-minimums-error"]), beside a Retry
+// ([data-testid="suppliers-minimums-retry"]) that re-reads the
+// list; a malformed answer — anything but an array, or an array
+// carrying a malformed row — reads the line without one; both
+// render no rows.
 // Whether the viewer is an admin is read from GET /api/auth/me's
 // roles exactly as app/js/buffers.js reads it: an unknown or failed
 // read fails closed.
@@ -79,9 +84,14 @@
 // remove answer that lands after sign-out is dropped, and the screen
 // sends no other POST, PUT or DELETE. If the minimums list read
 // fails but the suppliers read succeeds, the admin form stays
-// enabled; a failed suppliers read shows "Suppliers could not be
-// loaded." in the form, with no select and no button. Every value
-// is inserted as text, never as markup.
+// enabled; a failed suppliers read, whatever its status, shows the
+// "Couldn't load the suppliers" line Shared.loadErrorText writes,
+// with the read's own message when there is one, in the form
+// beside a Retry
+// ([data-testid="suppliers-minimum-suppliers-retry"]) that re-reads
+// the suppliers, with no select and no button; a malformed answer —
+// anything but a list — shows the line without one. Every value is
+// inserted as text, never as markup.
 (function (global) {
   'use strict';
 
@@ -90,9 +100,13 @@
   var ME_PATH = '/api/auth/me';
 
   var EM_DASH = '\u2014';
-  var MIN_GENERIC_ERROR = 'Order minimums could not be loaded.';
+  // The thing the minimums read's line names; Shared.loadErrorText
+  // writes the line.
+  var MIN_LOAD_WHAT = 'the order minimums';
   var MIN_EMPTY_NOTE = 'No order minimums are stored.';
-  var SUPPLIERS_GENERIC_ERROR = 'Suppliers could not be loaded.';
+  // The thing the suppliers read's line names; Shared.loadErrorText
+  // writes the line.
+  var SUPPLIERS_LOAD_WHAT = 'the suppliers';
   var MIN_INVALID_MESSAGE = 'Choose a supplier and an amount above 0.';
   var MIN_SAVE_FAILED = 'The minimum could not be saved.';
   var MIN_REMOVE_FAILED = 'The minimum could not be removed.';
@@ -319,7 +333,7 @@
         minState.loading = false;
         if (!minimumsAnswerValid(payload)) {
           minState.answer = null;
-          minState.error = { status: 0, message: MIN_GENERIC_ERROR };
+          minState.error = { status: 0, message: global.Shared.loadErrorText(MIN_LOAD_WHAT, null) };
         } else {
           minState.answer = payload;
         }
@@ -333,7 +347,7 @@
         minState.answer = null;
         minState.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: MIN_GENERIC_ERROR,
+          message: global.Shared.loadErrorText(MIN_LOAD_WHAT, error),
         };
         render();
       }
@@ -361,7 +375,7 @@
           suppliersState.answer = null;
           suppliersState.error = {
             status: 0,
-            message: SUPPLIERS_GENERIC_ERROR,
+            message: global.Shared.loadErrorText(SUPPLIERS_LOAD_WHAT, null),
           };
         } else {
           suppliersState.answer = payload;
@@ -382,7 +396,7 @@
         suppliersState.answer = null;
         suppliersState.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: SUPPLIERS_GENERIC_ERROR,
+          message: global.Shared.loadErrorText(SUPPLIERS_LOAD_WHAT, error),
         };
         render();
       }
@@ -434,8 +448,10 @@
     } else if (minState.error) {
       inner =
         '<p class="sp-minimums-error" role="alert" data-testid="suppliers-minimums-error">' +
-        esc(MIN_GENERIC_ERROR) +
-        '</p>';
+        esc(minState.error.message) +
+        '</p>' +
+        '<button type="button" class="btn btn-secondary sp-minimums-retry"' +
+        ' data-testid="suppliers-minimums-retry">Retry</button>';
     } else if (!minState.answer || minState.answer.length === 0) {
       inner =
         '<p class="sp-minimums-empty" data-testid="suppliers-minimums-empty">' +
@@ -525,8 +541,10 @@
         '<form class="sp-minimums-form" data-testid="suppliers-minimum-form" novalidate>' +
         '<p class="sp-minimums-message is-error" role="alert"' +
         ' data-testid="suppliers-minimum-message">' +
-        esc(SUPPLIERS_GENERIC_ERROR) +
+        esc(suppliersState.error.message) +
         '</p>' +
+        '<button type="button" class="btn btn-secondary sp-minimums-suppliers-retry"' +
+        ' data-testid="suppliers-minimum-suppliers-retry">Retry</button>' +
         '</form>'
       );
     }
@@ -618,6 +636,14 @@
   function onRootClick(event) {
     var target = event.target;
     if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="suppliers-minimums-retry"]')) {
+      loadMinimums(); // the list's own re-read, and nothing else
+      return;
+    }
+    if (target.closest('[data-testid="suppliers-minimum-suppliers-retry"]')) {
+      loadSuppliers(); // the suppliers' own re-read, and nothing else
       return;
     }
     if (target.closest('[data-testid="suppliers-minimum-remove"]')) {

@@ -718,6 +718,8 @@ code is the authority for details.
   stop when the server's message already ends in punctuation (#2061).
 - The S&OP review and Across ERPs screens' load error now carries the server's message and a Retry
   button (#2063).
+- The Order plan and Expedite screens' load-error lines now include the server's message when the read
+  fails, instead of a generic message (#2064).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -20,10 +20,11 @@
 // colour tokens), Late, Avg days late, Max days late (an em dash
 // when null), Avg lead time (d, one decimal), P90 lead time (d) and
 // Last receipt. With no suppliers the screen reads "No receipts in
-// this window."; a 422 shows the server's detail inline with a
-// Retry, any other failure "Supplier performance could not be
-// loaded." with a Retry. Every API value is escaped; at 390x844 the
-// page does not scroll sideways.
+// this window."; a failed read — the 422 included — shows the
+// "Couldn't load supplier performance" line Shared.loadErrorText
+// writes, with the read's own message when there is one, with a
+// Retry. Every API value is escaped; at 390x844 the page does not
+// scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route. The mocked performance answer has
@@ -481,21 +482,23 @@ test('issue605 freeform', async ({ page }) => {
   await expect(rows).toHaveCount(3);
   expect(pageErrors).toEqual([]);
 
-  // --- a 422: the server's detail inline, with a Retry ----------------
+  // --- a 422: the load line with the server's detail, a Retry -------
   ctrl.suppliersNext = {
     status: 422,
     json: { detail: 'window_days must be between 1 and 1825' },
   };
   await windowSelect.selectOption({ label: 'Last 365 days' });
-  await expect(errorMsg).toHaveText('window_days must be between 1 and 1825');
+  await expect(errorMsg).toHaveText(
+    'Couldn\u2019t load supplier performance: window_days must be between 1 and 1825.',
+  );
   await expect(retry).toBeVisible();
   await expect(table).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- any other failure: the generic message, with a Retry -----------
+  // --- any other failure: the load line with the read's message ------
   ctrl.suppliersNext = { status: 500, json: { detail: 'internal boom' } };
   await retry.click();
-  await expect(errorMsg).toHaveText('Supplier performance could not be loaded.');
+  await expect(errorMsg).toHaveText('Couldn\u2019t load supplier performance: internal boom.');
   await expect(retry).toBeVisible();
 
   // --- Retry recovers --------------------------------------------------

@@ -18,11 +18,14 @@
 // gets a leading ▼ marker and the risk colour tokens), Late, Avg
 // days late, Max days late (an em dash when null), Avg lead time (d,
 // one decimal), P90 lead time (d) and Last receipt. With no suppliers
-// an empty note shows ("No receipts in this window."); a 422 shows
-// the server's detail inline with a Retry; any other failure shows
-// "Supplier performance could not be loaded." with a Retry. Every
-// API value is inserted as text, never as markup. Sign-out resets
-// the view to its first-load state.
+// an empty note shows ("No receipts in this window."); a failed
+// read, whatever its status, shows the "Couldn't load supplier
+// performance" line Shared.loadErrorText writes, with the read's
+// own message when there is one; a malformed answer — anything but
+// an object carrying a suppliers array — shows the line without
+// one. Each shows a Retry. Every API value is inserted as text,
+// never as markup. Sign-out resets the view to its first-load
+// state.
 //
 // The "Supplier terms" section, below the second sources, is the
 // terms panel's section (app/js/suppliers-terms.js; see "Panels"
@@ -71,7 +74,9 @@
   var APP_ID = 'app';
 
   var EM_DASH = '\u2014';
-  var GENERIC_ERROR = 'Supplier performance could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line.
+  var LOAD_WHAT = 'supplier performance';
   var EMPTY_NOTE = 'No receipts in this window.';
   var NO_PROMISED = 'No promised dates';
 
@@ -183,7 +188,7 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = { status: 0, message: global.Shared.loadErrorText(LOAD_WHAT, null) };
         } else {
           state.data = payload;
         }
@@ -195,18 +200,7 @@
         }
         state.loading = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        if (status === 422) {
-          // The server's detail, when it carries one.
-          state.error = {
-            status: status,
-            message:
-              error && typeof error.message === 'string' && error.message !== ''
-                ? error.message
-                : GENERIC_ERROR,
-          };
-        } else {
-          state.error = { status: status, message: GENERIC_ERROR };
-        }
+        state.error = { status: status, message: global.Shared.loadErrorText(LOAD_WHAT, error) };
         render();
       }
     );

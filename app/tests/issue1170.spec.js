@@ -20,8 +20,10 @@
 // ("2026-11-12 by admin1": the first ten characters of updated_at,
 // " by " and updated_by). While the list read is out a short
 // skeleton shows (never the word "Loading"); an empty list reads
-// "No order minimums are stored."; a failed or malformed answer reads
-// "Order minimums could not be loaded.".
+// "No order minimums are stored."; a failed read, whatever its
+// status, reads the "Couldn't load the order minimums" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one; a malformed answer reads the line without one.
 //
 // An admin, and only an admin, sees the save form below the table
 // ([data-testid="suppliers-minimum-form"]) — the supplier select
@@ -740,7 +742,9 @@ test('issue1170 freeform', async ({ page }) => {
   await page.click('.nav-btn[data-view="overview"]');
   await page.click('.nav-btn[data-view="suppliers"]');
   await expect.poll(() => ctrl.minGets).toBe(minGetsBeforeFail + 1);
-  await expect(listError).toHaveText('Order minimums could not be loaded.');
+  await expect(listError).toHaveText(
+    'Couldn\u2019t load the order minimums: simulated outage.',
+  );
   await expect(table).toHaveCount(0);
   await expect(rows).toHaveCount(0);
   // The minimums read failed but the suppliers read succeeded: the

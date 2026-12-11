@@ -669,10 +669,12 @@
 
   // The inline message under a row after a failed change or reset: the
   // response's detail when an HTTP error answer carried one — api.js
-  // puts a string detail into error.message verbatim and any other
-  // detail as its JSON — the fixed message otherwise: an HTTP answer
-  // without a detail (api.js' "Request failed (<status>)"), a 200 whose
-  // body is not the setting entry, or no HTTP answer at all.
+  // puts a detail into error.message as text: a string as it is, a
+  // validation list as <field>: <message> entries, an object's
+  // message, anything else as its JSON — the fixed message otherwise:
+  // an HTTP answer without a detail (api.js' "Request failed
+  // (<status>)"), a 200 whose body is not the setting entry, or no
+  // HTTP answer at all.
   function changeErrorMessage(error) {
     var normalized = normalizeRequestError(error);
     if (

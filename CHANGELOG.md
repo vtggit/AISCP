@@ -716,6 +716,8 @@ code is the authority for details.
 - The Scenario view's saved-scenarios control is now in its own module, loaded before the view (#2044).
 - The Overview and Work queue's failed-read error lines now share one format that avoids a doubled full
   stop when the server's message already ends in punctuation (#2061).
+- The S&OP review and Across ERPs screens' load error now carries the server's message and a Retry
+  button (#2063).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

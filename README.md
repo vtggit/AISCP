@@ -240,6 +240,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   reads how many of the sign-offs compared with a proposal were signed while proposed, or that
   none have been compared yet; a failed read or an unusable body leaves the line out
   (`app/js/sop.js`).
+- A failed S&OP review read, or an answer that is not an object, shows the "Couldn't load the S&OP
+  review" line with the read's own message when there is one, in place of the figures, and a Retry
+  button that re-reads the review (`app/js/sop.js`).
 
 ### Supply planning
 

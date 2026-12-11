@@ -36,6 +36,14 @@ input {
   outline-offset: 2px;
 }
 
+/* The focus ring on the sidebar's dark ground: the pale accent
+   (#E0E9FD) carries 13:1 contrast against the sidebar, where the
+   accent carries only 2.4:1. The rule holds at every width, so the
+   top bar has it too. */
+.sidebar :focus-visible {
+  outline-color: var(--color-accent-pale);
+}
+
 /* ------------------------------------------------------------------ */
 /* Sign-in screen                                                      */
 /* ------------------------------------------------------------------ */

@@ -57,9 +57,10 @@
 // the fill rate the point's expected_fill_rate as a percent with two
 // decimals (0.9979 reads 99.79%) — an em dash when the field is
 // null, missing or not a number between 0 and 1. The row whose point
-// is current carries the class is-current and reads "(now)" after its
-// level. A class whose fill_rate_item_sites is a whole number below
-// its item-sites gains, under its heading, the note
+// is current carries the class is-current, aria-current="true", and
+// reads "(now)" after its level. A class whose fill_rate_item_sites
+// is a whole number below its item-sites gains, under its heading,
+// the note
 // ([data-testid="service-curve-fill-note"]) reading "Fill rate from
 // <fill_rate_item_sites> of <item_sites> item-sites with an order
 // quantity."; a class where they are equal, or where the field is
@@ -588,15 +589,18 @@
   }
 
   // One point's row: the level as a percent ("(now)" after it on the
-  // current point, whose row carries is-current), the safety stock as
-  // whole units, the value and the yearly holding cost as dollars, the
-  // extra cost the delta with its sign and the expected fill rate as
-  // a percent with two decimals (an em dash when it is not a number
-  // between 0 and 1).
+  // current point, whose row carries is-current and
+  // aria-current="true"), the safety stock as whole units, the value
+  // and the yearly holding cost as dollars, the extra cost the delta
+  // with its sign and the expected fill rate as a percent with two
+  // decimals (an em dash when it is not a number between 0 and 1).
   function renderCurvePoint(point) {
     var isCurrent = point.current === true;
     var row = el('tr', isCurrent ? 'service-curve-row is-current' : 'service-curve-row');
     row.setAttribute('data-testid', 'service-curve-point');
+    if (isCurrent) {
+      row.setAttribute('aria-current', 'true');
+    }
     row.appendChild(
       el('td', 'service-curve-level', formatPercent(point.level) + (isCurrent ? ' (now)' : ''))
     );

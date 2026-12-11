@@ -478,6 +478,7 @@ code is the authority for details.
 - An end-to-end test of the DDMRP buffer journey on the real backend: designating a buffer, planning
   and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
   Exceptions inbox verified at each step (#1959).
+- The Demand view shows "Loading signals…" while the signals are read (#2046).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

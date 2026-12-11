@@ -329,6 +329,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   each exception was first seen, and an admin can acknowledge or snooze one; with
   `include_proposal=true`, a row can carry a `proposal` naming the current stockout decision
   that already answers it, or null when nothing answers it (`backend/app/api/exceptions.py`).
+- When the list read fails or answers something that is not a list of rows, the screen shows
+  a load-error block in place of the table, with the couldn't-load line, the read's message
+  when there is one, and a Retry button that re-reads the list.
 - A forecast bias row measures the item-site's effective forecast one period ahead over its
   latest forecast periods, at least 30 days apart (6 by default, the system setting
   `exceptions.forecast_bias_periods`), and its detail counts those periods

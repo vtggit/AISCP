@@ -207,6 +207,8 @@ code is the authority for details.
   limits, with high severity when any failed (#1669).
 - One exceptions call now builds the DDMRP plan once per date, so its DDMRP source and the supply
   plan's buffer read answer from one plan build (#1680).
+- The Exceptions view's load error now shows the server's message and a Retry button that re-reads the
+  list (#2062).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

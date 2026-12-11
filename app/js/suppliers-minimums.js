@@ -572,7 +572,8 @@
     return (
       '<form class="sp-minimums-form" data-testid="suppliers-minimum-form" novalidate>' +
       '<div class="sp-minimums-controls">' +
-      '<select class="sp-minimums-supplier-select" data-testid="suppliers-minimum-supplier">' +
+      '<select class="sp-minimums-supplier-select"' +
+      ' data-testid="suppliers-minimum-supplier" aria-label="Supplier">' +
       options.join('') +
       '</select>' +
       '<input class="sp-minimums-amount-input" data-testid="suppliers-minimum-amount"' +

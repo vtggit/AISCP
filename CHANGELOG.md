@@ -338,6 +338,8 @@ code is the authority for details.
   and the ten item-sites with the most demand (#1394).
 - The Demand screen now pages through the one-period-ahead accuracy read, so its realised figures
   include the item-sites from every page it reads (#1778).
+- The Demand view's override form's Cancel and every Override and Withdraw button are now disabled
+  while a save or withdrawal is in flight, and a click on one does nothing (#2047).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

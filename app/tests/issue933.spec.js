@@ -15,8 +15,8 @@
 // the answer's order — Month, Signed by (actor_name, else actor),
 // Date (the date of created_at), Note (an em dash when null) and a
 // "View figures" button ([data-testid="sop-history-view"]); an empty
-// answer reads "No sign-offs yet.", and a failed list fetch shows
-// "Sign-offs could not be loaded." in
+// answer reads "No sign-offs yet.", and a failed list read shows
+// "Couldn't load the sign-offs: Service Unavailable." in
 // [data-testid="sop-history-error"] with the review above unchanged.
 //
 // "View figures" sends GET /api/sop/signoffs/{id} once and shows the
@@ -27,8 +27,8 @@
 // code, so the two cannot drift apart. "Close"
 // ([data-testid="sop-history-close"]) hides the block; choosing
 // another row replaces it, a request-sequence guard renders only the
-// newest choice, and a failure shows "These figures could not be
-// loaded." inside the block. The block is read-only (no sign-off
+// newest choice, and a failure shows "Couldn't load these figures:
+// Service Unavailable." inside the block. The block is read-only (no sign-off
 // control), never changes the review above, its status line or its
 // chosen horizon, and a review refresh never changes the block; a
 // stored figure missing a field the renderer reads shows an em dash,
@@ -604,7 +604,7 @@ test('issue933 freeform', async ({ page }) => {
   ctrl.signoffDetailOverride = { '1': { status: 503, json: { detail: 'Service Unavailable' } } };
   await viewButtons.nth(1).click();
   await expect.poll(() => ctrl.signoffDetailGets.length).toBe(2);
-  await expect(figuresError).toHaveText('These figures could not be loaded.');
+  await expect(figuresError).toHaveText('Couldn\u2019t load these figures: Service Unavailable.');
   await expect(figuresTable).toHaveCount(0);
   await expect(figuresTitle).toHaveText('Figures as signed on 2026-10-05 by admin1');
   expect(pageErrors).toEqual([]);
@@ -737,7 +737,7 @@ test('issue933 freeform', async ({ page }) => {
   ctrl.signoffListAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await showButton.click();
   await expect.poll(() => ctrl.signoffListGets).toBe(4);
-  await expect(listError).toHaveText('Sign-offs could not be loaded.');
+  await expect(listError).toHaveText('Couldn\u2019t load the sign-offs: Service Unavailable.');
   await expect(listTable).toHaveCount(0);
   await expect(statusLine).toHaveText('Review month 2026-11 \u00b7 as of 2026-11-02');
   await expect(reviewRow('Total spend').locator('td').nth(0)).toHaveText('$999,999');

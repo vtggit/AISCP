@@ -45,14 +45,16 @@
 //     "No forecast accuracy yet" and the month table headed by
 //     2026-09 and 2026-10; Close hides the block; View figures on
 //     the second row reads sign-off 5, whose block is headed
-//     "Figures as signed on 2026-09-03 by kim" and reads "These
-//     figures could not be loaded."; signing the review month off
+//     "Figures as signed on 2026-09-03 by kim" and reads "Couldn't
+//     load these figures: Internal Server Error."; signing the
+//     review month off
 //     with the note "Looks right" posts once and reads the review
 //     again, reads the list again, and the list's first row is the
 //     new sign-off; with the list read failing, Refresh sign-offs
-//     shows "Sign-offs could not be loaded.", and the month table
-//     still shows; window.Sop.reset() brings the section back to
-//     its first state, and window.Sop.activate() then reads the
+//     shows "Couldn't load the sign-offs: Internal Server Error.",
+//     and the month table still shows; window.Sop.reset() brings
+//     the section back to its first state, and window.Sop.activate()
+//     then reads the
 //     review again and sends no list read; the page raises no
 //     error;
 //   * without it: a second page aborts its request for
@@ -338,7 +340,7 @@ test('issue1922 freeform', async ({ page, browser }) => {
     'Figures as signed on 2026-09-03 by kim',
   );
   await expect(figuresBlock.locator('[data-testid="sop-history-figures-error"]')).toHaveText(
-    'These figures could not be loaded.',
+    'Couldn\u2019t load these figures: Internal Server Error.',
   );
   await section.locator('[data-testid="sop-history-close"]').click();
   await expect(figuresBlock).toHaveCount(0);
@@ -364,7 +366,7 @@ test('issue1922 freeform', async ({ page, browser }) => {
   api.listAnswer = 'error';
   await showButton.click();
   await expect(section.locator('[data-testid="sop-history-error"]')).toHaveText(
-    'Sign-offs could not be loaded.',
+    'Couldn\u2019t load the sign-offs: Internal Server Error.',
   );
   await expect(page.locator('[data-testid="sop-table"]')).toBeVisible();
 

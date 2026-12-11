@@ -760,7 +760,9 @@ test('issue263 freeform', async ({ page }) => {
   await revisitLog(page);
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator('.log-error')).toBeVisible();
-  await expect(page.locator('.log-error-msg')).toHaveText(ERROR_DETAIL);
+  await expect(page.locator('.log-error-msg')).toHaveText(
+    'Couldn\u2019t load the decision log: ' + ERROR_DETAIL,
+  );
   await expect(page.locator('#log-retry')).toBeVisible();
   expect(await page.locator('.log-table').count()).toBe(0);
   const getsBeforeRetry = api.decisionGets.length;

@@ -48,8 +48,11 @@
 // fetch's is ignored (a request sequence guard), so only the latest
 // fetch's answer is rendered. Before any successful load — and on a
 // load that returns no groups — an empty note shows; a failed load (or
-// a malformed, non-object payload) shows an inline error with a Retry
-// that re-fetches the current months.
+// a malformed, non-object payload) shows an inline error with a
+// Retry that re-fetches the current months, the line
+// Shared.loadErrorText writes from "the projection" and the read's
+// own message when it carries one — a malformed answer, which
+// carries no message, reads "Couldn't load the projection."
 //
 // The scenario control ([data-testid="aggregate-scenario"], "Baseline"
 // by default) offers one option per saved scenario, in the order
@@ -122,6 +125,9 @@
 
   var PROJECTION_PATH = '/api/aggregate/projection';
   var SCENARIOS_PATH = '/api/scenarios';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the projection';
   var EM_DASH = '\u2014';
   var ARROW_DOWN = '\u25bc'; // \u25bc the shortfall marker
   var ARROW_UP = '\u25b2'; // \u25b2 the excess marker
@@ -694,7 +700,10 @@
           // inline error with its Retry, never the empty note.
           state.groups = null;
           state.loading = false;
-          state.error = { status: 0, message: 'The projection could not be loaded.' };
+          state.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(LOAD_WHAT, null),
+          };
           render();
           return;
         }
@@ -713,7 +722,7 @@
         state.groups = null;
         state.error = {
           status: error && isNumber(error.status) ? error.status : 0,
-          message: error && error.message ? error.message : 'The projection could not be loaded.',
+          message: global.Shared.loadErrorText(LOAD_WHAT, error),
         };
         render();
       }

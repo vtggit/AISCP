@@ -78,9 +78,13 @@
 // message in the form ([data-testid="override-error"] or
 // [data-testid="withdraw-error"], role="alert") and the form stays
 // open with what was typed; the send button is disabled while a
-// request is out, so a double click sends one request. A save or
-// withdrawal response that arrives after another item-site has been
-// chosen changes nothing on screen.
+// request is out, so a double click sends one request. While a save
+// or a withdrawal is out, the open form's Cancel and every Override
+// and Withdraw button are disabled as well, and a click on one does
+// nothing, because the request cannot be called back and its answer
+// must land in the form that sent it. A save or withdrawal response
+// that arrives after another item-site has been chosen changes
+// nothing on screen.
 //
 // The chosen item-site's stored overrides (GET /api/forecast/overrides
 // with the row's item_code and site_code, limit 200) go out with each
@@ -255,12 +259,24 @@
 
   /* ------------------------------ render ------------------------------ */
 
+  // A save or a withdrawal request is out: the open override form's
+  // save (state.sendingOverride) or the open withdrawal form's
+  // withdrawal (state.sendingWithdraw). While one is out, the open
+  // form's Cancel and every Override and Withdraw button are
+  // disabled, and a click on one does nothing: the request cannot be
+  // called back, and its answer must land in the form that sent it.
+  function writeOut() {
+    return !!state.sendingOverride || !!state.sendingWithdraw;
+  }
+
   // The period row's "Override" button (admin only): it opens the
   // override form under its row.
   function overrideButtonHtml(bucket) {
     return (
       '<button type="button" class="d-ovr-btn" data-testid="override-open" ' +
-      'data-period-start="' + esc(String(bucket.bucket_start)) + '">Override</button>'
+      'data-period-start="' + esc(String(bucket.bucket_start)) + '"' +
+      (writeOut() ? ' disabled' : '') +
+      '>Override</button>'
     );
   }
 
@@ -293,7 +309,8 @@
             '<div class="d-ovr-actions">' +
               '<button type="button" class="btn btn-primary" data-testid="override-save"' +
                 (overrideSendDisabled() ? ' disabled' : '') + '>Save</button>' +
-              '<button type="button" class="btn btn-secondary" data-testid="override-cancel">Cancel</button>' +
+              '<button type="button" class="btn btn-secondary" data-testid="override-cancel"' +
+                (writeOut() ? ' disabled' : '') + '>Cancel</button>' +
             '</div>' +
           '</div>' +
         '</td>' +
@@ -388,7 +405,8 @@
           ? '<div class="d-ovr-foot">' +
               (withdrawable
                 ? '<button type="button" class="d-ovr-btn" data-testid="override-withdraw" ' +
-                  'data-override-id="' + esc(row.id == null ? '' : String(row.id)) + '">Withdraw</button>'
+                  'data-override-id="' + esc(row.id == null ? '' : String(row.id)) + '"' +
+                  (writeOut() ? ' disabled' : '') + '>Withdraw</button>'
                 : '') +
               (state.openWithdraw === (row.id == null ? '' : String(row.id))
                 ? withdrawFormHtml()
@@ -417,7 +435,8 @@
         '<div class="d-ovr-actions">' +
           '<button type="button" class="btn btn-primary" data-testid="withdraw-save"' +
             (withdrawSendDisabled() ? ' disabled' : '') + '>Withdraw</button>' +
-          '<button type="button" class="btn btn-secondary" data-testid="withdraw-cancel">Cancel</button>' +
+          '<button type="button" class="btn btn-secondary" data-testid="withdraw-cancel"' +
+            (writeOut() ? ' disabled' : '') + '>Cancel</button>' +
         '</div>' +
       '</div>'
     );
@@ -492,9 +511,11 @@
   // Open the override form under one period row. One form is open at
   // a time: opening it closes any open withdrawal form. The quantity
   // starts at the period's effective quantity, or its statistical
-  // quantity when nothing is overridden.
+  // quantity when nothing is overridden. It waits while a save or a
+  // withdrawal is out: the request cannot be called back, and its
+  // answer must land in the form that sent it.
   function openOverrideForm(period) {
-    if (state.admin !== true || !state.detail || period == null) {
+    if (state.admin !== true || writeOut() || !state.detail || period == null) {
       return;
     }
     var bucket = bucketForPeriod(period);
@@ -511,9 +532,11 @@
   }
 
   // Open the withdrawal form under one stored row. One form is open
-  // at a time: opening it closes any open override form.
+  // at a time: opening it closes any open override form. It waits
+  // while a save or a withdrawal is out: the request cannot be
+  // called back, and its answer must land in the form that sent it.
   function openWithdrawForm(id) {
-    if (state.admin !== true || id == null) {
+    if (state.admin !== true || writeOut() || id == null) {
       return;
     }
     var rows = Array.isArray(state.overrides) ? state.overrides : [];
@@ -719,30 +742,39 @@
       return false;
     }
     // The admin override form: open it under a period row, cancel it
-    // with nothing sent, save it.
+    // with nothing sent, save it. The cancel waits while a save or a
+    // withdrawal is out: the request cannot be called back, and its
+    // answer must land in the form that sent it.
     var overrideOpen = target.closest('[data-testid="override-open"]');
     if (overrideOpen) {
       openOverrideForm(overrideOpen.getAttribute('data-period-start'));
       return true;
     }
     if (target.closest('[data-testid="override-cancel"]')) {
-      closeOpenForms();
-      render();
+      if (!writeOut()) {
+        closeOpenForms();
+        render();
+      }
       return true;
     }
     if (target.closest('[data-testid="override-save"]')) {
       submitOverride();
       return true;
     }
-    // The admin withdrawal form, opened under a stored row.
+    // The admin withdrawal form, opened under a stored row. The
+    // cancel waits while a save or a withdrawal is out: the request
+    // cannot be called back, and its answer must land in the form
+    // that sent it.
     var withdrawOpen = target.closest('[data-testid="override-withdraw"]');
     if (withdrawOpen) {
       openWithdrawForm(withdrawOpen.getAttribute('data-override-id'));
       return true;
     }
     if (target.closest('[data-testid="withdraw-cancel"]')) {
-      closeOpenForms();
-      render();
+      if (!writeOut()) {
+        closeOpenForms();
+        render();
+      }
       return true;
     }
     if (target.closest('[data-testid="withdraw-save"]')) {

@@ -309,6 +309,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Buffers screen's Add buffer and Planned adjustments add forms keep their typed values in
   state across redraws, so a rebuild before saving re-types them; a successful add clears the
   Add buffer form (`app/js/buffers.js`, `app/js/buffers-adjustments.js`).
+- The Buffers view keeps the scroll region's top and the table region's sideways scroll, and
+  the focused control's name and a text field's caret, across redraws; a pressed filter chip
+  moves the region back to its top, and sign-out forgets the place (`app/js/buffers.js`).
 
 ### Exceptions
 
@@ -533,7 +536,9 @@ views are:
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
   performance; the Add buffer and planned adjustment forms keep their typed values across
-  rebuilds.
+  rebuilds. A redraw keeps the scroll positions and the focused control, including a text
+  field's caret, with a pressed filter chip moving the table to the top and sign-out
+  resetting the place.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

@@ -486,6 +486,8 @@ code is the authority for details.
   and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
   Exceptions inbox verified at each step (#1959).
 - The Demand view shows "Loading signals…" while the signals are read (#2046).
+- The Suppliers view's supplier risk, second sources and supplier terms load errors now carry the
+  server's message, each beside a Retry that re-reads the section (#2072).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

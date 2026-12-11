@@ -178,7 +178,8 @@
     }
     var inner =
       '<div class="sp-terms-controls">' +
-      '<select class="sp-terms-supplier" data-testid="suppliers-terms-supplier">' +
+      '<select class="sp-terms-supplier"' +
+      ' data-testid="suppliers-terms-supplier" aria-label="Supplier">' +
         optionHtml.join('') +
       '</select>' +
       '<button type="button" class="btn btn-primary" data-testid="suppliers-terms-show">Show terms</button>' +

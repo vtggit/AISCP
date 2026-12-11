@@ -36,9 +36,13 @@
 // thousands separators), "Reason" and "Added by". An empty answer
 // reads "No demand signals.", and when the answer has 200 rows
 // [data-testid="sop-signals-more"] reads "Showing the first 200
-// demand signals." A failed fetch shows "Demand signals could not
-// be loaded." in [data-testid="sop-signals-error"] and leaves the
-// rest of the screen unchanged. The section is read-only: it adds
+// demand signals." A failed read — whatever its status — or an
+// answer that is not a list, shows the "Couldn't load the demand
+// signals" line Shared.loadErrorText writes, with the read's own
+// message when there is one, in [data-testid="sop-signals-error"]
+// with a Retry button ([data-testid="sop-signals-retry"]) right
+// after the line that sends the signals again, and leaves the rest
+// of the screen unchanged. The section is read-only: it adds
 // and withdraws nothing, those controls stay on the Demand screen.
 // The answer, the error and the pending flag live in module state
 // and survive a re-render; sign-out clears them, and an answer
@@ -58,7 +62,9 @@
   var SIGNALS_SHOW = 'Show demand signals';
   var SIGNALS_REFRESH = 'Refresh demand signals';
   var SIGNALS_EMPTY = 'No demand signals.';
-  var SIGNALS_ERROR = 'Demand signals could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var SIGNALS_LOAD_WHAT = 'the demand signals';
   var SIGNALS_MORE = 'Showing the first ' + SIGNALS_LIMIT + ' demand signals.';
   var SIGNAL_KINDS = { promotion: 'Promotion', deal: 'Deal', event: 'Event' };
 
@@ -119,16 +125,16 @@
           state.signalsRows = payload;
           state.signalsLoaded = true;
         } else {
-          state.signalsError = SIGNALS_ERROR;
+          state.signalsError = global.Shared.loadErrorText(SIGNALS_LOAD_WHAT, null);
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== signalsSeq) {
           return;
         }
         state.signalsPending = false;
-        state.signalsError = SIGNALS_ERROR;
+        state.signalsError = global.Shared.loadErrorText(SIGNALS_LOAD_WHAT, error);
         render();
       }
     );
@@ -196,8 +202,9 @@
     var label = state.signalsLoaded ? SIGNALS_REFRESH : SIGNALS_SHOW;
     var disabled = state.signalsPending ? ' disabled' : '';
     var error = state.signalsError
-      ? '<p class="sop-signals-error" data-testid="sop-signals-error">' +
-        esc(SIGNALS_ERROR) + '</p>'
+      ? '<p class="sop-signals-error" role="alert" data-testid="sop-signals-error">' +
+        esc(state.signalsError) + '</p>' +
+        '<button type="button" class="btn btn-secondary sop-signals-retry" data-testid="sop-signals-retry">Retry</button>'
       : '';
     var content;
     if (!state.signalsRows) {
@@ -292,15 +299,21 @@
 
   /* ------------------------------- events ------------------------------ */
 
-  // The section's own click on the host's root element: the
-  // Show/Refresh button's branch, unchanged, after the guard on the
-  // event's target.
+  // The section's own click on the host's root element, after the
+  // guard on the event's target: the Show/Refresh button's branch,
+  // unchanged, then the Retry button's branch, which re-sends the
+  // signals after a failed read.
   function onRootClick(event) {
     var target = event.target;
     if (!target || typeof target.closest !== 'function') {
       return;
     }
     if (target.closest('[data-testid="sop-signals-show"]')) {
+      loadSignals();
+      return;
+    }
+    if (target.closest('[data-testid="sop-signals-retry"]')) {
+      // The Retry: the failed signals, sent again.
       loadSignals();
       return;
     }

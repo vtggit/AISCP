@@ -32,10 +32,11 @@
 // of <scenarios_total> saved scenarios."; with no scenarios,
 // [data-testid="sop-scenarios-empty"] reads "No saved scenarios
 // yet. Save one on the Scenario screen." (the "Scenario screen"
-// linking #/scenario) and the Plan row is not shown. A failed fetch
-// shows "The comparison could not be loaded." in
-// [data-testid="sop-scenarios-error"] and leaves the review and any
-// earlier comparison unchanged. The answer, the error and the
+// linking #/scenario) and the Plan row is not shown. The 503 step's
+// failed fetch shows "Couldn't load the scenario comparison: Service
+// Unavailable." in [data-testid="sop-scenarios-error"] and leaves
+// the review and any earlier comparison unchanged. The answer, the
+// error and the
 // pending flag live in module state and survive a re-render;
 // sign-out clears them, and an answer arriving after sign-out is
 // discarded. Every API value is rendered as text, the table scrolls
@@ -595,7 +596,9 @@ test('issue945 freeform', async ({ page }) => {
   ctrl.scenAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await scenariosShow.click();
   await expect.poll(() => ctrl.scenGets).toBe(scenGetsBeforeFail + 1);
-  await expect(scenariosError).toHaveText('The comparison could not be loaded.');
+  await expect(scenariosError).toHaveText(
+    'Couldn\u2019t load the scenario comparison: Service Unavailable.',
+  );
   // The earlier comparison stays ...
   await expect(scenariosTable).toHaveCount(1);
   await expect(scenariosHeading).toHaveText('Over 3 months, compared with the plan');

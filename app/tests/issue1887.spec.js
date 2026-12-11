@@ -55,8 +55,9 @@
 //     heading reads "Over 6 months, compared with the plan"; with
 //     no scenarios, Refresh shows "No saved scenarios yet. Save
 //     one on the Scenario screen." and no table; with a 500,
-//     Refresh shows "The comparison could not be loaded.", and the
-//     month table still shows; with the reads held, Refresh
+//     Refresh shows "Couldn't load the scenario comparison: Internal
+//     Server Error.", and the month table still shows; with the
+//     reads held, Refresh
 //     disables the button; window.Sop.reset() brings the section
 //     back to its first state: the button is enabled and reads
 //     "Compare saved scenarios", with no error and no empty note;
@@ -470,12 +471,15 @@ test('issue1887 freeform', async ({ page }) => {
   await expect(emptyNote).toHaveText('No saved scenarios yet. Save one on the Scenario screen.');
   await expect(table).toHaveCount(0);
 
-  // With a 500, Refresh shows "The comparison could not be
-  // loaded.", and the month table still shows.
+  // With a 500, Refresh shows "Couldn't load the scenario
+  // comparison: Internal Server Error.", and the month table still
+  // shows.
   api.scenariosAnswer = 'error';
   await show.click();
   await expect.poll(() => api.scenariosGets.length).toBe(4);
-  await expect(errorNote).toHaveText('The comparison could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the scenario comparison: Internal Server Error.',
+  );
   await expect(monthTable).toBeVisible();
 
   // With the reads held, Refresh disables the button.

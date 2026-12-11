@@ -543,11 +543,11 @@
   }
 
   function showError(regionId, error) {
-    var detail = error && typeof error.message === 'string' ? error.message : '';
     regionEls[regionId].innerHTML =
       '<div class="ov-error" role="alert">' +
-        '<p class="ov-error-msg">Couldn\u2019t load ' + REGION_LABELS[regionId] +
-          (detail ? ': ' + esc(detail) : '') + '.</p>' +
+        '<p class="ov-error-msg">' +
+          esc(window.Shared.loadErrorText(REGION_LABELS[regionId], error)) +
+        '</p>' +
         '<button type="button" class="btn btn-secondary ov-retry">Retry</button>' +
       '</div>';
     regionEls[regionId]

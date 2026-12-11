@@ -1097,8 +1097,9 @@
     if (!state.loading && state.loadError) {
       return (
         '<div class="q-error" role="alert">' +
-          '<p class="q-error-msg">Couldn\u2019t load the work queue' +
-          (state.loadError ? ': ' + esc(state.loadError) : '') + '.</p>' +
+          '<p class="q-error-msg">' +
+            esc(window.Shared.loadErrorText('the work queue', state.loadError)) +
+          '</p>' +
           '<button type="button" class="btn btn-secondary" id="q-retry">Retry</button>' +
         '</div>'
       );

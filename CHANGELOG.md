@@ -712,6 +712,8 @@ code is the authority for details.
 - The Buffers screen's table now keeps its full height in the scroll region below the toolbar, so the
   view scrolls in one place instead of the table scrolling within its own region (#2038).
 - The Scenario view's saved-scenarios control is now in its own module, loaded before the view (#2044).
+- The Overview and Work queue's failed-read error lines now share one format that avoids a doubled full
+  stop when the server's message already ends in punctuation (#2061).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

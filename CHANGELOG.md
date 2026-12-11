@@ -296,6 +296,8 @@ code is the authority for details.
 - The monthly plan's order-up-to level now includes the review month's extra safety stock for
   service-level recommendations, so planned orders cover the review month as well as the lead time
   (#1633).
+- The S&OP review's Scenarios and Demand signals sections' load errors now carry the server's message,
+  each with a Retry button that re-sends the read (#2074).
 
 **Demand signals**
 - Demand signals (`/api/demand-signals`): known extra demand from a promotion, deal or event

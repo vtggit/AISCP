@@ -811,6 +811,8 @@ code is the authority for details.
 - A failed request's error message now reads a non-string detail as text — a validation list as
   `<field>: <message>` entries, an object's message, anything else as its JSON — instead of the
   detail's raw JSON (#2045).
+- The Exceptions and Expedite views' shared table, empty-note and skeleton-block styles are now scoped
+  to each view's root, so one view's stylesheet no longer restyles the other's elements (#2068).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

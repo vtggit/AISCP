@@ -101,9 +101,11 @@
 //
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input
-// and no count. A failed fetch shows "The guidance could not be
-// loaded." with a "Try again" button that sends the request again,
-// and the rest of the app works as before.
+// and no count. A failed fetch, or an answer answerValid refuses,
+// shows the "Couldn't load the guidance" line Shared.loadErrorText
+// writes, with the read's own message when there is one, with a
+// "Retry" button that sends the request again, and the rest of the
+// app works as before.
 //
 // The screen is read-only: it has no control that writes, and it
 // sends no POST, PUT or DELETE. Every API value is set as text, never
@@ -133,7 +135,9 @@
   var APP_ID = 'app';
   var LIST_PATH = '/api/guidance';
 
-  var GENERIC_ERROR = 'The guidance could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the guidance';
   var NOT_PUBLISHED = 'No guidance has been published to AISCP yet.';
   var NO_MATCH = 'No item matches.';
   var FIND_LABEL = 'Find a key or a word';
@@ -158,7 +162,7 @@
   var state = {
     data: null, // the newest successful answer
     loading: false, // a fetch is out
-    error: null, // the newest failed load
+    error: null, // the newest failed load's line
     find: '', // the find input's text, as typed
     findFocused: false // the find input holds the focus
   };
@@ -562,8 +566,8 @@
   function errorHtml() {
     return (
       '<div class="g-error" role="alert">' +
-      '<p class="g-error-msg" data-testid="guidance-error">' + esc(GENERIC_ERROR) + '</p>' +
-      '<button type="button" class="btn btn-primary g-retry" data-testid="guidance-retry">Try again</button>' +
+      '<p class="g-error-msg" data-testid="guidance-error">' + esc(state.error) + '</p>' +
+      '<button type="button" class="btn btn-secondary g-retry" data-testid="guidance-retry">Retry</button>' +
       '</div>'
     );
   }
@@ -676,7 +680,7 @@
         state.loading = false;
         if (!answerValid(payload)) {
           state.data = null;
-          state.error = GENERIC_ERROR;
+          state.error = global.Shared.loadErrorText(LOAD_WHAT, null);
         } else {
           state.data = payload;
           // The answer changed: a panel may now look something up, or
@@ -685,12 +689,12 @@
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== seq) {
           return;
         }
         state.loading = false;
-        state.error = GENERIC_ERROR;
+        state.error = global.Shared.loadErrorText(LOAD_WHAT, error);
         render();
       }
     );

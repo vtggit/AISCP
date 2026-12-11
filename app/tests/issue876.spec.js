@@ -672,7 +672,9 @@ test('issue876 freeform', async ({ page }) => {
   // --- failed load: the button is off on the error too ---------------
   ctrl.supplyAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await refresh.click();
-  await expect(errorNote).toHaveText('The order plan could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the order plan: Service Unavailable.',
+  );
   await expect(download).toHaveCount(0);
   ctrl.supplyAnswer = null;
   await refresh.click();

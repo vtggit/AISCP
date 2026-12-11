@@ -558,11 +558,12 @@ test('issue455 freeform', async ({ page }) => {
       name: 'PO004242',
       state: 'draft',
       already_existed: true,
-      existing: { name: 'PO004242' },
     },
   };
   await confirmButton.click();
-  await expect(result).toHaveText('Draft purchase order already existed: PO004242');
+  await expect(result).toHaveText(
+    'Draft purchase order already existed: PO004242. Its unit price was left as it was.',
+  );
 
   // --- server errors render their detail; the section stays usable -------
   ctrl.draftPoNext = { status: 409, body: { detail: 'Odoo writes are disabled' } };

@@ -17,7 +17,10 @@
 // answer leaves it "Show transfer orders". An empty answer reads
 // "No transfer orders released yet.", a 403 — the audit route is
 // admin-only — reads "Only an admin can see transfer orders.", and
-// any other failure reads "Transfer orders could not be loaded." in
+// any other failure reads the "Couldn't load the transfer orders"
+// line Shared.loadErrorText writes with the read's own message when
+// there is one — the pass's 503 reads "Couldn't load the transfer
+// orders: The ERP is unreachable." — in
 // [data-testid="releases-transfers-error"], leaving the releases
 // table unchanged. The answer, error and pending flag live in module
 // state: a re-render (the chip filter) keeps the answer, sign-out
@@ -441,12 +444,17 @@ test('issue919 freeform', async ({ page }) => {
   await expect(showButton).toHaveText('Refresh transfer orders');
   expect(pageErrors).toEqual([]);
 
-  // --- a 503: the generic failure, the releases table stays --------
+  // --- a 503: the line with the read's message, the table stays ---
+  // The 503 shows "Couldn't load the transfer orders: The ERP is
+  // unreachable." — the line Shared.loadErrorText writes with the
+  // read's own message.
   ctrl.auditStatus = 503;
   ctrl.auditBody = { detail: 'The ERP is unreachable.' };
   await showButton.click();
   await expect.poll(() => ctrl.auditGets).toBe(5);
-  await expect(transfersError).toHaveText('Transfer orders could not be loaded.');
+  await expect(transfersError).toHaveText(
+    'Couldn\u2019t load the transfer orders: The ERP is unreachable.',
+  );
   await expect(releasesTable).toBeVisible();
   await expect(rlRows).toHaveCount(3);
   expect(pageErrors).toEqual([]);

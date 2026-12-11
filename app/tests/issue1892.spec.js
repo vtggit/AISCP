@@ -39,16 +39,18 @@
 //     screen's last two sections are the Transfer orders section
 //     and the Standing grants section in that order, and no audit
 //     read has gone out; with the audit answering 500, a click
-//     shows "Transfer orders could not be loaded." and the button
-//     still reads "Show transfer orders"; with a 403, the click
-//     shows "Only an admin can see transfer orders.", the button
-//     still reads "Show transfer orders", and there is no table;
+//     shows "Couldn't load the transfer orders: audit refused." and
+//     the button still reads "Show transfer orders"; with a 403,
+//     the click shows "Only an admin can see transfer orders.", the
+//     button still reads "Show transfer orders", and there is no
+//     table;
 //     with the two rows, a click shows a table of two rows, no
 //     error and the button "Refresh transfer orders", the rows
 //     reading the cells the criterion names (the failed row an em
-//     dash for its reference, lines and ERP status); with a 500
-//     after an answer, the generic error shows and the button
-//     still reads "Refresh transfer orders"; with an empty list,
+//     dash for its reference, lines and ERP status); and with a 500
+//     after an answer, "Couldn't load the transfer orders: audit
+//     refused." shows and the button still reads "Refresh transfer
+//     orders"; with an empty list,
 //     the click shows "No transfer orders released yet." and no
 //     error; each of the five clicks sent one audit read, with
 //     ?limit=50, and no grants read has gone out; "Show standing
@@ -360,12 +362,16 @@ test('issue1892 freeform', async ({ page }) => {
   // No audit read has gone out.
   expect(api.auditGets).toBe(0);
 
-  // With the audit answering 500, a click shows the generic error
-  // and the button still reads "Show transfer orders".
+  // With the audit answering 500, a click shows the line
+  // Shared.loadErrorText writes with the read's message —
+  // "Couldn't load the transfer orders: audit refused." — and the
+  // button still reads "Show transfer orders".
   api.auditStatus = 500;
   await showButton.click();
   await expect.poll(() => api.auditGets).toBe(1);
-  await expect(sectionError).toHaveText('Transfer orders could not be loaded.');
+  await expect(sectionError).toHaveText(
+    'Couldn\u2019t load the transfer orders: audit refused.',
+  );
   await expect(showButton).toHaveText('Show transfer orders');
 
   // With a 403, the admin-only message shows, the button still
@@ -405,12 +411,16 @@ test('issue1892 freeform', async ({ page }) => {
     '2026-11-03',
   ]);
 
-  // With a 500 after an answer has landed, the generic error shows
-  // and the button still reads "Refresh transfer orders".
+  // With a 500 after an answer has landed, the line
+  // Shared.loadErrorText writes with the read's message —
+  // "Couldn't load the transfer orders: audit refused." — shows and
+  // the button still reads "Refresh transfer orders".
   api.auditStatus = 500;
   await showButton.click();
   await expect.poll(() => api.auditGets).toBe(4);
-  await expect(sectionError).toHaveText('Transfer orders could not be loaded.');
+  await expect(sectionError).toHaveText(
+    'Couldn\u2019t load the transfer orders: audit refused.',
+  );
   await expect(showButton).toHaveText('Refresh transfer orders');
 
   // With an empty list, the empty note shows and no error.

@@ -788,6 +788,9 @@ code is the authority for details.
   card over them. A read still out at sign-out no longer refills the emptied regions (#2034).
 - The Demand list's "Has overrides" marker now reflects the reloaded detail's overridden-bucket count
   once another row is chosen after a save or withdrawal (#2036).
+- A failed request's error message now reads a non-string detail as text — a validation list as
+  `<field>: <message>` entries, an object's message, anything else as its JSON — instead of the
+  detail's raw JSON (#2045).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

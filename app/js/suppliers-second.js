@@ -19,7 +19,8 @@
 // view called the section's reads, after the risk read; and its
 // reset() where the view blanked the section's state, before its
 // render(). The section's events are the module's own: the change on
-// the "Only items short of stock" checkbox.
+// the "Only items short of stock" checkbox and the click on the
+// Retry.
 
 // Below the risk section the "Second sources" section
 // ([data-testid="suppliers-second"], heading "Second sources") shows
@@ -48,10 +49,14 @@
 // reads "Hold <bridge_units>, short <bridge_short_units>" with a
 // title of the bridge_arithmetic when bridge_units is a number, an
 // em dash otherwise. While the read is out a short skeleton shows
-// (never the word "Loading"); a failed or malformed answer shows
-// "Second sources could not be loaded." in
-// [data-testid="suppliers-second-error"], an empty items array "No
-// item relies on a single supplier." in
+// (never the word "Loading"); a failed read, whatever its status,
+// shows the "Couldn't load the second sources" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, in [data-testid="suppliers-second-error"], beside a
+// Retry ([data-testid="suppliers-second-retry"]) that re-reads the
+// second sources; a malformed answer — anything but an object
+// carrying an items array — shows the line without one; an empty
+// items array "No item relies on a single supplier." in
 // [data-testid="suppliers-second-empty"] — a failure here leaves
 // the performance table, the risk section and the terms exactly as
 // they are. The screen does not coerce numeric strings:
@@ -83,7 +88,9 @@
   var SECOND_PATH = '/api/second-sources';
 
   var EM_DASH = '\u2014';
-  var SECOND_GENERIC_ERROR = 'Second sources could not be loaded.';
+  // The thing the second-sources read's line names;
+  // Shared.loadErrorText writes the line.
+  var SECOND_LOAD_WHAT = 'the second sources';
   var SECOND_EMPTY_NOTE = 'No item relies on a single supplier.';
   var SECOND_NONE_NOTE = 'No other supplier found';
   var SECOND_NONE_SHORT_NOTE = 'No item is short of stock.';
@@ -251,7 +258,10 @@
         secondState.shortOnly = false; // a new answer unchecks the filter
         if (!secondAnswerValid(payload)) {
           secondState.answer = null;
-          secondState.error = { status: 0, message: SECOND_GENERIC_ERROR };
+          secondState.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(SECOND_LOAD_WHAT, null),
+          };
         } else {
           secondState.answer = payload;
         }
@@ -266,7 +276,7 @@
         secondState.answer = null;
         secondState.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: SECOND_GENERIC_ERROR,
+          message: global.Shared.loadErrorText(SECOND_LOAD_WHAT, error),
         };
         render();
       }
@@ -294,7 +304,9 @@
       inner =
         '<p class="sp-second-error" role="alert" data-testid="suppliers-second-error">' +
         esc(secondState.error.message) +
-        '</p>';
+        '</p>' +
+        '<button type="button" class="btn btn-secondary sp-second-retry"' +
+        ' data-testid="suppliers-second-retry">Retry</button>';
     } else {
       var items =
         secondState.answer && Array.isArray(secondState.answer.items)
@@ -489,15 +501,29 @@
     }
   }
 
+  // The module's click handler: the section's branch, after the
+  // guard on the event's target that the view's handler has.
+  function onRootClick(event) {
+    var target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="suppliers-second-retry"]')) {
+      loadSecondSources(); // the second sources' own re-read, and nothing else
+      return;
+    }
+  }
+
   /* ------------------------------ panel API ---------------------------- */
 
   // Bind the host's render and supplierCodeText to module variables
-  // of the same names, then add the module's change listener to the
-  // host's root element.
+  // of the same names, then add the module's change and click
+  // listeners to the host's root element.
   function attach(host) {
     render = host.render;
     supplierCodeText = host.supplierCodeText;
     host.rootEl.addEventListener('change', onRootChange);
+    host.rootEl.addEventListener('click', onRootClick);
   }
 
   // The section's reads for a load of the screen: the filter

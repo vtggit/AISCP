@@ -455,7 +455,7 @@ test('issue1884 freeform', async ({ page }) => {
   await termsShow.click();
   await expect.poll(() => api.termsGets.length).toBe(3);
   expect(api.termsGets).toEqual(['S-HIGH', 'S-LOW', 'S-ERR']);
-  await expect(termsError).toHaveText('Supplier terms could not be loaded.');
+  await expect(termsError).toHaveText('Couldn\u2019t load the supplier terms: Internal Server Error.');
   await expect(perfRows).toHaveCount(4);
   expect(pageErrors).toEqual([]);
 

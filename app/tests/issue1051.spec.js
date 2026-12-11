@@ -19,8 +19,10 @@
 // an em dash with no sign), On time (the rate as a whole percent, or
 // an em dash when null) and Lead-time variation (lead_time_cv to 2
 // places, or an em dash when null). While the read is out a short
-// skeleton shows (never the word "Loading"); a failed or malformed
-// answer shows "Supplier risk could not be loaded." in
+// skeleton shows (never the word "Loading"); a failed read shows the
+// "Couldn't load supplier risk" line Shared.loadErrorText writes,
+// with the read's own message when there is one, and a malformed
+// answer shows it without one, in
 // [data-testid="suppliers-risk-error"], an empty list "No supplier has
 // receipts to rate yet." in [data-testid="suppliers-risk-empty"] — a
 // failure here leaves the performance table and the terms exactly as
@@ -542,7 +544,7 @@ test('issue1051 freeform', async ({ page }) => {
   await page.click('.nav-btn[data-view="overview"]');
   await page.click('.nav-btn[data-view="suppliers"]');
   await expect.poll(() => ctrl.riskGets).toBe(3);
-  await expect(riskError).toHaveText('Supplier risk could not be loaded.');
+  await expect(riskError).toHaveText('Couldn\u2019t load supplier risk: risk boom.');
   // The performance table and the terms are exactly as they were.
   await expect(perfRows).toHaveCount(3);
   await expect(termsSection).toBeVisible();
@@ -554,12 +556,12 @@ test('issue1051 freeform', async ({ page }) => {
   ]);
   expect(pageErrors).toEqual([]);
 
-  // --- a malformed answer: the same error ------------------------------
+  // --- a malformed answer: the line without the message ---------------
   ctrl.riskAnswer = { status: 200, json: RISK_MALFORMED };
   await page.click('.nav-btn[data-view="overview"]');
   await page.click('.nav-btn[data-view="suppliers"]');
   await expect.poll(() => ctrl.riskGets).toBe(4);
-  await expect(riskError).toHaveText('Supplier risk could not be loaded.');
+  await expect(riskError).toHaveText('Couldn\u2019t load supplier risk.');
   await expect(perfRows).toHaveCount(3);
   expect(pageErrors).toEqual([]);
 

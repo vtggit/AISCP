@@ -43,7 +43,9 @@
 //     leaves the levers fully runnable, Save and Delete are disabled
 //     while a save, load or delete is out, and no save, load or delete
 //     ever touches the run status; a separate savedSeq keeps a stale
-//     saved-list GET from overwriting newer local state;
+//     saved-list GET from overwriting newer local state — the control
+//     is the saved panel's section (app/js/scenario-saved.js; see
+//     "Panels" below);
 //   * while a run is out the status region shows a skeleton, and the
 //     answer replaces it; a run started while an older one is still
 //     out supersedes it — the older response is ignored and only the
@@ -67,6 +69,29 @@
 //     failure shows an inline error with a Retry that re-runs the
 //     last levers.
 //
+// Panels: a part of the screen can live in a module of its own — a
+// panel, registered on window.ScenarioPanels under its name; today
+// that is the saved-scenarios control, "saved", loaded right before
+// this file. The view lists its panels by name — PANEL_NAMES, today
+// ['saved'] — and at boot, right after it adds the root's four
+// listeners and before its first render, it attaches each panel whose
+// script loaded with one host object: the view's rootEl, buildBody,
+// roundLever and clearClassGate. A name with no registered panel, or
+// a panel without the seven functions attach, render, mount, load,
+// reset, click and change, is left out, and the rest of the screen
+// works without it. The view keeps the attached panels in order,
+// attachedPanels, and under their names, attachedPanelsByName, and
+// calls them, in that order, where it handled the control: renderRoot
+// draws the control through panelHtml('saved') where the control drew
+// and calls mountPanels() where it found the control's elements and
+// first drew them; activate calls loadPanels() where it fetched the
+// saved list — every activation has each panel load; reset calls
+// resetPanels() where it blanked the control's state; onRootClick
+// offers the clicked target to each panel's click(target), after its
+// Retry, stopping at the first that answers true; and onRootChange
+// offers the change's target to each panel's change(target), stopping
+// at the first that answers true.
+//
 // Every string from the API is HTML-escaped before it reaches the
 // page; colours, radii and steps come from app/css/tokens.css via
 // app/css/scenario.css.
@@ -74,7 +99,6 @@
   'use strict';
 
   var SIMULATE_PATH = '/api/scenarios/simulate';
-  var SAVED_PATH = '/api/scenarios';
   var EM_DASH = '\u2014';
   // The ABC class keys the per-class service-level mapping maps, in
   // the order the note reads them.
@@ -82,6 +106,11 @@
   // The status line a partly filled class-level set shows instead of
   // a run.
   var CLASS_GATE_MESSAGE = 'Fill in all three class levels, or leave them all blank.';
+
+  // The screen's panels, by name: the view looks each up on
+  // window.ScenarioPanels in this order; a name with no registered
+  // panel is left out, and the rest of the screen works without it.
+  var PANEL_NAMES = ['saved'];
 
   var state = {
     running: false,
@@ -98,26 +127,13 @@
   // reset.
   var classGateMessage = '';
 
-  // The saved-scenario control: the fetched rows (held so selecting
-  // one needs no request), the selected id ('' = the placeholder),
-  // whether a save, load or delete is out, and the control's own
-  // short message (the run status region is never touched).
-  var savedRows = [];
-  var savedSelectedId = '';
-  var savedBusy = false;
-  var savedMessage = '';
-  // The saved-list sequence, distinct from the run seq: every saved
-  // list answer that is not the newest fetch's is ignored, so a stale
-  // GET can never overwrite newer local state.
-  var savedSeq = 0;
-
   var rootEl = null;
   var statusEl = null;
-  var savedSelectEl = null;
-  var savedNameEl = null;
-  var savedSaveBtn = null;
-  var savedDeleteBtn = null;
-  var savedMsgEl = null;
+  // The panels attachPanels attached at boot, in PANEL_NAMES order,
+  // and again under their names: the view calls them where it
+  // handled the control.
+  var attachedPanels = [];
+  var attachedPanelsByName = {};
 
   var CURRENCY_FORMATTER = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -249,24 +265,14 @@
     return count;
   }
 
-  // A stored lever set to what the three fields read: the service
-  // level as a percentage (blank while null), each multiplier as
-  // (m - 1) * 100 ("0" while null) — both through roundLever
-  // (0.98 -> "98", 1.2 -> "20"). A hostile row (missing or non-
-  // numeric levers) reads like a null lever: the view never throws.
-  function leverFieldValues(row) {
-    var source = row && typeof row === 'object' ? row : {};
-    function given(value) {
-      return typeof value === 'number' && isFinite(value) ? value : null;
+  // The class-level gate message, cleared when it is showing: a
+  // keystroke in the three inputs (the user is fixing or clearing
+  // the set) or a saved-scenario selection takes the line away.
+  function clearClassGate() {
+    if (classGateMessage) {
+      classGateMessage = '';
+      renderStatus();
     }
-    var serviceLevel = given(source.service_level);
-    var demand = given(source.demand_multiplier);
-    var leadTime = given(source.lead_time_multiplier);
-    return {
-      serviceLevel: serviceLevel === null ? '' : String(roundLever(serviceLevel * 100)),
-      demandChange: demand === null ? '0' : String(roundLever((demand - 1) * 100)),
-      leadTimeChange: leadTime === null ? '0' : String(roundLever((leadTime - 1) * 100)),
-    };
   }
 
   /* ------------------------------ markup ------------------------------ */
@@ -342,298 +348,11 @@
       ) +
       '</div>' +
       '</fieldset>' +
-      savedControlHtml() +
+      panelHtml('saved') +
       '<div class="sc-status" data-testid="scenario-status"></div>';
     statusEl = rootEl.querySelector('.sc-status');
-    savedSelectEl = rootEl.querySelector('[data-testid="scenario-saved-select"]');
-    savedNameEl = rootEl.querySelector('[data-testid="scenario-name"]');
-    savedSaveBtn = rootEl.querySelector('[data-testid="scenario-save"]');
-    savedDeleteBtn = rootEl.querySelector('[data-testid="scenario-delete"]');
-    savedMsgEl = rootEl.querySelector('[data-testid="scenario-save-msg"]');
     renderStatus();
-    renderSaved();
-  }
-
-  /* ------------------------- saved scenarios ------------------------- */
-
-  function savedControlHtml() {
-    return (
-      '<section class="card sc-saved" data-testid="scenario-saved" aria-label="Saved scenarios">' +
-      '<div class="sc-saved-row">' +
-      '<div class="sc-field">' +
-      '<label class="sc-label" for="sc-saved-select">Saved scenario</label>' +
-      '<select class="sc-select" id="sc-saved-select" data-testid="scenario-saved-select">' +
-      '<option value="" disabled selected>Load a saved scenario\u2026</option>' +
-      '</select>' +
-      '</div>' +
-      '<div class="sc-field">' +
-      '<label class="sc-label" for="sc-saved-name">New scenario name</label>' +
-      '<input class="sc-input" id="sc-saved-name" data-testid="scenario-name" type="text" maxlength="200" autocomplete="off" placeholder="Name the current levers">' +
-      '</div>' +
-      '<div class="sc-field sc-field-save">' +
-      '<button type="button" class="btn btn-primary sc-save" id="scenario-save" data-testid="scenario-save">Save</button>' +
-      '</div>' +
-      '<div class="sc-field sc-field-delete">' +
-      '<button type="button" class="btn btn-secondary sc-delete" id="scenario-delete" data-testid="scenario-delete" disabled>Delete</button>' +
-      '</div>' +
-      '</div>' +
-      '<p class="sc-saved-msg" data-testid="scenario-save-msg" role="status"></p>' +
-      '</section>'
-    );
-  }
-
-  // The control's own short message, the fetched rows and the button
-  // states — the run status region is never touched here.
-  function renderSaved() {
-    if (!savedSelectEl || !savedNameEl || !savedSaveBtn || !savedDeleteBtn || !savedMsgEl) {
-      return;
-    }
-    var html = '<option value="" disabled selected>Load a saved scenario\u2026</option>';
-    for (var i = 0; i < savedRows.length; i++) {
-      var row = savedRows[i];
-      html += '<option value="' + esc(row.id) + '">' + esc(row.name) + '</option>';
-    }
-    savedSelectEl.innerHTML = html;
-    if (savedSelectedId) {
-      savedSelectEl.value = savedSelectedId;
-      if (savedSelectEl.value !== savedSelectedId) {
-        savedSelectedId = ''; // the row left the fetched list
-      }
-    }
-    savedSaveBtn.disabled = savedBusy;
-    savedDeleteBtn.disabled = savedBusy || savedSelectedId === '';
-    savedMsgEl.textContent = savedMessage;
-  }
-
-  // GET /api/scenarios, guarded by the saved-list sequence. A failed or
-  // empty load (or a malformed payload) leaves the control present and
-  // the levers fully runnable; options: announceFailure shows the
-  // control's error line on a failure (the primary load from
-  // activate), clearOnSuccess clears it on success — a refresh after a
-  // successful mutation keeps the mutation's message either way, so a
-  // good save is never reported as failed by a bad refresh.
-  function fetchSavedList(options) {
-    var announceFailure = !options || options.announceFailure !== false;
-    var clearOnSuccess = !options || options.clearOnSuccess !== false;
-    savedSeq += 1;
-    var mySeq = savedSeq;
-    savedBusy = true;
-    renderSaved();
-    return global.Api.get(SAVED_PATH).then(
-      function (payload) {
-        if (mySeq !== savedSeq) {
-          return; // a newer fetch was started: this list is stale
-        }
-        if (!Array.isArray(payload)) {
-          // A malformed list answer: treat it as a failed load — the
-          // previously fetched rows (and the selection) stay put.
-          savedBusy = false;
-          if (announceFailure) {
-            savedMessage = 'Saved scenarios could not be loaded.';
-          }
-          renderSaved();
-          return;
-        }
-        var rows = [];
-        for (var i = 0; i < payload.length; i++) {
-          var row = payload[i];
-          if (row && typeof row === 'object' && typeof row.id === 'string' && row.id !== '' && typeof row.name === 'string') {
-            rows.push(row);
-          }
-        }
-        savedRows = rows;
-        if (savedSelectedId) {
-          var stillThere = false;
-          for (var j = 0; j < rows.length; j++) {
-            if (rows[j].id === savedSelectedId) {
-              stillThere = true;
-              break;
-            }
-          }
-          if (!stillThere) {
-            savedSelectedId = '';
-          }
-        }
-        if (clearOnSuccess) {
-          savedMessage = '';
-        }
-        savedBusy = false;
-        renderSaved();
-      },
-      function (error) {
-        if (mySeq !== savedSeq) {
-          return;
-        }
-        savedBusy = false;
-        // A 401 is the global auth flow's (sign-out); the control's
-        // message stays untouched.
-        if (announceFailure && !(error && error.unauthorized)) {
-          savedMessage = 'Saved scenarios could not be loaded.';
-        }
-        renderSaved();
-      }
-    );
-  }
-
-  // Select a fetched row by id: fills the three fields from it and
-  // enables Delete, running nothing. Unknown ids are a no-op — there
-  // is no stored row to load; the answer says so.
-  function selectSavedRow(id) {
-    var row = null;
-    for (var i = 0; i < savedRows.length; i++) {
-      if (savedRows[i].id === id) {
-        row = savedRows[i];
-        break;
-      }
-    }
-    if (!row) {
-      return false;
-    }
-    applySavedRow(row);
-    savedSelectedId = row.id;
-    renderSaved();
-    return true;
-  }
-
-  function applySavedRow(row) {
-    var values = leverFieldValues(row);
-    var serviceEl = rootEl ? rootEl.querySelector('[data-testid="scenario-service-level"]') : null;
-    var demandEl = rootEl ? rootEl.querySelector('[data-testid="scenario-demand-change"]') : null;
-    var leadEl = rootEl ? rootEl.querySelector('[data-testid="scenario-lead-time-change"]') : null;
-    if (serviceEl) {
-      serviceEl.value = values.serviceLevel;
-    }
-    if (demandEl) {
-      demandEl.value = values.demandChange;
-    }
-    if (leadEl) {
-      leadEl.value = values.leadTimeChange;
-    }
-    // Saved scenarios persist only the three levers: the class-level
-    // inputs go back to blank, so a later run cannot silently carry
-    // class levels the saved scenario never stored.
-    var classAEl = rootEl ? rootEl.querySelector('[data-testid="scenario-class-level-a"]') : null;
-    var classBEl = rootEl ? rootEl.querySelector('[data-testid="scenario-class-level-b"]') : null;
-    var classCEl = rootEl ? rootEl.querySelector('[data-testid="scenario-class-level-c"]') : null;
-    if (classAEl) {
-      classAEl.value = '';
-    }
-    if (classBEl) {
-      classBEl.value = '';
-    }
-    if (classCEl) {
-      classCEl.value = '';
-    }
-    if (classGateMessage) {
-      classGateMessage = '';
-      renderStatus();
-    }
-  }
-
-  // Save: the trimmed name plus the current levers (the same
-  // buildBody the run uses). A blank name sends nothing. A 422 shows
-  // the server's message; any other failure a short generic one. A 401
-  // leaves the save status untouched — the global auth flow owns the
-  // sign-out.
-  function saveScenario() {
-    if (savedBusy) {
-      return;
-    }
-    var name = savedNameEl ? String(savedNameEl.value).trim() : '';
-    if (name === '') {
-      savedMessage = 'Enter a name to save';
-      renderSaved();
-      return;
-    }
-    var levers = buildBody();
-    var payload = {
-      name: name,
-      service_level: levers.service_level,
-      demand_multiplier: levers.demand_multiplier,
-      lead_time_multiplier: levers.lead_time_multiplier,
-    };
-    savedBusy = true;
-    renderSaved();
-    global.Api.request(SAVED_PATH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).then(
-      function (created) {
-        var newId =
-          created && typeof created === 'object' && typeof created.id === 'string' && created.id !== ''
-            ? created.id
-            : '';
-        if (savedNameEl) {
-          savedNameEl.value = '';
-        }
-        // Refresh the list (never reported as a failed save), then
-        // select the new scenario when the refresh lists it; when it
-        // does not (a failed refresh, a row the list will not hold)
-        // the select stays on the placeholder — no optimistic insert
-        // of the returned scenario.
-        return fetchSavedList({ announceFailure: false, clearOnSuccess: false }).then(function () {
-          if (!selectSavedRow(newId)) {
-            savedSelectedId = '';
-          }
-          savedMessage = 'Saved';
-          savedBusy = false;
-          renderSaved();
-        });
-      },
-      function (error) {
-        if (error && error.unauthorized) {
-          savedBusy = false;
-          renderSaved();
-          return;
-        }
-        savedMessage =
-          error && error.status === 422 && error.message ? error.message : 'The scenario could not be saved.';
-        savedBusy = false;
-        renderSaved();
-      }
-    );
-  }
-
-  // Delete the selected scenario: DELETE /api/scenarios/{id}. The
-  // lever fields are left unchanged; a 404 (already gone) refreshes
-  // the list and says so rather than throwing; a 401 is the global
-  // auth flow's and leaves the save status untouched.
-  function deleteScenario() {
-    if (savedBusy || savedSelectedId === '') {
-      return;
-    }
-    var id = savedSelectedId;
-    savedBusy = true;
-    renderSaved();
-    global.Api.request(SAVED_PATH + '/' + encodeURIComponent(id), { method: 'DELETE' }).then(
-      function () {
-        return fetchSavedList({ announceFailure: false, clearOnSuccess: false }).then(function () {
-          savedSelectedId = ''; // back to the placeholder: Delete disabled
-          savedMessage = 'Deleted';
-          savedBusy = false;
-          renderSaved();
-        });
-      },
-      function (error) {
-        if (error && error.unauthorized) {
-          savedBusy = false;
-          renderSaved();
-          return;
-        }
-        if (error && error.status === 404) {
-          return fetchSavedList({ announceFailure: false, clearOnSuccess: false }).then(function () {
-            savedSelectedId = '';
-            savedMessage = 'That scenario is already gone.';
-            savedBusy = false;
-            renderSaved();
-          });
-        }
-        savedMessage = 'The scenario could not be deleted.';
-        savedBusy = false;
-        renderSaved();
-      }
-    );
+    mountPanels();
   }
 
   function skeletonHtml() {
@@ -885,6 +604,77 @@
     run();
   }
 
+  /* -------------------------------- panels ------------------------------ */
+
+  // The screen's panels, in PANEL_NAMES order, attach at boot with
+  // one host object — the view's rootEl, buildBody, roundLever and
+  // clearClassGate; a name with no registered panel, or a panel
+  // without the seven functions attach, render, mount, load, reset,
+  // click and change, is left out, and the rest of the screen works
+  // without it.
+  function attachPanels() {
+    var registry = window.ScenarioPanels;
+    var host = {
+      rootEl: rootEl,
+      buildBody: buildBody,
+      roundLever: roundLever,
+      clearClassGate: clearClassGate,
+    };
+    for (var i = 0; i < PANEL_NAMES.length; i++) {
+      var name = PANEL_NAMES[i];
+      var panel = registry && registry[name];
+      if (
+        !panel ||
+        typeof panel.attach !== 'function' ||
+        typeof panel.render !== 'function' ||
+        typeof panel.mount !== 'function' ||
+        typeof panel.load !== 'function' ||
+        typeof panel.reset !== 'function' ||
+        typeof panel.click !== 'function' ||
+        typeof panel.change !== 'function'
+      ) {
+        continue;
+      }
+      panel.attach(host);
+      attachedPanels.push(panel);
+      attachedPanelsByName[name] = panel;
+    }
+  }
+
+  // The attached panel's section under its name: the panel's
+  // render(), or an empty string when no panel is attached under the
+  // name.
+  function panelHtml(name) {
+    var panel = attachedPanelsByName[name];
+    return panel ? panel.render() : '';
+  }
+
+  // Each attached panel's mount, in the view's panel order: the
+  // panel finds its own elements under the root and draws its first
+  // state.
+  function mountPanels() {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].mount();
+    }
+  }
+
+  // Each attached panel's read for the view's load, in the view's
+  // panel order.
+  function loadPanels() {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].load();
+    }
+  }
+
+  // Each attached panel's reset, in the view's panel order: the
+  // panel's state blanks and its sequence moves on, so any answer
+  // still out the door belongs to a past session.
+  function resetPanels() {
+    for (var i = 0; i < attachedPanels.length; i++) {
+      attachedPanels[i].reset();
+    }
+  }
+
   /* ----------------------------- events ------------------------------- */
 
   function onRootSubmit(event) {
@@ -905,29 +695,23 @@
       retry();
       return;
     }
-    if (target.closest('[data-testid="scenario-save"]')) {
-      saveScenario();
-      return;
-    }
-    if (target.closest('[data-testid="scenario-delete"]')) {
-      deleteScenario();
+    for (var i = 0; i < attachedPanels.length; i++) {
+      if (attachedPanels[i].click(target)) {
+        return;
+      }
     }
   }
 
   function onRootChange(event) {
     var target = event.target;
-    if (!target || !target.getAttribute || target.getAttribute('data-testid') !== 'scenario-saved-select') {
+    if (!target || !target.getAttribute) {
       return;
     }
-    // Choosing a saved scenario fills the fields and enables Delete,
-    // running nothing; the placeholder disables Delete and leaves the
-    // fields as they are.
-    if (target.value === '') {
-      savedSelectedId = '';
-      renderSaved();
-      return;
+    for (var i = 0; i < attachedPanels.length; i++) {
+      if (attachedPanels[i].change(target)) {
+        return;
+      }
     }
-    selectSavedRow(target.value);
   }
 
   // A keystroke in a class-level input addresses the gate message —
@@ -945,10 +729,7 @@
     ) {
       return;
     }
-    if (classGateMessage) {
-      classGateMessage = '';
-      renderStatus();
-    }
+    clearClassGate();
   }
 
   /* -------------------------------- boot ------------------------------- */
@@ -961,9 +742,9 @@
   function activate() {
     // The view renders its levers and empty prompt on boot. A root
     // left empty (a reset while the shell was hidden) is rebuilt, and
-    // every activation refreshes the saved-scenario list (newest
-    // first) — but only once the signed-in shell is visible, so the
-    // pre-sign-in activation sends no request.
+    // every activation has each panel load — but only once the
+    // signed-in shell is visible, so the pre-sign-in activation sends
+    // no request.
     if (!rootEl) {
       return;
     }
@@ -974,20 +755,16 @@
     if (appEl && appEl.hidden) {
       return;
     }
-    fetchSavedList();
+    loadPanels();
   }
 
   function reset() {
     seq += 1; // any answer still out the door belongs to a past run
-    savedSeq += 1; // ... and so does any saved list still out the door
+    resetPanels(); // ... and so does any saved list still out the door
     state.running = false;
     state.result = null;
     state.error = null;
     state.lastBody = null;
-    savedRows = [];
-    savedSelectedId = '';
-    savedBusy = false;
-    savedMessage = '';
     classGateMessage = '';
     if (!rootEl) {
       return;
@@ -1004,6 +781,7 @@
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('input', onRootInput);
+    attachPanels();
     renderRoot();
 
     var appEl = document.getElementById('app');

@@ -23,10 +23,12 @@
 // without trailing zeros, "Yes" where is_default is true, and a
 // caption "<n> items for <the option's text>"; the terms rows never
 // carry the performance table's sp-row class. An empty answer reads
-// "No ordering terms are stored for this supplier."; a failed
-// request shows "Supplier terms could not be loaded." in
-// [data-testid="suppliers-terms-error"] and leaves the performance
-// table unchanged. The chosen supplier, the answer, the error and a
+// "No ordering terms are stored for this supplier."; a failed read
+// shows the "Couldn't load the supplier terms" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, in [data-testid="suppliers-terms-error"] and leaves
+// the performance table unchanged. The chosen supplier, the answer,
+// the error and a
 // pending flag live in module state and survive a re-render (a
 // window change); sign-out clears them, and an answer arriving after
 // sign-out or after a newer click is discarded. Every API value is
@@ -547,11 +549,11 @@ test('issue869 freeform', async ({ page }) => {
   await expect(termsTable).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- a failure: the generic message, the performance table untouched
+  // --- a failure: the line with the read's message -----------------
   ctrl.termsNext = { status: 503, json: { detail: 'terms backend down' } };
   await termsShow.click();
   await expect.poll(() => ctrl.termsGets).toBe(3);
-  await expect(termsError).toHaveText('Supplier terms could not be loaded.');
+  await expect(termsError).toHaveText('Couldn\u2019t load the supplier terms: terms backend down.');
   await expect(table).toBeVisible();
   await expect(rows).toHaveCount(2);
   await expect(rows.locator('.sp-cell-supplier')).toHaveText([

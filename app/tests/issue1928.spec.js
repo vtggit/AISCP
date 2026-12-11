@@ -418,11 +418,12 @@ test('issue1928 freeform', async ({ page }) => {
   expect(api.riskGets).toBe(2);
 
   // A failed read: with the risk read failing, activating again
-  // shows "Supplier risk could not be loaded." in the section, and
-  // the performance table and the second sources still show.
+  // shows "Couldn't load supplier risk: Internal Server Error." in
+  // the section, and the performance table and the second sources
+  // still show.
   api.riskFail = true;
   await page.evaluate(() => window.Suppliers.activate());
-  await expect(riskError).toHaveText('Supplier risk could not be loaded.');
+  await expect(riskError).toHaveText('Couldn\u2019t load supplier risk: Internal Server Error.');
   await expect(perfTable).toBeVisible();
   await expect(page.locator('[data-testid="suppliers-second"]')).toBeVisible();
   expect(api.riskGets).toBe(3);

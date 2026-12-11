@@ -21,8 +21,8 @@
 // called the section's reads, after the risk and second-sources
 // reads; and its reset() where the view blanked the section's
 // state, before its render(). The section's events are the module's
-// own: a change on the supplier select and a click on the "Show
-// terms" button.
+// own: a change on the supplier select, a click on the "Show terms"
+// button and a click on the Retry.
 //
 // Below the table the "Supplier terms" section
 // ([data-testid="suppliers-terms"]) offers a select
@@ -46,9 +46,15 @@
 // the fetched answer, not the select's current choice); the rows
 // never carry the performance table's sp-row class. An empty answer
 // reads "No ordering terms are stored for this supplier."; a failed
-// request shows "Supplier terms could not be loaded." in
-// [data-testid="suppliers-terms-error"] and leaves the performance
-// table unchanged. The chosen supplier, the answer, the error and a
+// read, whatever its status, shows the "Couldn't load the supplier
+// terms" line Shared.loadErrorText writes, with the read's own
+// message when there is one, in
+// [data-testid="suppliers-terms-error"], beside a Retry
+// ([data-testid="suppliers-terms-retry"]) that re-reads the terms
+// for the supplier whose read failed, even when the select has
+// moved on; a malformed answer — anything but a list — shows the
+// line without one; both leave the performance table unchanged.
+// The chosen supplier, the answer, the error and a
 // pending flag live in module state and survive a re-render (a
 // window change); sign-out clears them, and an answer arriving after
 // sign-out or after a newer click is discarded.
@@ -59,7 +65,9 @@
   var TERMS_PATH = '/api/supplier-terms';
 
   var EM_DASH = '\u2014';
-  var TERMS_GENERIC_ERROR = 'Supplier terms could not be loaded.';
+  // The thing the terms read's line names; Shared.loadErrorText
+  // writes the line.
+  var TERMS_LOAD_WHAT = 'the supplier terms';
   var TERMS_EMPTY_NOTE = 'No ordering terms are stored for this supplier.';
 
   // The Supplier terms section's own state: the chosen supplier's
@@ -108,10 +116,12 @@
 
   /* ------------------------------ loading ------------------------------ */
 
-  // The on-demand terms fetch: only a "Show terms" click with a
-  // chosen supplier ever sends it. A sequence guard renders only the
-  // newest answer — one arriving after sign-out (reset bumped
-  // termsSeq) or after a newer click is discarded.
+  // The on-demand terms fetch: a "Show terms" click with a chosen
+  // supplier, or the Retry after a failed read, sends it — the
+  // Retry re-reads the supplier whose read failed, not the select's
+  // current choice. A sequence guard renders only the newest answer
+  // — one arriving after sign-out (reset bumped termsSeq) or after
+  // a newer click is discarded.
   function loadTerms(supplierCode, label) {
     termsSeq += 1;
     var mySeq = termsSeq;
@@ -133,7 +143,11 @@
           termsState.label = label;
         } else {
           termsState.answer = null;
-          termsState.error = { status: 0, message: TERMS_GENERIC_ERROR };
+          termsState.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(TERMS_LOAD_WHAT, null),
+            supplierCode: supplierCode,
+          };
         }
         render();
       },
@@ -146,7 +160,8 @@
         termsState.label = null;
         termsState.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: TERMS_GENERIC_ERROR,
+          message: global.Shared.loadErrorText(TERMS_LOAD_WHAT, error),
+          supplierCode: supplierCode,
         };
         render();
       }
@@ -191,7 +206,9 @@
       inner +=
         '<p class="sp-terms-error" role="alert" data-testid="suppliers-terms-error">' +
         esc(termsState.error.message) +
-        '</p>';
+        '</p>' +
+        '<button type="button" class="btn btn-secondary sp-terms-retry"' +
+        ' data-testid="suppliers-terms-retry">Retry</button>';
     } else if (termsState.answer !== null) {
       inner += termsAnswerHtml();
     }
@@ -319,6 +336,15 @@
   function onRootClick(event) {
     var target = event.target;
     if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="suppliers-terms-retry"]')) {
+      var failedCode = termsState.error && termsState.error.supplierCode;
+      if (failedCode) {
+        // The failed read's own supplier, even when the select has
+        // moved on: its terms are read again, and nothing else.
+        loadTerms(failedCode, termsOptionText(failedCode));
+      }
       return;
     }
     if (target.closest('[data-testid="suppliers-terms-show"]')) {

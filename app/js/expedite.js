@@ -132,10 +132,11 @@
 // nothing but GETs. Every value is escaped.
 //
 // With no lines an empty note shows ("Nothing to chase today."); a
-// 422 shows the server's detail inline with a Retry; any other
-// failure shows "The expedite list could not be loaded." with a
-// Retry that re-fetches. Every API value is inserted as text, never
-// as markup. Sign-out resets the view to its first-load state.
+// failed fetch shows the "Couldn't load the expedite list" line
+// Shared.loadErrorText writes, with the read's own message when there
+// is one, with a Retry that re-fetches. Every API value is inserted
+// as text, never as markup. Sign-out resets the view to its
+// first-load state.
 (function (global) {
   'use strict';
 
@@ -146,7 +147,10 @@
   var APP_ID = 'app';
 
   var EM_DASH = '\u2014';
-  var GENERIC_ERROR = 'The expedite list could not be loaded.';
+
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the expedite list';
 
   // The on-time rate below this gets the risk colour tokens.
   var RISK_RATE = 0.8;
@@ -324,7 +328,10 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(LOAD_WHAT, null),
+          };
         } else {
           state.data = payload;
         }
@@ -336,18 +343,10 @@
         }
         state.loading = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        if (status === 422) {
-          // The server's detail, when it carries one.
-          state.error = {
-            status: status,
-            message:
-              error && typeof error.message === 'string' && error.message !== ''
-                ? error.message
-                : GENERIC_ERROR,
-          };
-        } else {
-          state.error = { status: status, message: GENERIC_ERROR };
-        }
+        state.error = {
+          status: status,
+          message: global.Shared.loadErrorText(LOAD_WHAT, error),
+        };
         render();
       }
     );

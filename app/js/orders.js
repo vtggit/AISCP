@@ -30,9 +30,11 @@
 // the answer orders it.
 //
 // With no lines the screen reads "Nothing to order in the next <n>
-// days."; a failed fetch shows "The order plan could not be loaded."
-// without a page error. Every API value is inserted as text, never as
-// markup. Sign-out resets the view to its first-load state.
+// days."; a failed fetch shows the "Couldn't load the order plan"
+// line Shared.loadErrorText writes, with the read's own message when
+// there is one, without a page error. Every API value is inserted as
+// text, never as markup. Sign-out resets the view to its first-load
+// state.
 //
 // The release control (admin only): the admin role is the shared
 // Auth identity's, read without the screen's own request — the shell
@@ -252,7 +254,9 @@
   var MIDDLE_DOT = '\u00b7';
   var RELEASE_PATH = '/api/supply-plan/release';
 
-  var GENERIC_ERROR = 'The order plan could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the order plan';
   var NO_TERMS_HEADING = 'No supplier terms';
   var SHORT_NOTE = 'short of need';
   var RELEASE_BUTTON_LABEL = 'Release to Acumatica';
@@ -443,7 +447,10 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(LOAD_WHAT, null),
+          };
           settlePanels(null, false); // a failed plan read carries no top-ups
         } else {
           // A new plan answer — one the screen does not already
@@ -464,7 +471,7 @@
         state.loading = false;
         state.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: GENERIC_ERROR,
+          message: global.Shared.loadErrorText(LOAD_WHAT, error),
         };
         settlePanels(null, false); // a failed plan read carries no top-ups
         render();

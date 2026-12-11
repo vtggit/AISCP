@@ -31,9 +31,12 @@
 // terms" and comes last, as the answer orders it.
 //
 // With no lines the screen reads "Nothing to order in the next <n>
-// days."; a failed fetch shows "The order plan could not be loaded."
-// without a page error. Every API value is rendered as text, never
-// as markup; at 390x844 the page does not scroll sideways.
+// days."; a failed fetch shows the "Couldn't load the order plan"
+// line Shared.loadErrorText writes, with the read's own message when
+// there is one — the 503's reads "Couldn't load the order plan:
+// Service Unavailable." — without a page error. Every API value is
+// rendered as text, never as markup; at 390x844 the page does not
+// scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route (the same mocks and sign-in as the
@@ -532,7 +535,9 @@ test('issue841 freeform', async ({ page }) => {
   ctrl.supplyAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await refresh.click();
   await expect.poll(() => ctrl.supplyGets).toBe(getsBeforeRefresh + 5);
-  await expect(errorNote).toHaveText('The order plan could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the order plan: Service Unavailable.',
+  );
   await expect(groups).toHaveCount(0);
   expect(pageErrors).toEqual([]);
   ctrl.supplyAnswer = null;

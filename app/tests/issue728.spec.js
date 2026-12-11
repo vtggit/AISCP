@@ -830,6 +830,11 @@ test('issue728 freeform', async ({ page }) => {
   await refresh.click();
   await expect(rows.nth(0).locator('td').nth(2)).toHaveText('__proto__');
   await expect(page.locator('#writeback-root')).not.toContainText('[object Object]');
+  // The hostile refresh above left ITEM-A / WHOLESALE out of the
+  // selection — that preview lists no row for the pair, so the pair
+  // left it — so tick the row again: the Push that follows must send
+  // both pairs.
+  await rows.nth(0).locator('[data-testid="writeback-select"]').check();
   ctrl.previewAnswer = previewPayloadBase();
 
   // The same guard on the confirm's outcome: the badge shows the raw

@@ -74,10 +74,14 @@
 // result — item, site, an outcome badge (Written, Unchanged, Failed
 // or Skipped) followed by the result's reason when it has one — and
 // both lists are fetched again. A 403 shows "Only an admin can push
-// to the ERP.", any other failure "The push could not be completed.";
-// neither clears the selection. A non-admin sees no Select column, no
-// Push button, and a note reading "Only an admin can push to the
-// ERP." instead.
+// to the ERP." and keeps the selection, since nothing was written;
+// any other failure shows "The push could not be completed." and
+// reads the lists again too, since the push may have written some
+// pairs before it failed. Each preview answer keeps in the selection
+// only the pairs whose row in that answer is writable, so a pair that
+// was written, or is blocked now, leaves it. A non-admin sees no
+// Select column, no Push button, and a note reading
+// "Only an admin can push to the ERP." instead.
 //
 // The history table ([data-testid="writeback-history"]) has one row
 // per history row, newest first: When (written_at as a local date and
@@ -378,6 +382,29 @@
     return selectedPairs().length;
   }
 
+  // What a preview answer keeps in the selection: only the pairs whose
+  // row in the answer is writable — a pair that was written, or is
+  // blocked now, leaves the selection.
+  function keepWritableSelection(rows) {
+    var kept = {};
+    if (rows && typeof rows === 'object') {
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== 'object') {
+          continue; // a malformed row never keeps a pair
+        }
+        var key = pairKey(row.item_code, row.site_code);
+        if (
+          row.writable === true &&
+          Object.prototype.hasOwnProperty.call(state.selected, key)
+        ) {
+          kept[key] = true;
+        }
+      }
+    }
+    state.selected = kept;
+  }
+
   function summaryText() {
     var preview = state.preview;
     if (!preview) {
@@ -469,6 +496,7 @@
           state.previewError = { status: 0, message: PREVIEW_ERROR };
         } else {
           state.preview = payload;
+          keepWritableSelection(payload.rows);
         }
         render();
       },
@@ -556,7 +584,8 @@
     loadRecord();
   }
 
-  // After a confirmed push: both lists are fetched again.
+  // After a confirmed push, and after a push that failed with
+  // anything but a 403: the lists are fetched again.
   function reloadLists() {
     loadPreview();
     loadHistory();
@@ -617,10 +646,15 @@
         state.pushing = false;
         state.confirmOpen = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        // The selection is kept either way: nothing was written on a
-        // 403 or a failure, so the rows may still be pushed.
         state.pushError = status === 403 ? PUSH_403 : PUSH_FAILED;
         render();
+        if (status !== 403) {
+          // Nothing was written on a 403, so its selection is kept as
+          // it is; any other failure may have written some pairs
+          // before it failed, so the lists are read again and the
+          // preview's answer keeps only the still-writable pairs.
+          reloadLists();
+        }
       }
     );
   }

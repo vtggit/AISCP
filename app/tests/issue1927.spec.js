@@ -51,8 +51,9 @@
 //     second-sources read goes out; window.Suppliers.activate()
 //     unchecks the filter and reads the second sources again, and
 //     both rows show; with the second-sources read failing,
-//     activating again shows "Second sources could not be loaded."
-//     in the section and the performance table still shows;
+//     activating again shows "Couldn't load the second sources:
+//     Internal Server Error." in the section and the performance
+//     table still shows;
 //     window.Suppliers.reset() takes the section away with the
 //     screen's other sections, and activating then, with the read
 //     answering again, shows the two rows; the page raises no
@@ -418,11 +419,11 @@ test('issue1927 freeform', async ({ page }) => {
   expect(api.secondGets).toBe(2);
 
   // With the second-sources read failing, activating again shows
-  // "Second sources could not be loaded." in the section, and the
-  // performance table still shows.
+  // "Couldn't load the second sources: Internal Server Error." in
+  // the section, and the performance table still shows.
   api.secondFail = true;
   await page.evaluate(() => window.Suppliers.activate());
-  await expect(secondError).toHaveText('Second sources could not be loaded.');
+  await expect(secondError).toHaveText('Couldn\u2019t load the second sources: Internal Server Error.');
   await expect(perfTable).toBeVisible();
 
   // window.Suppliers.reset() takes the section away with the

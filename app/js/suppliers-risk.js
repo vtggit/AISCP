@@ -19,7 +19,8 @@
 // view called the section's reads, after the performance read; and
 // its reset() where the view blanked the section's state, before its
 // render(). The section's events are the module's own: the click on
-// a row's "Show items" / "Hide items" toggle.
+// the Retry, and the click on a row's "Show items" / "Hide items"
+// toggle.
 //
 // Between the performance table and the terms the "Supplier risk"
 // section ([data-testid="suppliers-risk"]) shows the 730-day risk
@@ -39,10 +40,14 @@
 // an em dash with no sign), On time (the rate as a whole percent, or
 // an em dash when null) and Lead-time variation (lead_time_cv to 2
 // places, or an em dash when null). While the read is out a short
-// skeleton shows (never the word "Loading"); a failed or malformed
-// answer shows "Supplier risk could not be loaded." in
-// [data-testid="suppliers-risk-error"], an empty list "No supplier
-// has receipts to rate yet." in
+// skeleton shows (never the word "Loading"); a failed read,
+// whatever its status, shows the "Couldn't load supplier risk" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, in [data-testid="suppliers-risk-error"], beside a
+// Retry ([data-testid="suppliers-risk-retry"]) that re-reads the
+// risk; a malformed answer — anything but an object carrying a
+// suppliers array — shows the line without one; an empty list "No
+// supplier has receipts to rate yet." in
 // [data-testid="suppliers-risk-empty"] — a failure here leaves the
 // performance table and the terms exactly as they are. Every API
 // value is inserted as text, never as markup.
@@ -76,7 +81,9 @@
   var RISK_PATH = window.SupplierRisk.path;
 
   var EM_DASH = '\u2014';
-  var RISK_GENERIC_ERROR = 'Supplier risk could not be loaded.';
+  // The thing the risk read's line names; Shared.loadErrorText
+  // writes the line.
+  var RISK_LOAD_WHAT = 'supplier risk';
   var RISK_EMPTY_NOTE = 'No supplier has receipts to rate yet.';
 
   // The Supplier risk section's own state: the newest answer (an
@@ -208,7 +215,10 @@
         riskState.expanded = []; // the new risk answer closes every open list
         if (!riskAnswerValid(payload)) {
           riskState.answer = null;
-          riskState.error = { status: 0, message: RISK_GENERIC_ERROR };
+          riskState.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(RISK_LOAD_WHAT, null),
+          };
         } else {
           riskState.answer = payload;
         }
@@ -222,7 +232,7 @@
         riskState.answer = null;
         riskState.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: RISK_GENERIC_ERROR,
+          message: global.Shared.loadErrorText(RISK_LOAD_WHAT, error),
         };
         riskState.expanded = []; // the failed read closes every open list
         render();
@@ -249,7 +259,9 @@
       inner =
         '<p class="sp-risk-error" role="alert" data-testid="suppliers-risk-error">' +
         esc(riskState.error.message) +
-        '</p>';
+        '</p>' +
+        '<button type="button" class="btn btn-secondary sp-risk-retry"' +
+        ' data-testid="suppliers-risk-retry">Retry</button>';
     } else {
       var suppliers =
         riskState.answer && Array.isArray(riskState.answer.suppliers)
@@ -364,6 +376,10 @@
   function onRootClick(event) {
     var target = event.target;
     if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="suppliers-risk-retry"]')) {
+      loadRisk(); // the risk's own re-read, and nothing else
       return;
     }
     if (target.closest('[data-testid="suppliers-risk-items-toggle"]')) {

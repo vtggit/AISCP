@@ -203,12 +203,15 @@
 // holds "Open Demand" (#/demand), "Open Aggregate" (#/aggregate),
 // "Open Scenario" (#/scenario) and "Open Order plan" (#/orders).
 //
-// A failed fetch shows "The review could not be loaded." in
-// [data-testid="sop-error"] in place of the figures, and Refresh
-// tries again. The answer, the error and the chosen horizon live in
-// module state: sign-out clears them, and an answer arriving after
-// sign-out is discarded. Every API value is inserted as text, never
-// as markup.
+// A failed fetch — or an answer that is not an object — shows the
+// "Couldn't load the S&OP review" line Shared.loadErrorText
+// writes, with the read's own message when there is one, in
+// [data-testid="sop-error"] in place of the figures, with a Retry
+// button ([data-testid="sop-retry"]) that sends the request again;
+// Refresh sends it again too. The answer, the error and the chosen
+// horizon live in module state: sign-out clears them, and an answer
+// arriving after sign-out is discarded. Every API value is inserted
+// as text, never as markup.
 //
 // Panels: a section of the screen can live in a module of its
 // own, a panel: it registers itself on window.SopPanels under
@@ -250,7 +253,9 @@
   var EM_DASH = '\u2014';
   var MIDDLE_DOT = '\u00b7';
 
-  var GENERIC_ERROR = 'The review could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the S&OP review';
   var NOT_SIGNED = 'Not signed off yet';
   var SIGNOFF_FORBIDDEN = 'Only an admin can sign off.';
   var SIGNOFF_GENERIC_ERROR = 'The sign-off could not be recorded.';
@@ -492,7 +497,10 @@
         }
         state.loading = false;
         if (!answerValid(payload)) {
-          state.error = { status: 0, message: GENERIC_ERROR };
+          state.error = {
+            status: 0,
+            message: global.Shared.loadErrorText(LOAD_WHAT, null),
+          };
         } else {
           state.data = payload;
         }
@@ -505,7 +513,7 @@
         state.loading = false;
         state.error = {
           status: error && typeof error.status === 'number' ? error.status : 0,
-          message: GENERIC_ERROR,
+          message: global.Shared.loadErrorText(LOAD_WHAT, error),
         };
         render();
       }
@@ -1218,6 +1226,7 @@
       '<div class="sop-error" role="alert">' +
       '<p class="sop-error-msg" data-testid="sop-error">' +
       esc(state.error.message) + '</p>' +
+      '<button type="button" class="btn btn-secondary sop-retry" data-testid="sop-retry">Retry</button>' +
       '</div>'
     );
   }
@@ -1364,6 +1373,10 @@
       return;
     }
     if (target.closest('[data-testid="sop-refresh"]')) {
+      load();
+      return;
+    }
+    if (target.closest('[data-testid="sop-retry"]')) {
       load();
       return;
     }

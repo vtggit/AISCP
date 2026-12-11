@@ -597,7 +597,9 @@ test('issue931 freeform', async ({ page }) => {
   ctrl.sopAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await refresh.click();
   await expect.poll(() => ctrl.sopGets).toBe(getsBeforeFail + 1);
-  await expect(errorNote).toHaveText('The review could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the S&OP review: Service Unavailable.',
+  );
   await expect(signoffOpen).toHaveCount(0);
   ctrl.sopAnswer = null;
   await refresh.click();

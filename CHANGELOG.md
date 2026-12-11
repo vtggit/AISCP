@@ -726,6 +726,8 @@ code is the authority for details.
   reads "Retry" (#2066).
 - The Decision log, Settings and Aggregate views' load errors now name what could not be loaded and
   include the read's own message when it carries one (#2067).
+- The Suppliers view's supplier performance and order minimums load errors now carry the server's
+  message, each with a Retry (#2071).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

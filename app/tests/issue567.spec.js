@@ -32,8 +32,8 @@
 // ([data-testid="releases-lines"]) — Item, Warehouse, Ordered,
 // Received, Promised and Status ("Completed", "Cancelled" or empty)
 // — and a second click collapses it. With no orders an empty note
-// shows; a 502 or 503 shows the server's detail inline with a Retry,
-// any other failure "Releases could not be loaded." with a Retry.
+// shows; a failed fetch shows its message in the shared "Couldn't
+// load the released orders" line, inline with a Retry.
 // Every API value is escaped; at 390x844 the page does not scroll
 // sideways. When a new answer arrives (activation or Refresh) the
 // selected chip filter is preserved and re-applied to the new
@@ -639,17 +639,21 @@ test('issue567 freeform', async ({ page }) => {
   await expect(chipByState('late')).toHaveAttribute('aria-pressed', 'true');
   expect(pageErrors).toEqual([]);
 
-  // --- a 502: the server's detail inline, with a Retry --------------
+  // --- a 502: its message in the shared line, with a Retry ---------
   ctrl.releasesNext = { status: 502, json: { detail: 'Acumatica is unreachable' } };
   await refresh.click();
-  await expect(errorMsg).toHaveText('Acumatica is unreachable');
+  await expect(errorMsg).toHaveText(
+    'Couldn\u2019t load the released orders: Acumatica is unreachable.',
+  );
   await expect(retry).toBeVisible();
   expect(pageErrors).toEqual([]);
 
-  // --- any other failure: the generic message, with a Retry ---------
+  // --- a 500: every failure shows its message, with a Retry --------
   ctrl.releasesNext = { status: 500, json: { detail: 'internal boom' } };
   await retry.click();
-  await expect(errorMsg).toHaveText('Releases could not be loaded.');
+  await expect(errorMsg).toHaveText(
+    'Couldn\u2019t load the released orders: internal boom.',
+  );
   await expect(retry).toBeVisible();
 
   // --- Retry recovers; "All" brings every order back ----------------

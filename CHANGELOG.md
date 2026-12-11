@@ -265,6 +265,8 @@ code is the authority for details.
 - Confirmed order-plan releases, by a person or a standing grant, now record, for each short supplier
   released, the top-up suggestion, the choice made (add top-ups or order anyway), and the actor
   (#1582).
+- The Releases view's Transfer orders section now shows the server's message when a load fails, with a
+  Retry button that sends the read again (#2076).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

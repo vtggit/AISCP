@@ -258,6 +258,29 @@
   font-size: 14px;
 }
 
+/* The failed read's block, in place of the table: the shared
+   "couldn't load" line over the Retry button — the Order plan's
+   error look, with the empty note's margin. .ex-load-error, not
+   .ex-error: the Expedite view owns the latter, unscoped. */
+.ex-load-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: var(--space-5) var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-risk-soft);
+}
+
+.ex-load-error-msg {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-risk);
+  overflow-wrap: anywhere;
+}
+
 /* The first-load skeleton. */
 .ex-skel-wrap {
   display: flex;

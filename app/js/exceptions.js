@@ -98,8 +98,12 @@
 // admin can acknowledge exceptions."
 //
 // With no rows the table is replaced by "No exceptions today."; a
-// failed fetch shows "Exceptions could not be loaded." Every API
-// value is inserted through the DOM APIs as text, never through
+// failed fetch — or an answer that is not a list of rows — shows
+// the load-error block in place of the table: the "Couldn't load
+// the exceptions" line Shared.loadErrorText writes, with the
+// read's own message when there is one, and a Retry button
+// ([data-testid="exceptions-retry"]) that re-reads the list. Every
+// API value is inserted through the DOM APIs as text, never through
 // innerHTML. Sign-out resets the view to its first-load state.
 (function (global) {
   'use strict';
@@ -118,7 +122,9 @@
   var EMPTY = 'No exceptions today.';
   var NEW_ONLY_EMPTY = 'Nothing new today.';
   var FILTER_EMPTY = 'No exceptions match these filters.';
-  var LOAD_ERROR = 'Exceptions could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var LOAD_WHAT = 'the exceptions';
   var ADMIN_NOTE = 'Only an admin can acknowledge exceptions.';
   var ACTION_403 = 'Only an admin can acknowledge exceptions.';
   var ACTION_FAILED = 'The change could not be saved.';
@@ -466,7 +472,7 @@
           // "All signals" so the select and its state agree.
           state.kindFilter = '';
           state.answer = null;
-          state.error = LOAD_ERROR;
+          state.error = global.Shared.loadErrorText(LOAD_WHAT, null);
         } else {
           state.answer = payload;
           // A refetch keeps the Signal choice only while the answer
@@ -488,12 +494,12 @@
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== listSeq) {
           return;
         }
         state.loading = false;
-        state.error = LOAD_ERROR;
+        state.error = global.Shared.loadErrorText(LOAD_WHAT, error);
         render();
       }
     );
@@ -569,6 +575,11 @@
     }
     if (target.closest('[data-testid="exceptions-refresh"]')) {
       loadAll();
+      return;
+    }
+    if (target.closest('[data-testid="exceptions-retry"]')) {
+      // The failed read's own re-read: the list alone, no role read.
+      loadList();
       return;
     }
     var button = target.closest('button[data-action]');
@@ -763,15 +774,32 @@
     return wrap;
   }
 
+  // The failed read's block, in place of the table: the shared
+  // "couldn't load" line (state.error, written by
+  // Shared.loadErrorText) over the Retry button, which re-reads the
+  // list on its own.
+  function loadErrorBlock() {
+    var block = el('div', 'ex-load-error', null, { role: 'alert' });
+    block.appendChild(
+      el('p', 'ex-load-error-msg', state.error, {
+        'data-testid': 'exceptions-load-error',
+      })
+    );
+    var retry = el('button', 'btn btn-secondary', 'Retry', {
+      'data-testid': 'exceptions-retry',
+    });
+    retry.type = 'button';
+    block.appendChild(retry);
+    return block;
+  }
+
   function tableRegion() {
     var region = el('div', 'ex-scroll');
     var answer = state.answer;
     if (state.loading) {
       region.appendChild(skeleton());
     } else if (state.error) {
-      region.appendChild(
-        el('p', 'ex-empty', LOAD_ERROR, { 'data-testid': 'exceptions-load-error' })
-      );
+      region.appendChild(loadErrorBlock());
     } else if (!answer) {
       // Never loaded yet (pre-sign-in activation, or right after a
       // reset): the first-load state is the skeleton.

@@ -22,8 +22,9 @@
 //   * Empty answer: with no orders the card reads "Nothing has been
 //     released to the ERP yet." and shows no counts.
 //   * Failure isolation: a 503 {"detail": "Acumatica is unreachable"}
-//     shows that detail inline with a Retry while the value tiles
-//     still render; Retry re-requests only /api/aggregate/releases.
+//     shows "Couldn't load the Released orders card: Acumatica is
+//     unreachable." with a Retry while the value tiles still render;
+//     Retry re-requests only /api/aggregate/releases.
 //   * Escaping: an order_nbr of "<img src=x onerror=window.__pwned=1>"
 //     renders as text and window.__pwned stays undefined.
 //   * Staleness: after Overview.invalidate(), re-activating the
@@ -480,9 +481,11 @@ test('issue583 freeform', async ({ page }) => {
   ctrl.releasesDetail = 'Acumatica is unreachable';
   await reactivateOverview(page);
   await expect.poll(() => ctrl.releasesGets).toBe(getsBeforeFailure + 1);
-  // The server's detail, inline, with a Retry ...
+  // The shared line with the server's detail, with a Retry ...
   await expect(card.locator('.ov-releases-error')).toBeVisible();
-  await expect(card.locator('.ov-releases-error-msg')).toHaveText('Acumatica is unreachable');
+  await expect(card.locator('.ov-releases-error-msg')).toHaveText(
+    'Couldn\u2019t load the Released orders card: Acumatica is unreachable.',
+  );
   await expect(card.locator('.ov-retry')).toBeVisible();
   // ... while the other Overview regions are unaffected: the value
   // tiles still render, the attention region still shows its note.

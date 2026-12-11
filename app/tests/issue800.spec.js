@@ -43,8 +43,9 @@
 // exceptions."
 //
 // With no rows the table is replaced by "No exceptions today."; a
-// failed fetch shows "Exceptions could not be loaded." without a
-// page error. Every API value is rendered as text, never as markup;
+// failed fetch shows "Couldn't load the exceptions: upstream
+// unavailable." (the pass's 503 detail) without a page error.
+// Every API value is rendered as text, never as markup;
 // at 390x844 the page does not scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
@@ -614,7 +615,7 @@ test('issue800 freeform', async ({ page }) => {
   ctrl.exceptionsAnswer = { status: 503, json: { detail: 'upstream unavailable' } };
   await refresh.click();
   await expect(page.locator('[data-testid="exceptions-load-error"]')).toHaveText(
-    'Exceptions could not be loaded.',
+    'Couldn\u2019t load the exceptions: upstream unavailable.',
   );
   await expect(table).toHaveCount(0);
   expect(pageErrors).toEqual([]);

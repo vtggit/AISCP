@@ -724,6 +724,8 @@ code is the authority for details.
   load-error line whatever the status, not only 502 and 503 (#2065).
 - The Guidance view's load error now carries the server's message when one is present, and its button
   reads "Retry" (#2066).
+- The Decision log, Settings and Aggregate views' load errors now name what could not be loaded and
+  include the read's own message when it carries one (#2067).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -21,7 +21,9 @@
 // The "Demand signals" section sits after "Current overrides" in the
 // detail pane: its "Show signals" button fetches
 // GET /api/demand-signals for the chosen item-site on demand only —
-// opening a detail sends no signals request — and the button reads
+// opening a detail sends no signals request — and from the click
+// until the answer lands, the section reads "Loading signals…" in
+// place of the list, a note or an earlier failure. The button reads
 // "Refresh signals" once an answer has landed (a success or a
 // failure). The answer's signals list in a table (Kind, From, To,
 // Units, Reason, Added by), "No demand signals for this item-site."
@@ -645,6 +647,10 @@
     if (target.closest('[data-testid="demand-signals-show"]')) {
       if (state.selected) {
         startSignalsLoad(state.selected.item, state.selected.site);
+        // The request is in flight: draw the loading note now, in
+        // place of the list, a note or an earlier failure, instead
+        // of leaving the last drawing until the answer redraws.
+        render();
       }
       return true;
     }

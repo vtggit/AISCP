@@ -36,8 +36,9 @@
 //     shows again, the signals table still showing its two rows
 //     with no demand-signals read; with an empty answer, Refresh
 //     shows "No demand signals." and no table; with a 500,
-//     Refresh shows "Demand signals could not be loaded." and the
-//     month table still shows; with the reads held, Refresh
+//     Refresh shows "Couldn't load the demand signals: Internal
+//     Server Error." and the month table still shows; with the
+//     reads held, Refresh
 //     disables the button; window.Sop.reset() brings the section
 //     back to its first state, and once the held read is answered
 //     the section still shows no table; window.Sop.activate()
@@ -329,12 +330,14 @@ test('issue1885 freeform', async ({ page }) => {
   await expect(emptyNote).toHaveText('No demand signals.');
   await expect(table).toHaveCount(0);
 
-  // With a 500, Refresh shows the error, and the month table still
-  // shows.
+  // With a 500, Refresh shows "Couldn't load the demand signals:
+  // Internal Server Error.", and the month table still shows.
   api.signalsAnswer = { status: 500, json: { detail: 'Internal Server Error' } };
   await show.click();
   await expect.poll(() => api.signalsGets.length).toBe(3);
-  await expect(errorNote).toHaveText('Demand signals could not be loaded.');
+  await expect(errorNote).toHaveText(
+    'Couldn\u2019t load the demand signals: Internal Server Error.',
+  );
   await expect(monthTable).toBeVisible();
 
   // With the reads held, Refresh disables the button.
@@ -435,7 +438,7 @@ test('issue1885 freeform', async ({ page }) => {
   await expect.poll(() => bareApi.scenariosGets.length).toBe(1);
   expect(bareApi.scenariosGets).toEqual([6]);
   await expect(bare.locator('[data-testid="sop-scenarios-error"]')).toHaveText(
-    'The comparison could not be loaded.',
+    'Couldn\u2019t load the scenario comparison: Internal Server Error.',
   );
 
   // No demand-signals read goes out, and the page raises no error.

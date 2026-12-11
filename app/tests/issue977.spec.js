@@ -13,9 +13,10 @@
 // "Reason" and "Added by"; kinds read "Promotion", "Deal" and
 // "Event", units carry thousands separators, Item links #/demand,
 // and From / To render the API's start_date and end_date as raw ISO
-// date strings. An empty answer reads "No demand signals."; a failed
-// fetch shows "Demand signals could not be loaded." in
-// [data-testid="sop-signals-error"] with the review above unchanged;
+// date strings. An empty answer reads "No demand signals."; the
+// 503 step's failed fetch shows "Couldn't load the demand signals:
+// Service Unavailable." in [data-testid="sop-signals-error"] with
+// the review above unchanged;
 // a full 200-row answer shows [data-testid="sop-signals-more"]
 // reading "Showing the first 200 demand signals.". The section is
 // read-only — no add or withdraw control, for an admin too — and at
@@ -486,7 +487,9 @@ test('issue977 freeform', async ({ page }) => {
   ctrl.signalsAnswer = { status: 503, json: { detail: 'Service Unavailable' } };
   await signalsShow.click();
   await expect.poll(() => ctrl.signalsGets).toBe(getsBeforeRefetch + 5);
-  await expect(signalsError).toHaveText('Demand signals could not be loaded.');
+  await expect(signalsError).toHaveText(
+    'Couldn\u2019t load the demand signals: Service Unavailable.',
+  );
   await expect(statusLine).toBeVisible();
   await expect(page.locator('[data-testid="sop-table"]')).toBeVisible();
   expect(pageErrors).toEqual([]);

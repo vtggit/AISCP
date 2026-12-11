@@ -52,9 +52,13 @@
 // of <scenarios_total> saved scenarios."; with no scenarios,
 // [data-testid="sop-scenarios-empty"] reads "No saved scenarios
 // yet. Save one on the Scenario screen." (the "Scenario screen"
-// linking #/scenario) and the Plan row is not shown. A failed fetch
-// shows "The comparison could not be loaded." in
-// [data-testid="sop-scenarios-error"] and leaves the review and any
+// linking #/scenario) and the Plan row is not shown. A failed read
+// — whatever its status — or an answer that is not a comparison,
+// shows the "Couldn't load the scenario comparison" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, in [data-testid="sop-scenarios-error"] with a Retry
+// button ([data-testid="sop-scenarios-retry"]) right after the line
+// that sends the comparison again, and leaves the review and any
 // earlier comparison unchanged. The answer, the error and the
 // pending flag live in module state and survive a re-render;
 // sign-out clears them, and an answer arriving after sign-out is
@@ -73,7 +77,9 @@
   var SCENARIOS_SHOW = 'Compare saved scenarios';
   var SCENARIOS_REFRESH = 'Refresh the comparison';
   var SCENARIOS_BUSY = 'Comparing\u2026';
-  var SCENARIOS_ERROR = 'The comparison could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var SCENARIOS_LOAD_WHAT = 'the scenario comparison';
   var SCENARIOS_SAME_AS_PLAN = 'Same as the plan';
 
   // The section's own state: the newest comparison answer, the
@@ -137,16 +143,16 @@
           state.scenariosAnswer = payload;
           state.scenariosLoaded = true;
         } else {
-          state.scenariosError = SCENARIOS_ERROR;
+          state.scenariosError = global.Shared.loadErrorText(SCENARIOS_LOAD_WHAT, null);
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== scenariosSeq) {
           return;
         }
         state.scenariosPending = false;
-        state.scenariosError = SCENARIOS_ERROR;
+        state.scenariosError = global.Shared.loadErrorText(SCENARIOS_LOAD_WHAT, error);
         render();
       }
     );
@@ -172,8 +178,9 @@
     }
     var disabled = state.scenariosPending ? ' disabled' : '';
     var error = state.scenariosError
-      ? '<p class="sop-scenarios-error" data-testid="sop-scenarios-error">' +
-        esc(SCENARIOS_ERROR) + '</p>'
+      ? '<p class="sop-scenarios-error" role="alert" data-testid="sop-scenarios-error">' +
+        esc(state.scenariosError) + '</p>' +
+        '<button type="button" class="btn btn-secondary sop-scenarios-retry" data-testid="sop-scenarios-retry">Retry</button>'
       : '';
     var content = state.scenariosAnswer ? scenariosAnswerHtml(state.scenariosAnswer) : '';
     return (
@@ -318,15 +325,21 @@
 
   /* ------------------------------- events ------------------------------ */
 
-  // The section's own click on the host's root element: the
-  // Compare/Refresh button's branch, unchanged, after the guard on
-  // the event's target.
+  // The section's own click on the host's root element, after the
+  // guard on the event's target: the Compare/Refresh button's
+  // branch, unchanged, then the Retry button's branch, which
+  // re-sends the comparison after a failed read.
   function onRootClick(event) {
     var target = event.target;
     if (!target || typeof target.closest !== 'function') {
       return;
     }
     if (target.closest('[data-testid="sop-scenarios-show"]')) {
+      loadScenarios();
+      return;
+    }
+    if (target.closest('[data-testid="sop-scenarios-retry"]')) {
+      // The Retry: the failed comparison, sent again.
       loadScenarios();
       return;
     }

@@ -3,6 +3,13 @@
    tokens.css; the severity styling uses the zone and risk tokens
    only. */
 
+/* The five classes css/expedite.css names as well — ex-empty,
+   ex-refresh, ex-skel-block, ex-skel-wrap and ex-table: every rule
+   of this sheet for them carries #exceptions-root, so the other
+   sheet's rules for the same classes cannot restyle this view's
+   elements (and these never reach the Expedite view's) — each view
+   owns the shared classes' look inside its own root. */
+
 /* The view owns its full height: the toolbar and the notes keep
    their natural size, the table scrolls inside its own region, and
    the document never does. */
@@ -66,7 +73,7 @@
   margin: 0;
 }
 
-.ex-refresh {
+#exceptions-root .ex-refresh {
   flex-shrink: 0;
 }
 
@@ -132,7 +139,7 @@
   background: var(--color-surface);
 }
 
-.ex-table {
+#exceptions-root .ex-table {
   width: 100%;
   min-width: 720px;
   border-collapse: collapse;
@@ -150,15 +157,15 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.ex-table tbody tr {
+#exceptions-root .ex-table tbody tr {
   border-bottom: 1px solid var(--color-border-soft);
 }
 
-.ex-table tbody tr:last-child {
+#exceptions-root .ex-table tbody tr:last-child {
   border-bottom: none;
 }
 
-.ex-table td {
+#exceptions-root .ex-table td {
   padding: var(--space-2) var(--space-3);
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -251,7 +258,7 @@
 }
 
 /* The empty and the load-error states. */
-.ex-empty {
+#exceptions-root .ex-empty {
   margin: var(--space-5) var(--space-4);
   text-align: center;
   color: var(--color-ink-3);
@@ -282,14 +289,14 @@
 }
 
 /* The first-load skeleton. */
-.ex-skel-wrap {
+#exceptions-root .ex-skel-wrap {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5) var(--space-4);
 }
 
-.ex-skel-block {
+#exceptions-root .ex-skel-block {
   height: calc(var(--row-min) * 3);
   width: 100%;
 }

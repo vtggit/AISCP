@@ -50,6 +50,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Settings screen's "Service levels and their cost" card shows that share, when the read
   succeeds and the card shows its classes, in a "Service reached" block after the class blocks
   and before the suggestion block (`app/js/settings-curve.js`).
+- When the service curve read fails, the card's error note shows the failed read's line and a
+  Retry button that re-sends only the curve read and updates only the card
+  (`app/js/settings-curve.js`).
+- The current service level's row in the Settings screen's service curve is marked with
+  `aria-current="true"` (`app/js/settings-curve.js`).
 - Drift: where the ERP's current reorder point no longer fits, ranked by money at stake
   (`backend/app/recommend/drift.py`).
 - Recommendation changes: why a recommended reorder point moved since an earlier date, split
@@ -92,6 +97,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
   screen (`app/js/queue.js`).
+- The Work queue's list shows an empty state when no row is visible, saying why it is empty, and links to
+  the Decision log when it says "Nothing to decide" (`app/js/queue.js`, `app/js/shared.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -175,6 +182,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
+- The Demand view's forecast list and forecast detail load errors show the failure's message,
+  when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
+- The Demand view's realised accuracy load errors show the failure's message, when it carries
+  one, and a Retry button that restarts the failed line's reads (`app/js/demand-realised.js`).
 - Planner overrides of a forecast period, with a required reason, and withdrawals
   (`backend/app/forecast/overrides.py`).
 - Each forecast override keeps the correction proposed for its period when it was stored, if one
@@ -190,6 +201,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason
   (`backend/app/forecast/signals.py`).
+- The Demand view's demand signals section shows skeleton rows, with no text, and is marked busy
+  while its read is in flight (`app/js/demand-signals.js`).
+- The Demand view's current overrides section shows skeleton rows, with no text, and is marked busy
+  while its read is in flight (`app/js/demand-overrides.js`).
 - A system setting chooses whether reorder points are built on demand history (the default)
   or on the forecast (`backend/app/forecast/basis.py`, `backend/app/settings/registry.py`).
 - Beside that setting, the Settings screen's "Demand basis: history or forecast" card shows which
@@ -208,6 +223,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/scenario/simulate.py`, `backend/app/api/scenarios.py`).
 - Aggregate projection: monthly projected demand, supply and on-hand by site, with the
   planned orders the recommended policy would place (`backend/app/aggregate/projection.py`).
+- A failed aggregate projection read, or an answer that is not an array, shows the "Couldn't load the
+  projection" line with the read's own message when there is one, and a Retry button that re-fetches
+  the current months (`app/js/aggregate.js`).
 - Spend against a monthly purchase budget, and deferral candidates for over-budget months
   (`backend/app/aggregate/spend.py`, `deferral.py`, `backend/app/api/purchase_budgets.py`).
 - Proposed monthly purchase budgets: `GET /api/purchase-budgets/proposals` proposes each month's
@@ -238,6 +256,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   reads how many of the sign-offs compared with a proposal were signed while proposed, or that
   none have been compared yet; a failed read or an unusable body leaves the line out
   (`app/js/sop.js`).
+- A failed S&OP review read, or an answer that is not an object, shows the "Couldn't load the S&OP
+  review" line with the read's own message when there is one, in place of the figures, and a Retry
+  button that re-reads the review (`app/js/sop.js`).
 
 ### Supply planning
 
@@ -275,6 +296,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `app/js/orders-topups.js`).
 - Transfer suggestions: where one site holds more of an item than it needs and another site of
   the same ERP is short, move the stock before buying (`backend/app/supply/transfers.py`).
+- While a transfer-suggestions read is out, the order plan screen's transfer-suggestions section
+  shows skeleton rows in the answer's place and carries `aria-busy="true"` (`app/js/orders-transfers.js`).
+- When a suggested-top-ups or transfer-suggestions read fails or its answer is malformed, the
+  order plan screen shows the read's message, when there is one, and a Retry button that sends
+  that read again (`app/js/orders-topups.js`, `app/js/orders-transfers.js`).
 
 ### DDMRP buffers
 
@@ -312,6 +338,13 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Buffers view keeps the scroll region's top and the table region's sideways scroll, and
   the focused control's name and a text field's caret, across redraws; a pressed filter chip
   moves the region back to its top, and sign-out forgets the place (`app/js/buffers.js`).
+- When the Buffers main list fails to load, the failed list shows the failed read's message
+  where there is one, with the plan's failure when the plan read failed and the zones'
+  otherwise, and a Retry (`app/js/buffers.js`).
+- Each of the Buffers view's three sections shows a failed load as its section line with the
+  failed read's message where there is one, and a Retry that sends only that section's read
+  again (`app/js/buffers-candidates.js`, `app/js/buffers-adjustments.js`,
+  `app/js/buffers-performance.js`).
 
 ### Exceptions
 
@@ -327,6 +360,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   each exception was first seen, and an admin can acknowledge or snooze one; with
   `include_proposal=true`, a row can carry a `proposal` naming the current stockout decision
   that already answers it, or null when nothing answers it (`backend/app/api/exceptions.py`).
+- When the list read fails or answers something that is not a list of rows, the screen shows
+  a load-error block in place of the table, with the couldn't-load line, the read's message
+  when there is one, and a Retry button that re-reads the list.
 - A forecast bias row measures the item-site's effective forecast one period ahead over its
   latest forecast periods, at least 30 days apart (6 by default, the system setting
   `exceptions.forecast_bias_periods`), and its detail counts those periods
@@ -360,6 +396,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - An Order minimums section on the Suppliers screen lets an admin store, change and remove a
   supplier's minimum order value, and lists the stored minimums by supplier, source, amount
   and last update (`app/js/suppliers-minimums.js`).
+- Failed reads or malformed answers for supplier performance, order minimums, or the
+  suppliers list in the Order minimums form show a load-error line, with the read's own
+  message when there is one and a Retry button that re-reads that data
+  (`app/js/suppliers.js`, `app/js/suppliers-minimums.js`).
 
 ### Several ERPs
 
@@ -513,7 +553,9 @@ views are:
   form is active. A re-read that lands after a decision save or while a decision form is
   open is dropped. A re-render keeps the list and detail pane scroll positions when the
   same list or row is still shown, and restores the focused control, when it can be found,
-  without scrolling if it is still enabled.
+  without scrolling if it is still enabled. An empty list says why it is empty: no rows,
+  no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
+  decisions yet.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.
@@ -542,7 +584,9 @@ views are:
   performance; the Add buffer and planned adjustment forms keep their typed values across
   rebuilds. A redraw keeps the scroll positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
-  resetting the place.
+  resetting the place. A failed main-list load shows the server's message, when there is one,
+  with Retry. A failed load in the suggested buffers, planned adjustments, or buffer
+  performance section shows the server's message, when there is one, with Retry.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

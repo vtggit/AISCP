@@ -97,6 +97,9 @@ code is the authority for details.
   item-site's detail, and a newly chosen item-site opens at its top (#2035).
 - The Work queue's draft purchase order panel now says when a Create reused an existing draft that its
   unit price was left as it was (#2041).
+- The Work queue's empty list now shows a shared empty state that says why it is empty — no rows, no
+  rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no decisions yet
+  (#2106).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -164,6 +167,8 @@ code is the authority for details.
   (#2040).
 - The Buffers screen now keeps its scroll position and the keyboard focus when it re-renders, and a
   pressed filter chip or a new session opens at the top (#2039).
+- The Buffers screen's three sections' load errors now carry the server's message and include a Retry
+  button that re-sends only that section's read (#2092).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,
@@ -207,6 +212,8 @@ code is the authority for details.
   limits, with high severity when any failed (#1669).
 - One exceptions call now builds the DDMRP plan once per date, so its DDMRP source and the supply
   plan's buffer read answer from one plan build (#1680).
+- The Exceptions view's load error now shows the server's message and a Retry button that re-reads the
+  list (#2062).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -263,6 +270,8 @@ code is the authority for details.
 - Confirmed order-plan releases, by a person or a standing grant, now record, for each short supplier
   released, the top-up suggestion, the choice made (add top-ups or order anyway), and the actor
   (#1582).
+- The Releases view's Transfer orders section now shows the server's message when a load fails, with a
+  Retry button that sends the read again (#2076).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,
@@ -294,6 +303,10 @@ code is the authority for details.
 - The monthly plan's order-up-to level now includes the review month's extra safety stock for
   service-level recommendations, so planned orders cover the review month as well as the lead time
   (#1633).
+- The S&OP review's Scenarios and Demand signals sections' load errors now carry the server's message,
+  each with a Retry button that re-sends the read (#2074).
+- The S&OP review's sign-offs and frozen-figures load errors now carry the server's message, each with
+  a Retry button (#2077).
 
 **Demand signals**
 - Demand signals (`/api/demand-signals`): known extra demand from a promotion, deal or event
@@ -338,6 +351,18 @@ code is the authority for details.
   and the ten item-sites with the most demand (#1394).
 - The Demand screen now pages through the one-period-ahead accuracy read, so its realised figures
   include the item-sites from every page it reads (#1778).
+- The Demand view's override form's Cancel and every Override and Withdraw button are now disabled
+  while a save or withdrawal is in flight, and a click on one does nothing (#2047).
+- The Demand view's realised accuracy, demand signal accuracy, and proposed correction accuracy error
+  lines now carry the server's message and a Retry button that re-sends only that line's read (#2085).
+- The Demand view's current overrides section now shows the server's error message when its read fails,
+  with a Retry button that re-sends the read for the chosen item-site (#2086).
+- The Demand view's demand signals section now shows the server's message in its load error and a Retry
+  that sends the read again, as the toolbar's button does (#2088).
+- The Demand view's demand signals section now shows skeleton rows, with no text, and is marked busy
+  while its read is in flight (#2099).
+- The Demand view's Current overrides section now shows skeleton rows and is marked busy while its read
+  is in flight, instead of a loading line (#2101).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps
@@ -391,6 +416,8 @@ code is the authority for details.
   that date's rows and leaving every other date untouched (#1511).
 - The share of days in stock per ABC class, from the daily on-hand snapshots (#1522).
 - The Settings service-level card shows the share of days in stock per class (#1523).
+- The Settings view's service levels card now shows the server's message when its read fails, with a
+  Retry button that re-issues only that read (#2090).
 
 **Supplier order minimums**
 - A minimum order value per supplier, stored by an admin (`/api/supplier-order-minimums`)
@@ -419,6 +446,11 @@ code is the authority for details.
 - The current guidance, an item's history and what a stamp names (`GET /api/guidance` and two
   read routes), and the Guidance screen with each item's history, a find box that also looks
   up a stamp, and formatted statements (#1125, #1126, #1128, #1129, #1130, #1151).
+- The supplier pickers on the Suppliers screen carry an accessible name, the current service-level row
+  on the Settings screen is marked for assistive technology, and the focus ring in the sidebar uses a
+  colour with sufficient contrast against the dark ground (#2048).
+- The Guidance view's item history shows skeleton rows while it is being read, and a failed read shows
+  the server's message with a Retry that sends the request again (#2100).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the
@@ -478,6 +510,9 @@ code is the authority for details.
 - An end-to-end test of the DDMRP buffer journey on the real backend: designating a buffer, planning
   and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
   Exceptions inbox verified at each step (#1959).
+- The Demand view shows "Loading signals…" while the signals are read (#2046).
+- The Suppliers view's supplier risk, second sources and supplier terms load errors now carry the
+  server's message, each beside a Retry that re-reads the section (#2072).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a
@@ -706,6 +741,36 @@ code is the authority for details.
 - The Buffers screen's table now keeps its full height in the scroll region below the toolbar, so the
   view scrolls in one place instead of the table scrolling within its own region (#2038).
 - The Scenario view's saved-scenarios control is now in its own module, loaded before the view (#2044).
+- The Overview and Work queue's failed-read error lines now share one format that avoids a doubled full
+  stop when the server's message already ends in punctuation (#2061).
+- The S&OP review and Across ERPs screens' load error now carries the server's message and a Retry
+  button (#2063).
+- The Order plan and Expedite screens' load-error lines now include the server's message when the read
+  fails, instead of a generic message (#2064).
+- The Releases view and the Overview's Released orders card now show the failure's message in their
+  load-error line whatever the status, not only 502 and 503 (#2065).
+- The Guidance view's load error now carries the server's message when one is present, and its button
+  reads "Retry" (#2066).
+- The Decision log, Settings and Aggregate views' load errors now name what could not be loaded and
+  include the read's own message when it carries one (#2067).
+- The Suppliers view's supplier performance and order minimums load errors now carry the server's
+  message, each with a Retry (#2071).
+- The Order plan's suggested top-ups and transfer suggestions load errors now carry the server's
+  message, each with a Retry button (#2075).
+- The Releases view's Standing grants load error now carries the server's message and a Retry button
+  that re-sends the reads (#2079).
+- The Aggregate planning view's spend and deferrals error messages now carry the server's message when
+  one is available (#2080).
+- The Demand view's forecast and forecast detail load errors now carry the server's message, and their
+  retry buttons read "Retry" (#2081).
+- The Guidance view's stamp lookup failure now shows the server's message in its error line and a
+  "Retry" button in place of the generic message and "Try again" (#2082).
+- The Push to ERP view's preview and history error messages now carry the server's message when one is
+  available (#2089).
+- The Buffers screen's failed list now carries the server's message from the failed read, showing the
+  plan's failure when the plan read failed and the zones' otherwise (#2091).
+- The Order plan's transfer suggestions section now shows skeleton rows while a read is in flight,
+  replacing the previous loading text (#2104).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -788,6 +853,11 @@ code is the authority for details.
   card over them. A read still out at sign-out no longer refills the emptied regions (#2034).
 - The Demand list's "Has overrides" marker now reflects the reloaded detail's overridden-bucket count
   once another row is chosen after a save or withdrawal (#2036).
+- A failed request's error message now reads a non-string detail as text — a validation list as
+  `<field>: <message>` entries, an object's message, anything else as its JSON — instead of the
+  detail's raw JSON (#2045).
+- The Exceptions and Expedite views' shared table, empty-note and skeleton-block styles are now scoped
+  to each view's root, so one view's stylesheet no longer restyles the other's elements (#2068).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

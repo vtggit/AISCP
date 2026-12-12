@@ -8,8 +8,10 @@
 // renders per over-budget month a heading, a summary, an optional
 // following-month warning and the candidates table (suggested rows in
 // the accent tokens, would-stock-out rows muted, cover at one decimal,
-// an em dash without a figure). Its own skeleton, its own error ("
-// Suggestions could not be loaded." with a real "Retry suggestions"
+// an em dash without a figure). Its own skeleton, its own error (a
+// failed read's "Couldn't load the suggestions" line, with the
+// read's own message when there is one, and a malformed answer's
+// "Couldn't load the suggestions.", with a real "Retry suggestions"
 // button that re-fetches only the deferrals) never touch the spend
 // block or the site grid; a failed spend re-fetch leaves the block's
 // prior state and visibility to the latest successful spend answer.
@@ -32,14 +34,17 @@
 //     without a stockout.";
 //   * changing Months re-requests spend and deferrals with the same
 //     query string, while Figures and Plan re-request neither;
-//   * a deferrals 500 shows "Suggestions could not be loaded." and a
-//     real "Retry suggestions" button that re-fetches only the
-//     deferrals, the spend block and the grid staying rendered;
+//   * a deferrals 500 shows "Couldn't load the suggestions:
+//     deferrals unavailable." and a real "Retry suggestions" button
+//     that re-fetches only the deferrals, the spend block and the
+//     grid staying rendered;
 //   * two quick Months changes render only the latest deferrals
 //     answer (the stale one, released late, is ignored);
 //   * a hostile item code renders as text (never HTML);
-//   * a failed spend re-fetch leaves the block's last data and
-//     shows no spend-related error of its own;
+//   * a failed spend re-fetch shows the spend block's "Couldn't
+//     load the spend: spend unavailable." line, leaves the
+//     block's last data, and shows no spend-related error of its
+//     own;
 //   * at 390x844 the page does not scroll sideways.
 //
 // The pass ends as a NON-ADMIN (role 'user') after a full reload: the
@@ -506,7 +511,7 @@ test('issue529 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.spendGets.length).toBe(4);
   await expect.poll(() => ctrl.deferralsGets.length).toBe(3);
   await expect(deferralsError).toHaveCount(1);
-  await expect(deferralsError).toHaveText('Suggestions could not be loaded.');
+  await expect(deferralsError).toHaveText('Couldn\u2019t load the suggestions: deferrals unavailable.');
   await expect(deferralsRetry).toBeVisible();
   await expect(deferralsRetry).toHaveCount(1);
   // A real button (unlike the spend's Retry span), labelled
@@ -561,7 +566,7 @@ test('issue529 freeform', async ({ page }) => {
   ctrl.spendNext = SPEND_500;
   await monthsSelect.selectOption('6');
   await expect.poll(() => ctrl.spendGets.length).toBe(beforeSpendFail.spend + 1);
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: spend unavailable.');
   await page.waitForTimeout(200);
   expect(ctrl.deferralsGets.length).toBe(beforeSpendFail.deferrals);
   await expect(deferrals).toBeVisible();

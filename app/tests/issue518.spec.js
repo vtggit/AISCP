@@ -341,7 +341,7 @@ test('issue518 freeform', async ({ page }) => {
   // The failed spend: its own error and its own Retry, the grid
   // still rendering.
   await expect(spendError).toBeVisible();
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: spend unavailable.');
   await expect(spendRetry).toBeVisible();
   await expect(spendRetry).toHaveCount(1);
   await expect(grid).toBeVisible();

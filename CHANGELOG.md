@@ -352,6 +352,8 @@ code is the authority for details.
   lines now carry the server's message and a Retry button that re-sends only that line's read (#2085).
 - The Demand view's current overrides section now shows the server's error message when its read fails,
   with a Retry button that re-sends the read for the chosen item-site (#2086).
+- The Demand view's demand signals section now shows the server's message in its load error and a Retry
+  that sends the read again, as the toolbar's button does (#2088).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

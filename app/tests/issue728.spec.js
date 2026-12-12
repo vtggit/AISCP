@@ -51,11 +51,12 @@
 // outcome badge, By (written_by_name, else written_by) and the error,
 // or empty. An empty preview reads "Nothing to push: every accepted
 // reorder point is in the ERP.", an empty history "No writes yet."; a
-// failed preview load shows "The push preview could not be loaded."
-// with its own Retry while the history still renders, and a failed
-// history load shows "The write history could not be loaded." with
-// its own. Every API value is rendered as text, never as markup; at
-// 390x844 the page does not scroll sideways.
+// failed preview load shows "Couldn’t load the push preview:
+// upstream unavailable." with its own Retry while the history still
+// renders, and a failed history load shows "Couldn’t load the write
+// history: broken." with its own. Every API value is rendered as
+// text, never as markup; at 390x844 the page does not scroll
+// sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route. The mocked preview has three rows,
@@ -715,7 +716,7 @@ test('issue728 freeform', async ({ page }) => {
   await refresh.click();
   await expect(page.locator('[data-testid="writeback-preview-error"]')).toBeVisible();
   await expect(page.locator('[data-testid="writeback-preview-error"] p')).toHaveText(
-    'The push preview could not be loaded.',
+    'Couldn’t load the push preview: upstream unavailable.',
   );
   await expect(histRows).toHaveCount(1);
   ctrl.previewAnswer = previewPayloadBase();
@@ -730,7 +731,7 @@ test('issue728 freeform', async ({ page }) => {
   await refresh.click();
   await expect(page.locator('[data-testid="writeback-history-error"]')).toBeVisible();
   await expect(page.locator('[data-testid="writeback-history-error"] p')).toHaveText(
-    'The write history could not be loaded.',
+    'Couldn’t load the write history: broken.',
   );
   await expect(table).toBeVisible();
   ctrl.historyAnswer = historyPayloadBase();

@@ -23,7 +23,7 @@
 // item as it is now" ([data-testid="guidance-lookup-current"]), which
 // puts the answer's key into the find input and applies it. A 404
 // shows "AIERP has never held the stamp <stamp>."; any other failure
-// shows "The stamp could not be looked up." with a "Try again" button
+// shows "Couldn't load the stamp: unavailable." with a "Retry" button
 // ([data-testid="guidance-lookup-retry"]). While the answer is out
 // the block reads "Looking up <stamp>...". A find that is no longer
 // the stamp removes the block; an answer arriving after the find text
@@ -484,22 +484,22 @@ test('issue1130 freeform', async ({ page }) => {
   await expect(page.locator('[data-testid="guidance-lookup-current"]')).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- failed: the 503, and the "Try again" request --------------------
+  // --- failed: the 503, and the "Retry" request -------------------------
   ctrl.stampStatus = 503;
   await findInput.fill('SHOP-D-1@0000000002');
   await expect.poll(() => ctrl.stampGets).toBe(5);
   await expect(lookup).toHaveCount(1);
   await expect(lookup.locator('.g-lookup-error')).toHaveText(
-    'The stamp could not be looked up.',
+    'Couldn\u2019t load the stamp: unavailable.',
   );
   const retry = page.locator('[data-testid="guidance-lookup-retry"]');
   await expect(retry).toHaveCount(1);
-  await expect(retry).toHaveText('Try again');
+  await expect(retry).toHaveText('Retry');
   await retry.click();
   await expect.poll(() => ctrl.stampGets).toBe(6);
   // The 503 repeats: the failure stays, the rest of the screen works.
   await expect(lookup.locator('.g-lookup-error')).toHaveText(
-    'The stamp could not be looked up.',
+    'Couldn\u2019t load the stamp: unavailable.',
   );
   ctrl.stampStatus = 200;
   expect(pageErrors).toEqual([]);

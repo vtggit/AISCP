@@ -428,9 +428,9 @@ test('issue1993 freeform', async ({ page }) => {
   ctrl.stampStatus = 500;
   await findInput.fill('SHOP-B-8@0000000000');
   await expect.poll(() => ctrl.stampGets).toBe(5);
-  await expect(lookup.locator('.g-lookup-error')).toHaveText('The stamp could not be looked up.');
-  await expect(lookup.locator('[data-testid="guidance-lookup-retry"]')).toHaveText('Try again');
-  // With the stamps answering again, "Try again" sends exactly one more
+  await expect(lookup.locator('.g-lookup-error')).toHaveText('Couldn\u2019t load the stamp: unavailable.');
+  await expect(lookup.locator('[data-testid="guidance-lookup-retry"]')).toHaveText('Retry');
+  // With the stamps answering again, the Retry sends exactly one more
   // read, and the 404's note shows.
   ctrl.stampStatus = 200;
   await lookup.locator('[data-testid="guidance-lookup-retry"]').click();

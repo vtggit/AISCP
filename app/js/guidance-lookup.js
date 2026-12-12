@@ -30,12 +30,15 @@
 // it is now"; pressing it puts the answer's key into the find input
 // and applies it, so the current item shows. While the answer is out
 // the block reads "Looking up <stamp>...". A 404 shows "AISCP has
-// never held the stamp <stamp>." in the block; any other failure
-// shows "The stamp could not be looked up." with a "Try again" button
-// ([data-testid="guidance-lookup-retry"]) that sends the request
-// again. A find that is no longer the stamp removes the block, and an
-// answer arriving after the find text changed, after a Refresh or
-// after the sign-out is discarded.
+// never held the stamp <stamp>." in the block; an answer that is not
+// a stamp's history shows "Couldn't load the stamp.", and any other
+// failure shows the "Couldn't load the stamp" line
+// Shared.loadErrorText writes, "Couldn't load the stamp: <message>."
+// with the failure's message when it has one — both with a "Retry"
+// button ([data-testid="guidance-lookup-retry"]) that sends the
+// request again. A find that is no longer the stamp removes the
+// block; an answer arriving after the find text changed, after a
+// Refresh or after the sign-out, is discarded.
 //
 // The panel's face to the view, on the registered object, in this
 // order: attach, render (the block, or nothing) and reset (the
@@ -69,7 +72,9 @@
   // The stamp lookup: the find names a stamp the answer carries no
   // item with, and the block that shows what the stamp says now.
   var STAMP_PATTERN = /^[A-Z][A-Z0-9]{1,7}-[NRDB]-[0-9]{1,4}@[0-9a-f]{10}$/;
-  var LOOKUP_FAILED = 'The stamp could not be looked up.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line.
+  var LOOKUP_LOAD_WHAT = 'the stamp';
   var LOOKUP_CURRENT_BUTTON = 'Show the item as it is now';
   var STATE_SUPERSEDED = 'The item reads differently now.';
   var STATE_WITHDRAWN = 'The item is no longer published.';
@@ -82,6 +87,7 @@
     stamp: null,
     loading: false,
     error: null, // 'not-held' (a 404) or 'failed' (any other failure)
+    errorLine: null, // the failed lookup's line
     payload: null,
     seq: 0
   };
@@ -109,6 +115,7 @@
     lookup.stamp = null;
     lookup.loading = false;
     lookup.error = null;
+    lookup.errorLine = null;
     lookup.payload = null;
     lookup.seq += 1;
   }
@@ -122,6 +129,7 @@
     lookup.stamp = stamp;
     lookup.loading = true;
     lookup.error = null;
+    lookup.errorLine = null;
     lookup.payload = null;
     lookup.seq += 1;
     var mySeq = lookup.seq;
@@ -133,6 +141,7 @@
         lookup.loading = false;
         if (!historyValid(payload)) {
           lookup.error = 'failed';
+          lookup.errorLine = global.Shared.loadErrorText(LOOKUP_LOAD_WHAT, null);
           lookup.payload = null;
         } else {
           lookup.payload = payload;
@@ -154,6 +163,7 @@
           lookup.payload = null;
         } else {
           lookup.error = 'failed';
+          lookup.errorLine = global.Shared.loadErrorText(LOOKUP_LOAD_WHAT, error);
           lookup.payload = null;
         }
         render();
@@ -204,7 +214,7 @@
   }
 
   // A button the view does not handle itself was pressed: the
-  // failure's "Try again" sends the same stamp's request again, and
+  // failure's "Retry" sends the same stamp's request again, and
   // "Show the item as it is now" applies the answer's key — both
   // render after. True when the button was the panel's own, false for
   // any other button.
@@ -246,7 +256,7 @@
   // The stamp lookup's block, above the item sections while the find
   // names a stamp no item carries — in place of "No item matches."
   // when nothing matches: "Looking up <stamp>..." while the answer is
-  // out, the 404's note, the failure with its "Try again", or the
+  // out, the 404's note, the failure with its "Retry", or the
   // answer — the heading, the title and the statement, the state line
   // (when there is one), one row per version, and the "Show the item
   // as it is now" button when superseded.
@@ -275,9 +285,9 @@
     if (lookup.error === 'failed') {
       return (
         '<section class="g-lookup" data-testid="guidance-lookup">' +
-        '<p class="g-lookup-error" role="alert">' + esc(LOOKUP_FAILED) + '</p>' +
-        '<button type="button" class="btn btn-primary g-lookup-btn" ' +
-        'data-testid="guidance-lookup-retry">Try again</button>' +
+        '<p class="g-lookup-error" role="alert">' + esc(lookup.errorLine) + '</p>' +
+        '<button type="button" class="btn btn-secondary g-lookup-btn" ' +
+        'data-testid="guidance-lookup-retry">Retry</button>' +
         '</section>'
       );
     }

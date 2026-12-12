@@ -81,10 +81,12 @@
 //     section (app/js/buffers-performance.js; see "Panels" at the
 //     end of this header).
 // Each section fails on its own: a failed fetch shows that section's
-// one-line note ("Suggestions could not be loaded." / "Adjustments
-// could not be loaded." / "Performance could not be loaded."), never
-// blocks or replaces the main table, and never leaves a loading
-// placeholder. A plan row whose zone carries an adjustment_factor
+// one-line note ("Couldn't load the suggested buffers." / "Couldn't
+// load the planned adjustments." / "Couldn't load the buffer
+// performance."), each with a Retry that sends that section's read
+// again, and never blocks or replaces the main table, and never
+// leaves a loading placeholder. A plan row whose zone carries an
+// adjustment_factor
 // other than 1 badges its zone bar with "×<factor>".
 //
 // With no designations the screen reads "No buffers yet. An admin

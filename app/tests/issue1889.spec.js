@@ -424,8 +424,8 @@ test('issue1889 freeform', async ({ page }) => {
   // still shows. By then four performance reads have gone out.
   api.perfMode = 'error';
   await page.click('[data-testid="buffers-refresh"]');
-  await expect(section.locator('[data-testid="buffers-performance-error"]')).toHaveText(
-    'Performance could not be loaded.',
+  await expect(section.locator('[data-testid="buffers-performance-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the buffer performance: Performance could not be loaded.',
   );
   await expect(planTable).toBeVisible();
   expect(api.perfGets).toBe(4);

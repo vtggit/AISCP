@@ -93,9 +93,15 @@
 // button, with the view's other section reads, through
 // app/js/api.js, under their own request-sequence guards, so a
 // stale answer never renders into a newer load; a failed or
-// malformed adjustments answer shows "Adjustments could not be
-// loaded.", and the section never blocks or replaces the main
-// table. A saved change (the add form's POST or a line's DELETE)
+// malformed adjustments answer shows the section's line — the
+// "Couldn't load the planned adjustments" line
+// Shared.loadErrorText writes from the failure, with the failure's
+// message when there is one — with a Retry button
+// ([data-testid="buffers-adjustments-retry"]) that sends the
+// section's read, GET /api/ddmrp/adjustments, again alone — not
+// the proposals or the record reads — and nothing else; the
+// section never blocks or replaces the main table. A saved change
+// (the add form's POST or a line's DELETE)
 // refetches the view's everything through the host's
 // reloadEverything. Sign-out's reset moves the three sequences
 // and the save generation on and puts the state back to a fresh
@@ -111,7 +117,8 @@
   var ADJUSTMENTS_TITLE = 'Planned adjustments';
   var PROPOSALS_LEAD = 'Proposed from the forecast';
   var ADJUSTMENTS_EMPTY = 'No planned adjustments.';
-  var ADJUSTMENTS_LOAD_ERROR = 'Adjustments could not be loaded.';
+  // Shared.loadErrorText writes the line from it.
+  var ADJUSTMENTS_LOAD_WHAT = 'the planned adjustments';
   var ALL_BUFFERS_SCOPE = 'All buffers';
   var DELETE_ADJUSTMENT_QUESTION = 'Delete this adjustment?';
 
@@ -215,6 +222,13 @@
   function onRootClick(event) {
     var target = event.target;
     if (!target || !target.closest) {
+      return;
+    }
+    // The section's Retry, checked first: the section's read sent
+    // again — the adjustments alone, not the proposals or the
+    // record reads.
+    if (target.closest('[data-testid="buffers-adjustments-retry"]')) {
+      loadAdjustments();
       return;
     }
     var adjustDelete = target.closest('[data-testid="buffers-adjust-delete"]');
@@ -351,6 +365,13 @@
 
   /* ------------------------------ loading ------------------------------ */
 
+  // The section's read: one GET under its own request-sequence
+  // guard, so a stale answer never renders into a newer load; a
+  // failed or malformed answer leaves the section's line — the
+  // "Couldn't load the planned adjustments" line
+  // Shared.loadErrorText writes from the failure — with the Retry
+  // that sends this read again, and not the proposals or the record
+  // reads.
   function loadAdjustments() {
     adjustmentsSeq += 1;
     var mySeq = adjustmentsSeq;
@@ -373,18 +394,18 @@
           rows = payload.rows;
         }
         if (rows === null) {
-          state.adjustmentsError = ADJUSTMENTS_LOAD_ERROR;
+          state.adjustmentsError = global.Shared.loadErrorText(ADJUSTMENTS_LOAD_WHAT, null);
         } else {
           state.adjustments = payload;
         }
         state.adjustmentsLoading = false;
         render();
       },
-      function () {
+      function (failure) {
         if (mySeq !== adjustmentsSeq) {
           return;
         }
-        state.adjustmentsError = ADJUSTMENTS_LOAD_ERROR;
+        state.adjustmentsError = global.Shared.loadErrorText(ADJUSTMENTS_LOAD_WHAT, failure);
         state.adjustmentsLoading = false;
         render();
       }
@@ -786,7 +807,10 @@
     if (state.adjustmentsError) {
       inner =
         '<p class="bf-section-error" role="alert" data-testid="buffers-adjustments-error">' +
-        esc(ADJUSTMENTS_LOAD_ERROR) +
+        '<span class="bf-section-msg">' +
+        esc(state.adjustmentsError) +
+        '</span> ' +
+        '<button type="button" class="btn btn-secondary" data-testid="buffers-adjustments-retry">Retry</button>' +
         '</p>';
     } else if (state.adjustments) {
       var rows = adjustmentRows();

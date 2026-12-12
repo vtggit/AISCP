@@ -58,9 +58,9 @@
 //   * Delete on the first line asks "Delete this adjustment?"; its
 //     confirm sends one DELETE, for id 1; the adjustments are read
 //     again, and the one line left reads "ITEM-A / WHOLESALE";
-//   * with the adjustments read failing, Refresh shows "Adjustments
-//     could not be loaded." in the section, and the plan's table
-//     still shows;
+//   * with the adjustments read failing, Refresh shows "Couldn't
+//     load the planned adjustments: Adjustments could not be
+//     loaded." in the section, and the plan's table still shows;
 //   * window.Buffers.reset() clears the section to its heading — no
 //     line, no error, no empty note, no record line and no form;
 //     window.Buffers.activate(), with the read answering again,
@@ -482,8 +482,8 @@ test('issue1925 freeform', async ({ page }) => {
   // in the section, and the plan's table still shows.
   api.adjustMode = 'error';
   await page.click('[data-testid="buffers-refresh"]');
-  await expect(section.locator('[data-testid="buffers-adjustments-error"]')).toHaveText(
-    'Adjustments could not be loaded.',
+  await expect(section.locator('[data-testid="buffers-adjustments-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the planned adjustments: Adjustments could not be loaded.',
   );
   await expect(planTable).toBeVisible();
 

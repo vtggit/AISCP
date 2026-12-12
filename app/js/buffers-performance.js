@@ -4,14 +4,16 @@
 // view. It registers itself on window.BuffersPanels under its name,
 // "performance", as an object with four functions: attach(host),
 // which binds the host's render, sectionShellHtml, pairText and
-// zoneValue to module variables of the same names; render(), which
-// returns the section's HTML; load(), which sends the section's
-// read; and reset(), which moves the section's sequence on by one
-// and blanks its state, without rendering. At boot, right after the
-// view adds its two listeners and before its first render, the view
-// attaches the panel with one host object holding the view's render,
-// sectionShellHtml, pairText and zoneValue. The view calls the panel
-// where it handled the section: its render() right after the planned
+// zoneValue to module variables of the same names and adds the
+// panel's own click listener to the host's root element; render(),
+// which returns the section's HTML; load(), which sends the
+// section's read; and reset(), which moves the section's sequence
+// on by one and blanks its state, without rendering. At boot, right
+// after the view adds its two listeners and before its first
+// render, the view attaches the panel with one host object holding
+// the view's render, sectionShellHtml, pairText and zoneValue. The
+// view calls the panel where it handled the section: its render()
+// right after the planned
 // adjustments section, where the section rendered; its load() with
 // the view's other section reads, right after the adjustments
 // panel's three reads; and its reset() where the view blanked the
@@ -27,12 +29,18 @@
 // is fetched on view activation and on the Refresh button, with the
 // view's other section reads, through app/js/api.js, under its own
 // request-sequence guard, so a stale answer never renders into a
-// newer load; a failed or malformed answer shows "Performance could
-// not be loaded.", an empty answer "No history yet: buffer status is
-// captured daily.", and the section never blocks or replaces the
-// main table. Sign-out's reset moves the sequence on and puts the
-// state back to a fresh state; it does not render — the view
-// renders after it resets the panel.
+// newer load; a failed or malformed answer shows the section's line
+// — the "Couldn't load the buffer performance" line
+// Shared.loadErrorText writes from the failure, with the failure's
+// message when there is one — with a Retry button
+// ([data-testid="buffers-performance-retry"]) that sends the
+// section's read again, and nothing else; an empty answer reads
+// "No history yet: buffer status is captured daily.", and the
+// section never blocks or replaces the main table. attach(host)
+// listens for the Retry's click on the host's rootEl. Sign-out's
+// reset moves the sequence on and puts the state back to a fresh
+// state; it does not render — the view renders after it resets the
+// panel.
 
 (function (global) {
   'use strict';
@@ -50,7 +58,8 @@
   var PERFORMANCE_PATH = '/api/ddmrp/performance';
   var PERFORMANCE_TITLE = 'Buffer performance (last 90 days)';
   var PERFORMANCE_EMPTY = 'No history yet: buffer status is captured daily.';
-  var PERFORMANCE_LOAD_ERROR = 'Performance could not be loaded.';
+  // Shared.loadErrorText writes the line from it.
+  var PERFORMANCE_LOAD_WHAT = 'the buffer performance';
 
   // The request-sequence guard: only the newest fetch renders;
   // anything still out the door after a newer fetch (or after a
@@ -80,6 +89,19 @@
     sectionShellHtml = host.sectionShellHtml;
     pairText = host.pairText;
     zoneValue = host.zoneValue;
+    host.rootEl.addEventListener('click', onRootClick);
+  }
+
+  // The section's Retry, on the host's rootEl: the section's read
+  // sent again, and nothing else.
+  function onRootClick(event) {
+    var target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="buffers-performance-retry"]')) {
+      loadPerformance();
+    }
   }
 
   /* ------------------------------ helpers ---------------------------- */
@@ -124,18 +146,18 @@
           Array.isArray(payload) ||
           !Array.isArray(payload.rows)
         ) {
-          state.performanceError = PERFORMANCE_LOAD_ERROR;
+          state.performanceError = global.Shared.loadErrorText(PERFORMANCE_LOAD_WHAT, null);
         } else {
           state.performance = payload;
         }
         state.performanceLoading = false;
         render();
       },
-      function () {
+      function (failure) {
         if (mySeq !== performanceSeq) {
           return;
         }
-        state.performanceError = PERFORMANCE_LOAD_ERROR;
+        state.performanceError = global.Shared.loadErrorText(PERFORMANCE_LOAD_WHAT, failure);
         state.performanceLoading = false;
         render();
       }
@@ -149,7 +171,10 @@
     if (state.performanceError) {
       inner =
         '<p class="bf-section-error" role="alert" data-testid="buffers-performance-error">' +
-        esc(PERFORMANCE_LOAD_ERROR) +
+        '<span class="bf-section-msg">' +
+        esc(state.performanceError) +
+        '</span> ' +
+        '<button type="button" class="btn btn-secondary" data-testid="buffers-performance-retry">Retry</button>' +
         '</p>';
     } else if (state.performance) {
       inner =
@@ -260,4 +285,3 @@
     };
   }
 })(window)
-

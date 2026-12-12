@@ -752,6 +752,8 @@ code is the authority for details.
   retry buttons read "Retry" (#2081).
 - The Guidance view's stamp lookup failure now shows the server's message in its error line and a
   "Retry" button in place of the generic message and "Try again" (#2082).
+- The Push to ERP view's preview and history error messages now carry the server's message when one is
+  available (#2089).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

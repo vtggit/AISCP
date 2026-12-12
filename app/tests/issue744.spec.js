@@ -47,10 +47,12 @@
 // Remove buttons.
 //
 // With no designations the screen reads "No buffers yet. An admin
-// chooses which item-sites to buffer."; a failed load shows "The
-// buffers could not be loaded." with Retry. Every API value is
-// rendered as text, never as markup; at 390x844 the page does not
-// scroll sideways.
+// chooses which item-sites to buffer."; a failed load shows the
+// "Couldn't load the buffers" line Shared.loadErrorText writes,
+// carrying the failed read's message where there is one (the plan's
+// failure when the plan read failed, the zones' otherwise), with
+// Retry. Every API value is rendered as text, never as markup; at
+// 390x844 the page does not scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route. The mocked plan has two rows and a
@@ -700,7 +702,7 @@ test('issue744 freeform', async ({ page }) => {
   await refresh.click();
   await expect(page.locator('[data-testid="buffers-error"]')).toBeVisible();
   await expect(page.locator('[data-testid="buffers-error"] p')).toHaveText(
-    'The buffers could not be loaded.',
+    'Couldn\u2019t load the buffers: upstream unavailable.',
   );
   ctrl.planAnswer = null;
   ctrl.zonesAnswer = null;

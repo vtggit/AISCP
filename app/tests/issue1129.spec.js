@@ -21,9 +21,10 @@
 // ([data-testid="guidance-withdrawn"]) above the rows reads "This item
 // is no longer published.". Pressing the button again closes the list
 // without a request; opening it again sends the request again. A
-// failed request reads "The history could not be loaded." in the
-// list's place, and a close and open again sends the request again. A
-// 401 shows no local error and leaves the sign-out flow to the shell.
+// failed request reads "Couldn\u2019t load the history: <message>." in
+// the list's place, and a close and open again sends the request
+// again. A 401 shows no local error and leaves the sign-out flow to
+// the shell.
 // Only the newest answer renders: one arriving after the list was
 // closed, after a newer request for the same item, after a Refresh or
 // after the sign-out is discarded, and a Refresh and the sign-out
@@ -465,7 +466,7 @@ test('issue1129 freeform', async ({ page }) => {
   await d1History.click(); // open: the 503
   await expect.poll(() => historyCountFor('SHOP-D-1')).toBe(3);
   await expect(d1.locator('[data-testid="guidance-versions"]')).toContainText(
-    'The history could not be loaded.',
+    'Couldn\u2019t load the history',
   );
   await expect(d1Rows).toHaveCount(0);
   await d1History.click(); // close
@@ -473,7 +474,7 @@ test('issue1129 freeform', async ({ page }) => {
   await d1History.click(); // open again: another request
   await expect.poll(() => historyCountFor('SHOP-D-1')).toBe(4);
   await expect(d1.locator('[data-testid="guidance-versions"]')).toContainText(
-    'The history could not be loaded.',
+    'Couldn\u2019t load the history',
   );
   ctrl.historyStatus['SHOP-D-1'] = 200;
   await d1History.click(); // close, back to a clean state
@@ -486,9 +487,11 @@ test('issue1129 freeform', async ({ page }) => {
   await d1History.click(); // open: the request goes out and is held
   await expect.poll(() => historyCountFor('SHOP-D-1')).toBe(5);
   await expect(d1History).toHaveAttribute('aria-expanded', 'true');
-  await expect(d1.locator('[data-testid="guidance-versions"]')).toContainText(
-    'Loading the history...',
-  );
+  await expect(
+    d1
+      .locator('[data-testid="guidance-versions"]')
+      .locator('[data-testid="guidance-versions-skeleton"]'),
+  ).toBeVisible();
   await d1History.click(); // close while the answer is still out
   await expect(d1History).toHaveAttribute('aria-expanded', 'false');
   await expect(d1Rows).toHaveCount(0);
@@ -564,7 +567,7 @@ test('issue1129 freeform', async ({ page }) => {
   await expect(page.locator('#signin-form')).toBeVisible();
   await expect(page.locator('#app')).toBeHidden();
   await expect(page.locator('#guidance-root')).not.toContainText(
-    'The history could not be loaded.',
+    'Couldn\u2019t load the history',
   );
   await expect(d1.locator('[data-testid="guidance-versions"]')).toBeHidden();
   await expect(d1History).toHaveAttribute('aria-expanded', 'false');

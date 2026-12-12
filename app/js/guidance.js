@@ -53,8 +53,9 @@
 // closed). Pressing it sends GET /api/guidance/items/<key> once, the
 // key URL-encoded, through app/js/api.js, marks the button
 // aria-expanded true and opens the item's history — a list
-// ([data-testid="guidance-versions"]) inside the block that reads
-// "Loading the history..." while the answer is out. One row
+// ([data-testid="guidance-versions"]) inside the block that holds the
+// skeleton rows and carries aria-busy="true" while its read is out.
+// One row
 // ([data-testid="guidance-version"]) per entry of the answer's
 // versions, in the answer's order (the newest first): the version's
 // stamp, its statement, the line "Decided by <decided_by> on
@@ -68,10 +69,11 @@
 // ([data-testid="guidance-withdrawn"]) above the rows reads "This item
 // is no longer published.". Pressing the button again closes the list
 // without a request; opening it again sends the request again. A
-// failed request reads "The history could not be loaded." in the
-// list's place, and a close and open again sends the request again —
-// except a 401, which shows no local error and leaves the sign-out to
-// the shell. Only the newest answer renders: one arriving after the
+// failed read shows Shared.loadErrorText's line for "the history" in
+// the list's place, with a Retry that sends the request again, as a
+// close and open again does — except a 401, which shows no local
+// error and leaves the sign-out to the shell. Only the newest answer
+// renders: one arriving after the
 // list was closed, after a newer request for the same item, after a
 // Refresh or after the sign-out is discarded, and a Refresh and the
 // sign-out close every open history. A re-render of the list (a find
@@ -143,8 +145,9 @@
   var FIND_LABEL = 'Find a key or a word';
 
   var HISTORY_BUTTON = 'History';
-  var HISTORY_LOADING = 'Loading the history...';
-  var HISTORY_ERROR = 'The history could not be loaded.';
+  // The thing the failed history read's line names; Shared.loadErrorText
+  // writes the list's line from it.
+  var HISTORY_WHAT = 'the history';
   var WITHDRAWN_LINE = 'This item is no longer published.';
 
   // The type sections in the order they render, with their headings.
@@ -171,11 +174,11 @@
   var seq = 0;
 
   // The per-item history: the key maps to its own little state — the
-  // list is open or closed, an answer is out or a failure is shown,
-  // the newest answer held, and the request's sequence, so an answer
-  // that is no longer the newest for its item is discarded. The state
-  // is kept across the find keystrokes' re-renders, so an open list
-  // survives them.
+  // list is open or closed, an answer is out, the failed read's line
+  // (or null), the newest answer held, and the request's sequence, so
+  // an answer that is no longer the newest for its item is discarded.
+  // The state is kept across the find keystrokes' re-renders, so an
+  // open list survives them.
   var historyState = {};
 
   // Bumped on a Refresh and on the sign-out: every in-flight history
@@ -283,7 +286,7 @@
       historyState[key] = {
         open: false,
         loading: false,
-        error: false,
+        error: null,
         payload: null,
         seq: 0
       };
@@ -362,6 +365,17 @@
     );
   }
 
+  // The skeleton rows of the item's history while its read is out.
+  function historySkeletonHtml() {
+    return (
+      '<div class="g-history-skel" data-testid="guidance-versions-skeleton" aria-hidden="true">' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line skel-wide"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '</div>'
+    );
+  }
+
   // The history of one item, below its lines: the "History" button and
   // the list it opens, hidden while the history is closed.
   function historyHtml(item) {
@@ -369,10 +383,16 @@
     var body = '';
     if (history.open) {
       if (history.loading) {
-        body = '<p class="g-history-note">' + esc(HISTORY_LOADING) + '</p>';
+        body = historySkeletonHtml();
       } else if (history.error) {
         body =
-          '<p class="g-history-error" role="alert">' + esc(HISTORY_ERROR) + '</p>';
+          '<div class="g-history-error" role="alert">' +
+          '<p class="g-history-error-msg" data-testid="guidance-history-error">' +
+          esc(history.error) +
+          '</p>' +
+          '<button type="button" class="btn btn-secondary g-history-retry" ' +
+          'data-testid="guidance-history-retry">Retry</button>' +
+          '</div>';
       } else {
         var payload = history.payload;
         if (payload && payload.current === false) {
@@ -400,6 +420,7 @@
       '</button>' +
       '<div class="g-history-body" data-testid="guidance-versions"' +
       (history.open ? '' : ' hidden') +
+      (history.open && history.loading ? ' aria-busy="true"' : '') +
       '>' +
       body +
       '</div>' +
@@ -711,8 +732,16 @@
       return;
     }
     history.open = true;
+    requestHistory(key);
+  }
+
+  // The item's history read: the list marked loading, its error and
+  // its answer cleared and its sequence stepped, then the request
+  // sent. The open and the Retry both go through it.
+  function requestHistory(key) {
+    var history = historyOf(key);
     history.loading = true;
-    history.error = false;
+    history.error = null;
     history.payload = null;
     history.seq += 1;
     var mySeq = history.seq;
@@ -728,7 +757,7 @@
         }
         history.loading = false;
         if (!historyValid(payload)) {
-          history.error = true;
+          history.error = global.Shared.loadErrorText(HISTORY_WHAT, null);
           history.payload = null;
         } else {
           history.payload = payload;
@@ -747,7 +776,7 @@
           history.open = false;
           history.payload = null;
         } else {
-          history.error = true;
+          history.error = global.Shared.loadErrorText(HISTORY_WHAT, error);
           history.payload = null;
         }
         render();
@@ -759,7 +788,7 @@
     var history = historyOf(key);
     history.open = false;
     history.loading = false;
-    history.error = false;
+    history.error = null;
     history.payload = null;
     history.seq += 1; // an answer still out the door is stale now
     render();
@@ -888,6 +917,19 @@
       var key = item ? item.getAttribute('data-key') : null;
       if (typeof key === 'string' && key !== '') {
         toggleHistory(key);
+      }
+    } else if (testId === 'guidance-history-retry') {
+      // The failed read's Retry: the item's key the way the History
+      // button's branch finds it; while the item's list is open, the
+      // read goes out again.
+      var retryItem = button.closest('[data-testid="guidance-item"]');
+      var retryKey = retryItem ? retryItem.getAttribute('data-key') : null;
+      if (
+        typeof retryKey === 'string' &&
+        retryKey !== '' &&
+        historyOf(retryKey).open
+      ) {
+        requestHistory(retryKey);
       }
     } else {
       // A button the view does not handle itself: the panels' click,

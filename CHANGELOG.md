@@ -358,6 +358,8 @@ code is the authority for details.
   that sends the read again, as the toolbar's button does (#2088).
 - The Demand view's demand signals section now shows skeleton rows, with no text, and is marked busy
   while its read is in flight (#2099).
+- The Demand view's Current overrides section now shows skeleton rows and is marked busy while its read
+  is in flight, instead of a loading line (#2101).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

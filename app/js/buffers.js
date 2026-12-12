@@ -88,10 +88,13 @@
 // other than 1 badges its zone bar with "×<factor>".
 //
 // With no designations the screen reads "No buffers yet. An admin
-// chooses which item-sites to buffer."; a failed load shows "The
-// buffers could not be loaded." with Retry. Every API value is
-// inserted as text, never as markup. Sign-out resets the view to its
-// first-load state.
+// chooses which item-sites to buffer."; a failed load shows the
+// failed list — the "Couldn't load the buffers" line
+// Shared.loadErrorText writes for LOAD_WHAT, with the failed read's
+// message where there is one — carrying the plan's failure when the
+// plan read failed and the zones' otherwise, with Retry. Every API
+// value is inserted as text, never as markup. Sign-out resets the
+// view to its first-load state.
 //
 // Panels: a section can live in a module of its own — a panel,
 // registered on window.BuffersPanels under its name — today the
@@ -129,7 +132,9 @@
   var QUALIFIED_NOTE =
     'Qualified demand: no open sales-order demand in the feed yet \u2014 net flow is on hand plus open supply.';
   var EMPTY = 'No buffers yet. An admin chooses which item-sites to buffer.';
-  var LOAD_ERROR = 'The buffers could not be loaded.';
+  // The thing the failed list's line names; Shared.loadErrorText
+  // writes the line from it.
+  var LOAD_WHAT = 'the buffers';
   var SAVE_FAILED = 'The change could not be saved.';
   var UNSIZED_TITLE = 'Unsized buffers';
   var TIMES = '\u00d7'; // ×
@@ -473,7 +478,14 @@
 
   // The plan and the zones load as one: both answers are required for
   // the screen, a request-sequence guard renders only the newest pair,
-  // and a skeleton shows while either fetch is out.
+  // and a skeleton shows while either fetch is out. Each read keeps
+  // its failure apart — a rejection's failure is the rejection's
+  // value, an answer the view cannot use a failure with no value —
+  // and once both have answered, a failed read shows the failed list:
+  // the "Couldn't load the buffers" line Shared.loadErrorText writes
+  // for LOAD_WHAT, with the failed read's message where there is one,
+  // carrying the plan's failure when the plan read failed and the
+  // zones' otherwise.
   function loadPlanAndZones() {
     loadSeq += 1;
     var mySeq = loadSeq;
@@ -483,16 +495,24 @@
     state.confirmRemove = null;
     render();
     var pending = 2;
-    var failed = false;
-    var failStatus = 0;
+    var planFailed = false;
+    var zonesFailed = false;
+    var planFailure = null;
+    var zonesFailure = null;
     var settle = function () {
       pending -= 1;
       if (pending !== 0 || mySeq !== loadSeq) {
         return; // a newer load is out: this answer is stale
       }
       state.loading = false;
-      if (failed) {
-        state.error = { status: failStatus, message: LOAD_ERROR };
+      if (planFailed || zonesFailed) {
+        // The line carries the plan's failure when the plan read
+        // failed and the zones' otherwise.
+        var failure = planFailed ? planFailure : zonesFailure;
+        state.error = {
+          status: failure && typeof failure.status === 'number' ? failure.status : 0,
+          message: global.Shared.loadErrorText(LOAD_WHAT, failure),
+        };
       }
       render();
     };
@@ -507,8 +527,7 @@
           Array.isArray(payload) ||
           !Array.isArray(payload.rows)
         ) {
-          failed = true;
-          failStatus = 0;
+          planFailed = true; // an answer the view cannot use: no value
         } else {
           state.plan = payload;
         }
@@ -518,8 +537,8 @@
         if (mySeq !== loadSeq) {
           return;
         }
-        failed = true;
-        failStatus = error && typeof error.status === 'number' ? error.status : 0;
+        planFailed = true;
+        planFailure = error; // the rejection's value
         settle();
       }
     );
@@ -534,8 +553,7 @@
           Array.isArray(payload) ||
           !Array.isArray(payload.rows)
         ) {
-          failed = true;
-          failStatus = 0;
+          zonesFailed = true; // an answer the view cannot use: no value
         } else {
           state.zones = payload;
         }
@@ -545,8 +563,8 @@
         if (mySeq !== loadSeq) {
           return;
         }
-        failed = true;
-        failStatus = error && typeof error.status === 'number' ? error.status : 0;
+        zonesFailed = true;
+        zonesFailure = error; // the rejection's value
         settle();
       }
     );

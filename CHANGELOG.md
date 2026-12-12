@@ -444,6 +444,8 @@ code is the authority for details.
 - The supplier pickers on the Suppliers screen carry an accessible name, the current service-level row
   on the Settings screen is marked for assistive technology, and the focus ring in the sidebar uses a
   colour with sufficient contrast against the dark ground (#2048).
+- The Guidance view's item history shows skeleton rows while it is being read, and a failed read shows
+  the server's message with a Retry that sends the request again (#2100).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

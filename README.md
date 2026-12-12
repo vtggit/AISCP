@@ -177,6 +177,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
+- The Demand view's forecast list and forecast detail load errors show the failure's message,
+  when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
 - Planner overrides of a forecast period, with a required reason, and withdrawals
   (`backend/app/forecast/overrides.py`).
 - Each forecast override keeps the correction proposed for its period when it was stored, if one

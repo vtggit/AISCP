@@ -742,6 +742,8 @@ code is the authority for details.
   that re-sends the reads (#2079).
 - The Aggregate planning view's spend and deferrals error messages now carry the server's message when
   one is available (#2080).
+- The Demand view's forecast and forecast detail load errors now carry the server's message, and their
+  retry buttons read "Retry" (#2081).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

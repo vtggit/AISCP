@@ -545,6 +545,12 @@
   color: var(--color-ink-2);
 }
 
+/* The skeleton rows while the read is out: no words, only pulses. */
+.d-signals-skel {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .d-signals-error-note {
   color: var(--color-risk);
 }

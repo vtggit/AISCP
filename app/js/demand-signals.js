@@ -22,8 +22,9 @@
 // detail pane: its "Show signals" button fetches
 // GET /api/demand-signals for the chosen item-site on demand only —
 // opening a detail sends no signals request — and from the click
-// until the answer lands, the section reads "Loading signals…" in
-// place of the list, a note or an earlier failure. The button reads
+// until the answer lands, the section shows skeleton rows, with no
+// text, and is marked busy, in place of the list, a note or an
+// earlier failure. The button reads
 // "Refresh signals" once an answer has landed (a success or a
 // failure). The answer's signals list in a table (Kind, From, To,
 // Units, Reason, Added by), "No demand signals for this item-site."
@@ -61,9 +62,9 @@
 (function (global) {
   'use strict';
 
-  // The "Demand signals" section's states (issue #965): the request
-  // in flight, the empty answer, and the request failed.
-  var SIGNALS_LOADING = 'Loading signals\u2026';
+  // The "Demand signals" section's states (issue #965): the empty
+  // answer, and the request failed. While the request is in flight
+  // the section shows skeleton rows, with no text.
   var SIGNALS_EMPTY = 'No demand signals for this item-site.';
   // The thing the failed read's line names; Shared.loadErrorText
   // writes the section's line from it.
@@ -110,16 +111,19 @@
   // The "Demand signals" section of the detail pane, after "Current
   // overrides" (issue #965): the on-demand button — "Show signals"
   // until an answer has landed, "Refresh signals" after a success or
-  // a failure — the admin's "Add signal" button, and the list, the
-  // empty note or the failed section: the "Couldn't load the demand
-  // signals" line in its span and a Retry that sends the read again,
-  // as the button does. The fetch is on demand only: opening a
-  // detail sends no signals request.
+  // a failure — the admin's "Add signal" button, and the skeleton
+  // rows the section shows, marked busy, until the answer lands, or
+  // the list, the empty note or the failed section: the "Couldn't
+  // load the demand signals" line in its span and a Retry that sends
+  // the read again, as the button does. The fetch is on demand only:
+  // opening a detail sends no signals request.
   function renderSignals() {
     var admin = state.admin === true;
     var parts = [
       '<section class="d-section d-signals-section" data-testid="demand-signals" ' +
-        'aria-label="Demand signals">',
+        'aria-label="Demand signals"' +
+        (state.signalsLoading ? ' aria-busy="true"' : '') +
+        '>',
       '<h3>Demand signals</h3>',
       '<div class="d-signals">',
       '<div class="d-signals-toolbar">' +
@@ -142,11 +146,7 @@
         '</p>'
       );
     } else if (state.signalsLoading) {
-      parts.push(
-        '<p class="d-signals-note" data-testid="demand-signals-loading">' +
-          esc(SIGNALS_LOADING) +
-        '</p>'
-      );
+      parts.push(signalsSkeletonHtml());
     } else if (state.signals !== null) {
       var rows = Array.isArray(state.signals) ? state.signals : [];
       if (!rows.length) {
@@ -213,6 +213,20 @@
             body +
           '</tbody>' +
         '</table>' +
+      '</div>'
+    );
+  }
+
+  // The section's drawing while its read is out: three skeleton
+  // rows, no text, hidden from the readers — the section's
+  // aria-busy carries the news.
+  function signalsSkeletonHtml() {
+    return (
+      '<div class="d-signals-skel" data-testid="demand-signals-loading" ' +
+        'aria-hidden="true">' +
+        '<div class="skel skel-line"></div>' +
+        '<div class="skel skel-line skel-wide"></div>' +
+        '<div class="skel skel-line"></div>' +
       '</div>'
     );
   }
@@ -667,9 +681,10 @@
     ) {
       if (state.selected) {
         startSignalsLoad(state.selected.item, state.selected.site);
-        // The request is in flight: draw the loading note now, in
-        // place of the list, a note or an earlier failure, instead
-        // of leaving the last drawing until the answer redraws.
+        // The request is in flight: draw the skeleton rows now, the
+        // section marked busy, in place of the list, a note or an
+        // earlier failure, instead of leaving the last drawing until
+        // the answer redraws.
         render();
       }
       return true;

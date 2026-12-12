@@ -348,6 +348,8 @@ code is the authority for details.
   include the item-sites from every page it reads (#1778).
 - The Demand view's override form's Cancel and every Override and Withdraw button are now disabled
   while a save or withdrawal is in flight, and a click on one does nothing (#2047).
+- The Demand view's realised accuracy, demand signal accuracy, and proposed correction accuracy error
+  lines now carry the server's message and a Retry button that re-sends only that line's read (#2085).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

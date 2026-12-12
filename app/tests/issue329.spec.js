@@ -15,7 +15,7 @@
 //   * the same when the detail request fails — the 500 is bound to the
 //     chosen row's own request, never to another in flight: the scroll
 //     position is kept and the detail pane shows the error with a
-//     "Try again" button;
+//     "Retry" button;
 //   * the focus is on the chosen row after the click and after its
 //     detail has loaded;
 //   * a row chosen with the keyboard (focus on it, then Enter)
@@ -476,10 +476,10 @@ test('issue329 freeform', async ({ page }) => {
   api.releaseDetail();
 
   // The delayed response is an error: the detail pane shows the
-  // message with a "Try again" button, the scroll position is kept,
+  // message with a "Retry" button, the scroll position is kept,
   // and the focus is still on the chosen row.
-  await expect(page.locator('.d-detail-error-msg')).toHaveText(FAIL_DETAIL_MESSAGE);
-  await expect(page.locator('#demand-detail-retry')).toHaveText('Try again');
+  await expect(page.locator('.d-detail-error-msg')).toHaveText('Couldn\u2019t load the forecast detail: The forecast detail service is unavailable.');
+  await expect(page.locator('#demand-detail-retry')).toHaveText('Retry');
   expect(await listScrollTop(page)).toBe(2000);
   focus = await focusInfo(page);
   expect(focus.isRow).toBe(true);

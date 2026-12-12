@@ -31,7 +31,7 @@
 //     bias percentages — or the "Not enough history" note for a row
 //     whose backtest is null;
 //   * the loading skeleton, the empty state ("No forecasts yet") and
-//     the error state with a "Try again" button that loads again;
+//     the error state with a "Retry" button that loads again;
 //   * with 300 rows at 1440x900 neither the document nor the view
 //     scrolls, and the list pane scrolls under its sticky header and
 //     the detail pane scrolls on its own;
@@ -682,19 +682,19 @@ test('issue320 freeform', async ({ page }) => {
   );
   await emptyPage.close();
 
-  // --- the error state: a message and a "Try again" that loads again -----
+  // --- the error state: a message and a "Retry" that loads again -------
   const errorPage = await page.context().newPage();
   errorPage.setViewportSize({ width: 1440, height: 900 });
   const errorApi = await mockDemandApi(errorPage, { failList: true });
   await errorPage.goto('/#/demand');
   await signIn(errorPage);
-  await expect(errorPage.locator('.d-error-msg')).toHaveText('The forecast service is unavailable.');
-  await expect(errorPage.locator('#demand-retry')).toHaveText('Try again');
+  await expect(errorPage.locator('.d-error-msg')).toHaveText('Couldn\u2019t load the forecasts: The forecast service is unavailable.');
+  await expect(errorPage.locator('#demand-retry')).toHaveText('Retry');
   await expect(errorPage.locator('[data-testid="demand-row"]')).toHaveCount(0);
 
   await errorPage.click('#demand-retry');
   await expect.poll(() => errorApi.listGets).toBe(2);
-  await expect(errorPage.locator('.d-error-msg')).toHaveText('The forecast service is unavailable.');
+  await expect(errorPage.locator('.d-error-msg')).toHaveText('Couldn\u2019t load the forecasts: The forecast service is unavailable.');
 
   // The retry lands on a healthy list: the rows render from it.
   errorApi.failList = false;

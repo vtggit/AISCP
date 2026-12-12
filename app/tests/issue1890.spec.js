@@ -30,8 +30,9 @@
 //     grid's region; the projection, the spend and the deferrals
 //     were each read once, with ?months=6; choosing "3 months"
 //     reads all three again, with ?months=3; with the spend
-//     failing, "9 months" shows "Spend could not be loaded." and
-//     the site grid still shows; with the spend answering again, a
+//     failing, "9 months" shows "Couldn't load the spend:
+//     Internal Server Error." and the site grid still shows; with
+//     the spend answering again, a
 //     click on the spend's Retry reads the spend again, with
 //     ?months=9, and the deferrals after it, with the same query,
 //     and the projection is not read again; with the spend
@@ -39,9 +40,10 @@
 //     spend answering, Enter on the focused Retry reads the spend
 //     again, with ?months=12, and the table shows, and the
 //     projection is not read again; with the deferrals failing,
-//     "6 months" shows "Suggestions could not be loaded." and the
-//     spend table still shows; with the deferrals answering
-//     again, "Retry suggestions" reads the deferrals again, with
+//     "6 months" shows "Couldn't load the suggestions:
+//     Internal Server Error." and the spend table still shows;
+//     with the deferrals answering again, "Retry suggestions"
+//     reads the deferrals again, with
 //     ?months=6, and the month section shows, and neither the
 //     spend nor the projection is read again; with the spend reads
 //     held, choosing "3 months" sends a spend read,
@@ -412,7 +414,7 @@ test('issue1890 freeform', async ({ page }) => {
   // error, and the site grid still shows.
   ctrl.spendFail = true;
   await page.selectOption('[data-testid="aggregate-months"]', '9');
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: Internal Server Error.');
   await expect(grid).toBeVisible();
   await expectReads(
     ctrl,
@@ -463,7 +465,7 @@ test('issue1890 freeform', async ({ page }) => {
   // deferrals' error, and the spend table still shows.
   ctrl.deferralsFail = true;
   await page.selectOption('[data-testid="aggregate-months"]', '6');
-  await expect(deferralError).toHaveText('Suggestions could not be loaded.');
+  await expect(deferralError).toHaveText('Couldn\u2019t load the suggestions: Internal Server Error.');
   await expect(spendTable).toBeVisible();
   await expectReads(
     ctrl,

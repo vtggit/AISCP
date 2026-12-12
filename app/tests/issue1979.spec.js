@@ -430,8 +430,8 @@ test('issue1979 freeform', async ({ page }) => {
   // plan's table and the planned adjustments section still show.
   api.candMode = 'error';
   await page.click('[data-testid="buffers-refresh"]');
-  await expect(section.locator('[data-testid="buffers-candidates-error"]')).toHaveText(
-    'Suggestions could not be loaded.',
+  await expect(section.locator('[data-testid="buffers-candidates-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the suggested buffers: Suggestions exploded.',
   );
   await expect(planTable).toBeVisible();
   await expect(page.locator('[data-testid="buffers-adjustments"]')).toBeVisible();

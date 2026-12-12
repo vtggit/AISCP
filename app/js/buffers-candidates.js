@@ -4,7 +4,8 @@
 // itself on window.BuffersPanels under its name, "candidates", as an
 // object with four functions: attach(host), which binds the host's
 // render, sectionShellHtml, pairText, isAdmin, saving and
-// designateError to module variables of the same names; render(),
+// designateError to module variables of the same names and adds the
+// panel's own click listener to the host's root element; render(),
 // which returns the section's HTML; load(), which sends the
 // section's read; and reset(), which moves the section's sequence on
 // by one and blanks its state, without rendering. At boot, right
@@ -35,11 +36,17 @@
 // fetched on view activation and on the Refresh button, with the
 // view's other panel reads, through app/js/api.js, under its own
 // request-sequence guard, so a stale answer never renders into a
-// newer load; a failed or malformed answer shows "Suggestions could
-// not be loaded.", an empty answer the empty note, and the section
-// never blocks or replaces the main table. Sign-out's reset moves
-// the sequence on and blanks the state; it does not render — the
-// view renders after it resets the panel.
+// newer load; a failed or malformed answer shows the section's line
+// — the "Couldn't load the suggested buffers" line
+// Shared.loadErrorText writes from the failure, with the failure's
+// message when there is one — with a Retry button
+// ([data-testid="buffers-candidates-retry"]) that sends the
+// section's read again, and nothing else; an empty answer shows the
+// empty note, and the section never blocks or replaces the main
+// table. attach(host) listens for the Retry's click on the host's
+// rootEl. Sign-out's reset moves the sequence on and blanks the
+// state; it does not render — the view renders after it resets the
+// panel.
 
 (function (global) {
   'use strict';
@@ -48,7 +55,8 @@
   var CANDIDATES_TITLE = 'Suggested buffers';
   var CANDIDATES_EMPTY =
     'No suggestions: every A and B item-site with a lead time of a week or more is already buffered, or none qualifies.';
-  var CANDIDATES_LOAD_ERROR = 'Suggestions could not be loaded.';
+  // Shared.loadErrorText writes the line from it.
+  var CANDIDATES_LOAD_WHAT = 'the suggested buffers';
 
   var EM_DASH = '\u2014';
 
@@ -87,6 +95,19 @@
     isAdmin = host.isAdmin;
     saving = host.saving;
     designateError = host.designateError;
+    host.rootEl.addEventListener('click', onRootClick);
+  }
+
+  // The section's Retry, on the host's rootEl: the section's read
+  // sent again, and nothing else.
+  function onRootClick(event) {
+    var target = event.target;
+    if (!target || !target.closest) {
+      return;
+    }
+    if (target.closest('[data-testid="buffers-candidates-retry"]')) {
+      load();
+    }
   }
 
   /* ------------------------------ state reads ------------------------ */
@@ -102,7 +123,10 @@
 
   // The candidates' read: one GET under its own request-sequence
   // guard, so a stale answer never renders into a newer load; a
-  // failed or malformed answer leaves only the one-line note.
+  // failed or malformed answer leaves the section's line — the
+  // "Couldn't load the suggested buffers" line
+  // Shared.loadErrorText writes from the failure — with the Retry
+  // that sends this read again.
   function load() {
     seq += 1;
     var mySeq = seq;
@@ -119,17 +143,17 @@
           Array.isArray(payload) ||
           !Array.isArray(payload.rows)
         ) {
-          error = CANDIDATES_LOAD_ERROR;
+          error = global.Shared.loadErrorText(CANDIDATES_LOAD_WHAT, null);
         } else {
           candidates = payload;
         }
         render();
       },
-      function () {
+      function (failure) {
         if (mySeq !== seq) {
           return;
         }
-        error = CANDIDATES_LOAD_ERROR;
+        error = global.Shared.loadErrorText(CANDIDATES_LOAD_WHAT, failure);
         render();
       }
     );
@@ -142,7 +166,10 @@
     if (error) {
       inner =
         '<p class="bf-section-error" role="alert" data-testid="buffers-candidates-error">' +
-        esc(CANDIDATES_LOAD_ERROR) +
+        '<span class="bf-section-msg">' +
+        esc(error) +
+        '</span> ' +
+        '<button type="button" class="btn btn-secondary" data-testid="buffers-candidates-retry">Retry</button>' +
         '</p>';
     } else if (candidates) {
       inner =

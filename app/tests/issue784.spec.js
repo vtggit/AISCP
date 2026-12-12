@@ -30,12 +30,14 @@
 //     colour tokens; the over segment the neutral token) and
 //     "<n>% stocked out".
 //
-// A section whose fetch fails shows its own one-line note ("Suggestions
-// could not be loaded." / "Adjustments could not be loaded." /
-// "Performance could not be loaded."), never blocks or replaces the
-// main table, and never leaves a loading placeholder; when every new
-// endpoint answers 404 the screen renders exactly as today plus those
-// three notes. A buffer row whose zone row carries an
+// A section whose fetch fails shows its own one-line note ("Couldn't
+// load the suggested buffers." / "Couldn't load the planned
+// adjustments." / "Couldn't load the buffer performance."), each
+// with a Retry that sends that section's read again, and never blocks
+// or replaces the main table, and never leaves a loading placeholder;
+// when every new endpoint answers 404 the screen renders exactly as
+// today plus those three notes. A buffer row whose zone row carries
+// an
 // adjustment_factor other than 1 badges its zone bar with
 // "×<factor>". Non-admins get no Designate, no add form and no
 // Delete. Every API value is rendered as text; at 390x844 the page
@@ -863,14 +865,14 @@ test('issue784 freeform', async ({ page }) => {
   ctrl.adjustmentsAnswer = { status: 404, json: { detail: 'Not Found' } };
   ctrl.performanceAnswer = { status: 404, json: { detail: 'Not Found' } };
   await refresh.click();
-  await expect(page.locator('[data-testid="buffers-candidates-error"]')).toHaveText(
-    'Suggestions could not be loaded.',
+  await expect(page.locator('[data-testid="buffers-candidates-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the suggested buffers: Not Found.',
   );
-  await expect(page.locator('[data-testid="buffers-adjustments-error"]')).toHaveText(
-    'Adjustments could not be loaded.',
+  await expect(page.locator('[data-testid="buffers-adjustments-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the planned adjustments: Not Found.',
   );
-  await expect(page.locator('[data-testid="buffers-performance-error"]')).toHaveText(
-    'Performance could not be loaded.',
+  await expect(page.locator('[data-testid="buffers-performance-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the buffer performance: Not Found.',
   );
   await expect(table).toBeVisible();
   await expect(rows).toHaveCount(2);
@@ -899,8 +901,8 @@ test('issue784 freeform', async ({ page }) => {
   // Its own one-line note, while the main table still renders.
   ctrl.candidatesNext = { status: 503, json: { detail: 'upstream unavailable' } };
   await refresh.click();
-  await expect(page.locator('[data-testid="buffers-candidates-error"]')).toHaveText(
-    'Suggestions could not be loaded.',
+  await expect(page.locator('[data-testid="buffers-candidates-error"] .bf-section-msg')).toHaveText(
+    'Couldn\u2019t load the suggested buffers: upstream unavailable.',
   );
   await expect(table).toBeVisible();
   await expect(rows).toHaveCount(2);

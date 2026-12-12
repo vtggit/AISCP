@@ -9,8 +9,9 @@
 //     row's item_code and site_code and limit=200 — once per detail
 //     load, as often as the by-key requests — and the detail does not
 //     wait for it: while the mocked route holds the response open the
-//     "Current overrides" section reads "Loading overrides…" with the
-//     chart, the periods table and the method already on screen;
+//     "Current overrides" section shows its skeleton rows and is
+//     marked busy, with the chart, the periods table and the method
+//     already on screen;
 //   * the "Forecast periods" section
 //     ([data-testid="demand-periods"]) holds one row per forecast
 //     bucket ([data-testid="demand-period"], carrying
@@ -731,11 +732,13 @@ test('issue352 freeform', async ({ page }) => {
   await delayPage.goto('/#/demand');
   await signIn(delayPage);
   await expect(delayPage.locator('.d-detail-title')).toHaveText('A \u00b7 S1');
-  // The detail does not wait for the overrides: the section reads
-  // "Loading overrides…" while the chart, the periods table and the
-  // method are already on screen.
-  await expect(delayPage.locator('[data-testid="demand-overrides"]')).toHaveText(
-    'Loading overrides\u2026',
+  // The detail does not wait for the overrides: the section shows
+  // its skeleton rows and is marked busy while the chart, the
+  // periods table and the method are already on screen.
+  await expect(delayPage.locator('[data-testid="demand-overrides-loading"]')).toBeVisible();
+  await expect(delayPage.locator('[data-testid="demand-overrides"]')).toHaveAttribute(
+    'aria-busy',
+    'true',
   );
   await expect(delayPage.locator('[data-testid="demand-chart"] rect')).toHaveCount(30);
   await expect(delayPage.locator('[data-testid="demand-period"]')).toHaveCount(12);
@@ -823,9 +826,8 @@ test('issue352 freeform', async ({ page }) => {
   await stalePage.goto('/#/demand');
   await signIn(stalePage);
   await expect(stalePage.locator('.d-detail-title')).toHaveText('B \u00b7 S1');
-  await expect(stalePage.locator('[data-testid="demand-overrides"]')).toHaveText(
-    'Loading overrides\u2026',
-  );
+  // The section shows its skeleton rows and is marked busy.
+  await expect(stalePage.locator('[data-testid="demand-overrides-loading"]')).toBeVisible();
   // Choose A while B's overrides are still in flight: A's own response
   // lands and is shown.
   await stalePage.click('[data-testid="demand-row"][data-item="A"]');

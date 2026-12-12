@@ -466,6 +466,13 @@
   color: var(--color-ink-2);
 }
 
+/* The skeleton while the read is out: no words, only the pulsing
+   bars, in a grid with the section's own gap. */
+.d-overrides-skel {
+  display: grid;
+  gap: var(--space-2);
+}
+
 /* Admin override controls [rule: OVR-10]: the periods table's action
    column and its compact Override button, the override form under a
    period row, and the withdrawal form under a stored row. */

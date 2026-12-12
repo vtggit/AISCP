@@ -766,6 +766,8 @@ code is the authority for details.
   available (#2089).
 - The Buffers screen's failed list now carries the server's message from the failed read, showing the
   plan's failure when the plan read failed and the zones' otherwise (#2091).
+- The Order plan's transfer suggestions section now shows skeleton rows while a read is in flight,
+  replacing the previous loading text (#2104).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

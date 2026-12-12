@@ -97,6 +97,9 @@ code is the authority for details.
   item-site's detail, and a newly chosen item-site opens at its top (#2035).
 - The Work queue's draft purchase order panel now says when a Create reused an existing draft that its
   unit price was left as it was (#2041).
+- The Work queue's empty list now shows a shared empty state that says why it is empty — no rows, no
+  rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no decisions yet
+  (#2106).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

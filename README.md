@@ -97,6 +97,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
   screen (`app/js/queue.js`).
+- The Work queue's list shows an empty state when no row is visible, saying why it is empty, and links to
+  the Decision log when it says "Nothing to decide" (`app/js/queue.js`, `app/js/shared.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -551,7 +553,9 @@ views are:
   form is active. A re-read that lands after a decision save or while a decision form is
   open is dropped. A re-render keeps the list and detail pane scroll positions when the
   same list or row is still shown, and restores the focused control, when it can be found,
-  without scrolling if it is still enabled.
+  without scrolling if it is still enabled. An empty list says why it is empty: no rows,
+  no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
+  decisions yet.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.

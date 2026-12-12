@@ -32,10 +32,15 @@
 // "Standing grants are on." when its value is true, "Standing grants
 // are off: every write to the ERP needs a person's approval." when
 // it is false, absent when the entry is missing or the read failed.
-// A failed grants read or runs read shows "Standing grants could not
-// be loaded." in [data-testid="releases-grants-error"] and leaves
-// the rest of the screen unchanged; a failed settings read only
-// leaves out the switch line.
+// A failed grants read or runs read — and a successful answer that
+// is not a list — shows the "Couldn't load the standing grants" line
+// Shared.loadErrorText (app/js/shared.js) writes, with the read's
+// own message when there is one (a malformed answer carries none),
+// in [data-testid="releases-grants-error"], with a "Retry" button
+// ([data-testid="releases-grants-retry"]) right after it that sends
+// the three reads again; when both reads fail the grants read's line
+// is the one that shows. A failed settings read only leaves out the
+// switch line.
 //
 // The grants table ([data-testid="releases-grants-table"]) has one
 // row ([data-testid="releases-grant"]) per grant, in the answer's
@@ -106,7 +111,9 @@
   var GRANTS_ENABLED_KEY = 'erp.standing_grants_enabled';
   var GRANTS_SHOW_LABEL = 'Show standing grants';
   var GRANTS_REFRESH_LABEL = 'Refresh standing grants';
-  var GRANTS_GENERIC_ERROR = 'Standing grants could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var GRANTS_LOAD_WHAT = 'the standing grants';
   var GRANTS_EMPTY_NOTE = 'No standing grant yet.';
   var RUNS_EMPTY_NOTE = 'No runs yet.';
   var GRANTS_SWITCH_ON = 'Standing grants are on.';
@@ -158,7 +165,9 @@
       runs: null, // the newest successful runs answer (an array)
       settings: null, // the newest successful settings answer (an array)
       pending: 0, // reads of the newest click still out the door (3 on a click)
-      error: null, // the newest click's failed reads: { grantsFailed, runsFailed }
+      error: null, // the newest click's failed reads: { grantsFailed,
+      // runsFailed, grantsText, runsText } — each read's line, both
+      // starting null and kept once that read has failed
       form: {
         process: 'order_plan_release',
         perOrder: '', // the limit-per-order input, as typed
@@ -202,11 +211,12 @@
   // reads — the grants, the runs (limit 20) and the settings —
   // through the shared HTTP layer, each under the section's
   // sequence guard. A grants or runs failure (including a
-  // malformed answer) marks that read failed and shows the section's
-  // error line; the other answers that did land still render. A
-  // settings failure only leaves out the switch line. The newest
-  // successful answer of each read stays put in module state, so a
-  // later failed refresh never erases what the screen already shows.
+  // malformed answer) marks that read failed and keeps its own line
+  // for the section's error line; the other answers that did land
+  // still render. A settings failure only leaves out the switch
+  // line. The newest successful answer of each read stays put in
+  // module state, so a later failed refresh never erases what the
+  // screen already shows.
   function loadGrants() {
     grantsSeq += 1;
     var mySeq = grantsSeq;
@@ -223,16 +233,22 @@
         if (Array.isArray(payload)) {
           g.grants = payload;
         } else {
-          g.error = grantsErrorWith(g.error, { grantsFailed: true });
+          g.error = grantsErrorWith(g.error, {
+            grantsFailed: true,
+            grantsText: global.Shared.loadErrorText(GRANTS_LOAD_WHAT, null),
+          });
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== grantsSeq) {
           return;
         }
         g.pending -= 1;
-        g.error = grantsErrorWith(g.error, { grantsFailed: true });
+        g.error = grantsErrorWith(g.error, {
+          grantsFailed: true,
+          grantsText: global.Shared.loadErrorText(GRANTS_LOAD_WHAT, error),
+        });
         render();
       }
     );
@@ -245,16 +261,22 @@
         if (Array.isArray(payload)) {
           g.runs = payload;
         } else {
-          g.error = grantsErrorWith(g.error, { runsFailed: true });
+          g.error = grantsErrorWith(g.error, {
+            runsFailed: true,
+            runsText: global.Shared.loadErrorText(GRANTS_LOAD_WHAT, null),
+          });
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== grantsSeq) {
           return;
         }
         g.pending -= 1;
-        g.error = grantsErrorWith(g.error, { runsFailed: true });
+        g.error = grantsErrorWith(g.error, {
+          runsFailed: true,
+          runsText: global.Shared.loadErrorText(GRANTS_LOAD_WHAT, error),
+        });
         render();
       }
     );
@@ -279,10 +301,20 @@
     );
   }
 
+  // Merge one read's outcome into the click's error: the two failed
+  // flags keep their OR, and each read's line — both start null — is
+  // kept once that read has failed.
   function grantsErrorWith(current, patch) {
-    var out = current || { grantsFailed: false, runsFailed: false };
+    var out = current || {
+      grantsFailed: false,
+      runsFailed: false,
+      grantsText: null,
+      runsText: null,
+    };
     out.grantsFailed = out.grantsFailed || patch.grantsFailed;
     out.runsFailed = out.runsFailed || patch.runsFailed;
+    out.grantsText = out.grantsText || patch.grantsText;
+    out.runsText = out.runsText || patch.runsText;
     return out;
   }
 
@@ -445,10 +477,18 @@
       '</div>' +
       switchHtml();
     if (g.error && (g.error.grantsFailed || g.error.runsFailed)) {
+      // The failed read's own line: the grants read's when it
+      // failed, else the runs read's; the Retry after it sends the
+      // reads again, disabled while they are out.
+      var errorText = g.error.grantsFailed ? g.error.grantsText : g.error.runsText;
       html +=
         '<p class="rl-grants-error" role="alert" data-testid="releases-grants-error">' +
-        esc(GRANTS_GENERIC_ERROR) +
-        '</p>';
+        esc(errorText) +
+        '</p>' +
+        '<button type="button" class="btn btn-secondary rl-grants-retry" ' +
+        'data-testid="releases-grants-retry"' +
+        (g.pending > 0 ? ' disabled' : '') +
+        '>Retry</button>';
     }
     html += grantsTableHtml();
     if (isAdmin() && g.grants !== null) {
@@ -870,14 +910,19 @@
   /* ------------------------------ events ------------------------------- */
 
   // The section's own clicks on the host's root element: the
-  // section's button, the row's Revoke and the armed row's Cancel
-  // — the view's branches, unchanged, after the guard on the event's
-  // target.
+  // section's button, the error line's Retry, the row's Revoke and
+  // the armed row's Cancel — the view's branches, unchanged, after
+  // the guard on the event's target.
   function onRootClick(event) {
     if (!event.target || typeof event.target.closest !== 'function') {
       return;
     }
     if (event.target.closest ? event.target.closest('[data-testid="releases-grants-show"]') : null) {
+      loadGrants();
+      return;
+    }
+    if (event.target.closest ? event.target.closest('[data-testid="releases-grants-retry"]') : null) {
+      // The error line's Retry: the three reads again.
       loadGrants();
       return;
     }

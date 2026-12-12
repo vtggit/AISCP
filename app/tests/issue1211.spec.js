@@ -14,7 +14,10 @@
 // grants are on." when its value is true, "Standing grants are off:
 // every write to the ERP needs a person's approval." when it is
 // false, absent when the entry is missing. A failed grants read or
-// runs read shows "Standing grants could not be loaded." in
+// runs read shows the "Couldn't load the standing grants" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one — the two 500 failure steps below expect "Couldn't
+// load the standing grants: simulated outage." — in
 // [data-testid="releases-grants-error"] and leaves the rest of the
 // screen unchanged; a failed settings read only leaves out the switch
 // line.
@@ -1101,7 +1104,9 @@ test('issue1211 freeform', async ({ page }) => {
   before = reads();
   await showButton.click();
   await expectOneReadOfEach(before);
-  await expect(sectionError).toHaveText('Standing grants could not be loaded.');
+  await expect(sectionError).toHaveText(
+    'Couldn\u2019t load the standing grants: simulated outage.',
+  );
   // The rest of the screen is unchanged.
   await expect(releasesTable).toBeVisible();
   await expect(rlRows).toHaveCount(3);
@@ -1114,7 +1119,9 @@ test('issue1211 freeform', async ({ page }) => {
   before = reads();
   await showButton.click();
   await expectOneReadOfEach(before);
-  await expect(sectionError).toHaveText('Standing grants could not be loaded.');
+  await expect(sectionError).toHaveText(
+    'Couldn\u2019t load the standing grants: simulated outage.',
+  );
   await expect(rlRows).toHaveCount(3);
   expect(await grantRowData()).toEqual(grantsRowsBeforeFail);
   expect(await runRowData()).toEqual(runRowsBeforeFail);

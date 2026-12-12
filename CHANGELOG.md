@@ -407,6 +407,8 @@ code is the authority for details.
   that date's rows and leaving every other date untouched (#1511).
 - The share of days in stock per ABC class, from the daily on-hand snapshots (#1522).
 - The Settings service-level card shows the share of days in stock per class (#1523).
+- The Settings view's service levels card now shows the server's message when its read fails, with a
+  Retry button that re-issues only that read (#2090).
 
 **Supplier order minimums**
 - A minimum order value per supplier, stored by an admin (`/api/supplier-order-minimums`)

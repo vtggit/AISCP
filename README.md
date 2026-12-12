@@ -50,6 +50,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Settings screen's "Service levels and their cost" card shows that share, when the read
   succeeds and the card shows its classes, in a "Service reached" block after the class blocks
   and before the suggestion block (`app/js/settings-curve.js`).
+- When the service curve read fails, the card's error note shows the failed read's line and a
+  Retry button that re-sends only the curve read and updates only the card
+  (`app/js/settings-curve.js`).
 - The current service level's row in the Settings screen's service curve is marked with
   `aria-current="true"` (`app/js/settings-curve.js`).
 - Drift: where the ERP's current reorder point no longer fits, ranked by money at stake

@@ -333,6 +333,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When the Buffers main list fails to load, the failed list shows the failed read's message
   where there is one, with the plan's failure when the plan read failed and the zones'
   otherwise, and a Retry (`app/js/buffers.js`).
+- Each of the Buffers view's three sections shows a failed load as its section line with the
+  failed read's message where there is one, and a Retry that sends only that section's read
+  again (`app/js/buffers-candidates.js`, `app/js/buffers-adjustments.js`,
+  `app/js/buffers-performance.js`).
 
 ### Exceptions
 
@@ -571,7 +575,8 @@ views are:
   rebuilds. A redraw keeps the scroll positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
   resetting the place. A failed main-list load shows the server's message, when there is one,
-  with Retry.
+  with Retry. A failed load in the suggested buffers, planned adjustments, or buffer
+  performance section shows the server's message, when there is one, with Retry.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

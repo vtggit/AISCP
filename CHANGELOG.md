@@ -164,6 +164,8 @@ code is the authority for details.
   (#2040).
 - The Buffers screen now keeps its scroll position and the keyboard focus when it re-renders, and a
   pressed filter chip or a new session opens at the top (#2039).
+- The Buffers screen's three sections' load errors now carry the server's message and include a Retry
+  button that re-sends only that section's read (#2092).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

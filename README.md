@@ -199,6 +199,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason
   (`backend/app/forecast/signals.py`).
+- The Demand view's demand signals section shows skeleton rows, with no text, and is marked busy
+  while its read is in flight (`app/js/demand-signals.js`).
 - A system setting chooses whether reorder points are built on demand history (the default)
   or on the forecast (`backend/app/forecast/basis.py`, `backend/app/settings/registry.py`).
 - Beside that setting, the Settings screen's "Demand basis: history or forecast" card shows which

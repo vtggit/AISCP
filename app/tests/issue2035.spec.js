@@ -326,7 +326,7 @@ test('issue2035 freeform', async ({ page }) => {
   await expect(page.locator('[data-testid="override-row"]')).toHaveCount(2);
   await expect(page.locator('[data-testid="demand-empirical"]')).toHaveCount(0);
   await expect(page.locator('[data-testid="demand-realised-detail"]')).toContainText(
-    'Realised accuracy is not available.',
+    'Couldn\u2019t load the realised accuracy: Not Found.',
   );
 
   // The pane's scroll room is over 400 px.

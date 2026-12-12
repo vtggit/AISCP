@@ -19,11 +19,11 @@
 //   * while the signals request is in flight, with compared_buckets
 //     0, with a null value_added or with a non-numeric wape, the
 //     paragraph is not in the page at all;
-//   * a 503 shows "Demand signal accuracy is not available." in the
-//     paragraph, [data-testid="demand-realised"] still reads its
-//     usual text and the two existing accuracy requests are still
-//     sent once each — the signals request never sets or clears the
-//     shared accuracy loading/error state;
+//   * a 503 shows "Couldn't load the demand signal accuracy:
+//     unavailable." in the paragraph, [data-testid="demand-realised"]
+//     still reads its usual text and the two existing accuracy
+//     requests are still sent once each — the signals request never
+//     sets or clears the shared accuracy loading/error state;
 //   * [data-testid="demand-realised"] holds no text of the new line;
 //   * hostile inputs never break the screen: a row whose demand_class
 //     is an inherited property name ('constructor') still gets its
@@ -135,7 +135,7 @@ const LINE_WORSE =
   'Demand signals: 1,200 periods with a signal, 0.0% error without them, 30.0% with them, 30.0 points worse.';
 const LINE_FLAT =
   'Demand signals: 1,200 periods with a signal, 20.0% error without them, 4.0% with them, no change.';
-const LINE_FAILED = 'Demand signal accuracy is not available.';
+const LINE_FAILED = 'Couldn\u2019t load the demand signal accuracy: unavailable.';
 
 function isoDay(ms) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -606,9 +606,9 @@ test('issue984 freeform', async ({ page }) => {
   await signIn(failedPage, 'planner1');
   await expect(failedPage.locator('[data-testid="demand-row"]')).toHaveCount(3);
   await expect(failedPage.locator('.d-detail-title')).toHaveText('B \u00b7 S1');
-  await expect(failedPage.locator('[data-testid="demand-realised-signals"]')).toHaveText(
-    LINE_FAILED,
-  );
+  await expect(
+    failedPage.locator('[data-testid="demand-realised-signals"] .d-realised-msg'),
+  ).toHaveText(LINE_FAILED);
   // The summary line still reads its usual text: the failed signals
   // request never set the shared accuracy error state.
   await expect(failedPage.locator('[data-testid="demand-realised"]')).toHaveText(REALISED_TEXT);

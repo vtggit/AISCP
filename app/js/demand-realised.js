@@ -4,7 +4,7 @@
 // error" column and the "Realised, one period ahead" section of the
 // detail pane (#/demand, app/js/demand.js), with the four accuracy
 // reads behind them. The view loads this module right before itself
-// and finds it on window.DemandRealised as an object with six
+// and finds it on window.DemandRealised as an object with seven
 // functions:
 //
 //   attach(host) — binds the host's state, EM_DASH, render, percent,
@@ -27,10 +27,19 @@
 //   detailHtml(item, site) — the "Realised, one period ahead"
 //   section. The view's realisedDetailHtml(item, site) puts it in
 //   the view's renderDetailBody, right after the view's backtest.
-//   reset() — moves the reads' sequence on by one, empties the
-//   one-period-ahead page list and clears the module's fields on the
-//   view's state, without rendering. The view's resetRealised()
-//   calls it from the view's reset(), the sign-out reset.
+//   click(target) — the failed lines' Retry buttons, each a
+//   "Retry" that reads "Retry": a target inside the summary line's
+//   or the detail section's Retry restarts the two accuracy reads,
+//   inside the signals line's Retry the signals read and inside the
+//   corrections line's Retry the corrections read; it then renders
+//   and answers true, and answers false for anything else. The
+//   view's realisedClick(target) offers it each click right after
+//   the panels' loop and before the row branch.
+//   reset() — moves the three reads' sequences on, empties the
+//   one-period-ahead page list and clears the module's fields on
+//   the view's state, without rendering. The view's
+//   resetRealised() calls it from the view's reset(), the sign-out
+//   reset.
 //
 // When this script did not load, the three lines and the section are
 // absent, each "Realised error" cell reads an em dash, and no
@@ -52,7 +61,8 @@
 // buckets, three facts follow "Periods compared": the effective
 // forecast's total and error, and the overrides' effect — "X points
 // better" (accent colour), "X points worse" (risk colour), "no
-// change", or an em dash for a null value_added; the words stay in
+// change", or an em dash for a value_added that is null, non-numeric
+// or so large that x 100 overflows to Infinity; the words stay in
 // the text, so the colour is never the only signal.
 //
 // The three lines above the list and the detail panes: the summary
@@ -61,21 +71,32 @@
 // …" from the two accuracy responses' overall measures and
 // compared_buckets — the error as a rounded percentage, the bias
 // signed, the counts with thousands separators, an em dash for a
-// null measure. When the all-horizons response's overall covers
-// overridden buckets, the line ends with "Overrides: N periods
-// overridden, X points better than the statistical forecast." —
-// "worse" for a negative value_added, "no change" for 0 — with N
-// thousands-separated and X the |value_added| x 100 rounded to one
-// decimal, the "better"/"worse" tail coloured by the accent/risk
-// token; a response without the fields (or with no overridden period
-// or a null value_added) reads exactly as before. "Realised
+// null, non-numeric or overflowing measure. When the all-horizons
+// response's overall covers overridden buckets, the line ends with
+// "Overrides: N periods overridden, X points better than the
+// statistical forecast." — "worse" for a negative value_added,
+// "no change" for 0 — with N thousands-separated and X the
+// |value_added| x 100 rounded to one decimal, the "better"/"worse"
+// tail coloured by the accent/risk token; a response without the
+// fields (or with no overridden period or a value_added that is
+// null, non-numeric or so large that x 100 overflows to Infinity)
+// reads exactly as before. "Realised
 // accuracy: loading…" while the two accuracy requests — or a page of
 // the one-period-ahead read — are in flight, "Realised accuracy: no
 // forecast period has completed yet." when the one-period-ahead
-// response has no compared buckets, and "Realised accuracy is not
-// available." when a request or a page of the one-period-ahead read
-// fails — the list column shows an em dash and the detail section
-// the same sentence, and the rest of the view keeps working.
+// response has no compared buckets. When a read, a page of the
+// one-period-ahead read, or an answer that is not an object fails,
+// the line Shared.loadErrorText writes for "the realised accuracy"
+// — "Couldn't load the realised accuracy" plus the read's failure
+// when there is one — shows on the summary line and in the detail
+// section's note, each paragraph carrying role="alert" and ending
+// with its "Retry" button ([data-testid="demand-realised-retry"]
+// on the summary line, [data-testid="demand-realised-detail-retry"]
+// on the note); the first failure's line stays, a later failure
+// does not replace it; and every "Realised error" cell reads an em
+// dash — the figures are shown as unavailable rather than as the
+// partial data of earlier successful pages — while the rest of the
+// view keeps working.
 // Directly below it, the demand signals line
 // ([data-testid="demand-realised-signals"]) reads the overall
 // measures of GET /api/forecast/accuracy/signals: "Demand signals:
@@ -86,10 +107,15 @@
 // decimal, the "better"/"worse" wording carrying the overrides
 // clause' accent/risk token classes. The line is absent while its
 // request is in flight, with no compared bucket, with a null or
-// non-numeric value_added or a non-numeric wape, and reads "Demand
-// signal accuracy is not available." when its request fails —
-// independently of the two accuracy requests' loading and error
-// states.
+// non-numeric value_added or a non-numeric wape, and reads the line
+// Shared.loadErrorText writes for "the demand signal accuracy" —
+// "Couldn't load the demand signal accuracy" plus the read's
+// failure when there is one — when its request fails or its answer
+// is not an object; its paragraph then carries role="alert" and
+// ends with its "Retry" button
+// ([data-testid="demand-realised-signals-retry"]) — independently
+// of the two accuracy requests' loading and error states and of the
+// corrections line.
 // Directly below the signals line, the proposed corrections line
 // ([data-testid="demand-realised-corrections"]) reads the overall
 // measures of GET /api/forecast/accuracy/corrections: "Proposed
@@ -103,17 +129,24 @@
 // "demand-realised"] while the signals line is absent, outside
 // both. It is absent while its request is in flight, with no
 // compared bucket, with a null or non-numeric value_added or a
-// non-numeric wape, and reads "Proposed correction accuracy is not
-// available." when its request fails — independently of the two
-// accuracy requests' and the signals line's loading and error
-// states.
+// non-numeric wape, and reads the line Shared.loadErrorText writes
+// for "the proposed correction accuracy" — "Couldn't load the
+// proposed correction accuracy" plus the read's failure when there
+// is one — when its request fails or its answer is not an object;
+// its paragraph then carries role="alert" and ends with its "Retry"
+// button
+// ([data-testid="demand-realised-corrections-retry"]) —
+// independently of the two accuracy requests' and the signals
+// line's loading and error states.
 //
 // The accuracy requests (the two realised ones, the signals one and
 // the corrections one) go out with the list load (and with the
-// list's "Try again" only): choosing a row or a filter chip sends
-// none of them again, the list and the detail pane never wait for
-// them, and a response that arrives after a newer load has started
-// is ignored.
+// list's "Try again" and the lines' own "Retry" buttons only):
+// choosing a row or a filter chip sends none of them again, the
+// list and the detail pane never wait for them, and each line's
+// reads carry their own response-sequence guard — a response is
+// ignored when a newer read of the same line has started, and one
+// line's reads never set or clear the other lines' state.
 // The one-period-ahead read's pages follow on from its first answer,
 // one at a time.
 //
@@ -122,20 +155,27 @@
 //   accuracyAhead: the bucket_index=1 accuracy response
 //   accuracyAll: the all-horizons accuracy response
 //   accuracyLoading: either accuracy request still in flight
-//   accuracyError: either accuracy request failed
+//   accuracyError: the line the failed read shows — the first
+//     failure's line, which a later failure does not replace — when
+//     a read, a page of the one-period-ahead read, or an answer that
+//     is not an object has failed, and null otherwise
 //   accuracySignals: the /api/forecast/accuracy/signals response
-//   accuracySignalsError: that request failed — its own flag; the
-//     signals line never sets or clears the shared
-//     accuracyLoading/accuracyError
+//   accuracySignalsError: the line the failed signals read shows —
+//     its own field; the signals line never sets or clears the
+//     shared accuracyLoading/accuracyError — and null while the
+//     read has not failed
 //   accuracyCorrections: the /api/forecast/accuracy/corrections
 //     response
-//   accuracyCorrectionsError: that request failed — its own flag;
-//     the corrections line never sets or clears the shared
-//     accuracyLoading/accuracyError
+//   accuracyCorrectionsError: the line the failed corrections read
+//     shows — its own field; the corrections line never sets or
+//     clears the shared accuracyLoading/accuracyError — and null
+//     while the read has not failed
 (function (global) {
   'use strict';
 
   var esc = window.Shared.esc;
+
+  var loadErrorText = window.Shared.loadErrorText;
 
   var isNumber = window.Shared.isFiniteNumber;
 
@@ -176,16 +216,20 @@
   var REALISED_NONE_YET = 'Realised accuracy: no forecast period has completed yet.';
   var REALISED_DETAIL_NONE = 'No forecast period has completed for this item-site yet.';
   var REALISED_NO_DEMAND = 'No demand in the compared periods, so the error has no percentage.';
-  // The signals line's failed state (issue #984): its request is
-  // independent of the two accuracy requests' error.
-  var SIGNALS_ACCURACY_NOT_AVAILABLE = 'Demand signal accuracy is not available.';
-  // The corrections line's failed state (issue #1378): its request is
-  // independent of the two accuracy requests' error and of the
-  // signals line's state.
-  var CORRECTIONS_ACCURACY_NOT_AVAILABLE =
-    'Proposed correction accuracy is not available.';
+  // Shared.loadErrorText writes each failed line: "Couldn't load
+  // <what>" plus the read's failure when there is one — each read
+  // names the thing it loads.
+  var REALISED_LOAD_WHAT = 'the realised accuracy';
+  var SIGNALS_LOAD_WHAT = 'the demand signal accuracy';
+  var CORRECTIONS_LOAD_WHAT = 'the proposed correction accuracy';
 
-  var accuracySeq = 0; // a response after a newer load is ignored
+  // Each line's reads carry their own response-sequence guard: a
+  // response is ignored when a newer read of the same line has
+  // started, and one line's reads never set or clear the other
+  // lines' state.
+  var realisedSeq = 0;
+  var signalsSeq = 0;
+  var correctionsSeq = 0;
 
   // The one-period-ahead item_sites of every settled page, one entry
   // per page in page order; the first page sits in it even when the
@@ -228,9 +272,10 @@
   }
 
   // A fraction as a signed rounded percentage: 0.06 -> "+6%",
-  // -0.04 -> "-4%", 0 -> "0%".
+  // -0.04 -> "-4%", 0 -> "0%". null/undefined and any non-number
+  // (or one whose x 100 overflows to Infinity) render an em dash.
   function signedPercent(value) {
-    if (!isNumber(value)) {
+    if (!isScaledNumber(value)) {
       return EM_DASH;
     }
     var rounded = Math.round(value * 100);
@@ -292,14 +337,37 @@
 
   /* ------------------------------ render ------------------------------ */
 
+  // One failed line: the escaped line in a span, a space, then the
+  // line's Retry button — a type="button" that reads "Retry" and
+  // carries the retryTestId.
+  function errorLineHtml(line, retryTestId) {
+    return (
+      '<span class="d-realised-msg">' + esc(line) + '</span> ' +
+      '<button type="button" class="btn btn-secondary" data-testid="' +
+      retryTestId + '">Retry</button>'
+    );
+  }
+
   // The three lines above the list and the detail panes: the summary
   // line's paragraph around the summary text, then the demand
   // signals line and the proposed corrections line.
   function summaryHtml() {
-    return (
-      '<p class="d-realised-summary" data-testid="demand-realised">' +
+    var summary;
+    if (state.accuracyError) {
+      // The failed line: the paragraph keeps its class and test id,
+      // carries role="alert" and ends with the summary's Retry.
+      summary =
+        '<p class="d-realised-summary" data-testid="demand-realised" role="alert">' +
+        errorLineHtml(state.accuracyError, 'demand-realised-retry') +
+        '</p>';
+    } else {
+      summary =
+        '<p class="d-realised-summary" data-testid="demand-realised">' +
         renderRealisedSummary() +
-      '</p>' +
+        '</p>';
+    }
+    return (
+      summary +
       renderRealisedSignalsLine() +
       renderRealisedCorrectionsLine()
     );
@@ -311,11 +379,10 @@
   // an em dash for a null measure — "Realised accuracy: loading…"
   // while either request is in flight, the nothing-compared sentence
   // when the one-period-ahead response has no compared buckets, and
-  // "Realised accuracy is not available." when either request failed.
+  // "Realised accuracy is not available." when the responses have
+  // not landed (a failed read's line is the paragraph's, not this
+  // text's).
   function renderRealisedSummary() {
-    if (state.accuracyError) {
-      return esc(REALISED_NOT_AVAILABLE);
-    }
     if (state.accuracyLoading) {
       return esc(REALISED_LOADING);
     }
@@ -353,12 +420,14 @@
   // value_added, "no change" for 0 — with N through the view's count
   // boundary (thousands separators) and X the effect size in points.
   // Empty when no compared bucket was overridden or value_added is
-  // null (a response without the fields reads exactly as before).
+  // null, non-numeric or so large that x 100 overflows to
+  // Infinity (a response without the fields reads exactly as
+  // before).
   function summaryOverrideClause(overall) {
     if (!isNumber(overall.overridden_buckets) || overall.overridden_buckets <= 0) {
       return '';
     }
-    if (!isNumber(overall.value_added)) {
+    if (!isScaledNumber(overall.value_added)) {
       return '';
     }
     var className = 'd-realised-ovr';
@@ -392,13 +461,14 @@
   // bucket, with a null or non-numeric value_added or a non-numeric
   // wape, and with any of them so large that x 100 overflows to
   // Infinity (a hostile API value, not a valid result); it reads the
-  // unavailable sentence when the request failed — independently of
+  // line Shared.loadErrorText writes for the signals read when the
+  // request failed or its answer is not an object — independently of
   // the two accuracy requests.
   function renderRealisedSignalsLine() {
     if (state.accuracySignalsError) {
       return (
-        '<p class="d-realised-signals" data-testid="demand-realised-signals">' +
-        esc(SIGNALS_ACCURACY_NOT_AVAILABLE) +
+        '<p class="d-realised-signals" data-testid="demand-realised-signals" role="alert">' +
+        errorLineHtml(state.accuracySignalsError, 'demand-realised-signals-retry') +
         '</p>'
       );
     }
@@ -455,14 +525,15 @@
   // while the request is in flight, with no compared bucket, with a
   // null or non-numeric value_added or a non-numeric wape, and with
   // any of them so large that x 100 overflows to Infinity (a hostile
-  // API value, not a valid result); it reads the unavailable
-  // sentence when the request failed — independently of the two
-  // accuracy requests and the signals line.
+  // API value, not a valid result); it reads the line
+  // Shared.loadErrorText writes for the corrections read when the
+  // request failed or its answer is not an object — independently of
+  // the two accuracy requests and the signals line.
   function renderRealisedCorrectionsLine() {
     if (state.accuracyCorrectionsError) {
       return (
-        '<p class="d-realised-corrections" data-testid="demand-realised-corrections">' +
-        esc(CORRECTIONS_ACCURACY_NOT_AVAILABLE) +
+        '<p class="d-realised-corrections" data-testid="demand-realised-corrections" role="alert">' +
+        errorLineHtml(state.accuracyCorrectionsError, 'demand-realised-corrections-retry') +
         '</p>'
       );
     }
@@ -516,7 +587,11 @@
       '<h3>Realised, one period ahead</h3>',
     ];
     if (state.accuracyError) {
-      parts.push('<p class="d-realised-note">' + esc(REALISED_NOT_AVAILABLE) + '</p>');
+      parts.push(
+        '<p class="d-realised-note" role="alert">' +
+        errorLineHtml(state.accuracyError, 'demand-realised-detail-retry') +
+        '</p>'
+      );
     } else if (state.accuracyLoading) {
       parts.push('<p class="d-realised-note">' + esc(REALISED_LOADING) + '</p>');
     } else {
@@ -553,15 +628,16 @@
   // the effective forecast's total and error beside the
   // statistical ones, and the overrides' effect: "X points better"
   // in the accent colour, "X points worse" in the risk colour,
-  // "no change", or an em dash when value_added is not a number.
-  // With no overridden bucket the section is exactly as before.
+  // "no change", or an em dash when value_added is not a number or
+  // one whose x 100 overflows to Infinity. With no overridden
+  // bucket the section is exactly as before.
   function overrideEffectFacts(entry) {
     if (!isNumber(entry.overridden_buckets) || entry.overridden_buckets <= 0) {
       return '';
     }
     var effect = EM_DASH;
     var className = '';
-    if (isNumber(entry.value_added)) {
+    if (isScaledNumber(entry.value_added)) {
       if (entry.value_added > 0) {
         effect = pointsText(entry.value_added) + ' points better';
         className = 'd-ovr-effect-better';
@@ -604,47 +680,50 @@
 
   /* -------------------------------- data -------------------------------- */
 
-  // The realised accuracy: the two accuracy requests (the
-  // one-period-ahead measures at bucket_index=1 and the all-horizons
-  // ones) plus the signals request (issue #984) and the corrections
-  // request (issue #1378). The one-period-ahead read pages: an answer
-  // holding exactly the read's limit of 1,000 item-sites fetches the
-  // same query plus &offset=1000, then &offset=2000, one request at a
-  // time, until a page holds fewer than 1,000 entries or the read
-  // reaches its page cap — the pages' item_sites together feed the
-  // realised column and the facts, the first page's overall and
-  // by_horizon stay the read's, and the figures read as loading until
-  // the last page has settled. The list and the detail pane never
-  // wait for them; a response that arrives after a newer load has
-  // started is ignored; a failed page, like a failed first request,
-  // makes the realised figures unavailable while the rest of the view
-  // keeps working. The signals and the corrections requests ride the
-  // same sequence guard but keep their own loading and error state:
-  // neither ever sets or clears accuracyLoading or accuracyError or
-  // the other line's state, and neither accuracy request's settle
-  // counts them.
-  function startAccuracyLoad() {
+  // The two accuracy reads (the one-period-ahead measures at
+  // bucket_index=1 and the all-horizons ones). The one-period-ahead
+  // read pages: an answer holding exactly the read's limit of 1,000
+  // item-sites fetches the same query plus &offset=1000, then
+  // &offset=2000, one request at a time, until a page holds fewer
+  // than 1,000 entries or the read reaches its page cap — the pages'
+  // item_sites together feed the realised column and the facts, the
+  // first page's overall and by_horizon stay the read's, and the
+  // figures read as loading until the last page has settled. The
+  // list and the detail pane never wait for them, and a response
+  // that arrives after a newer read of the line has started is
+  // ignored. A failed read, a failed page, or an answer that is not
+  // an object shows the line Shared.loadErrorText writes for "the
+  // realised accuracy" — every realised figure then reads as
+  // unavailable, an em dash, rather than the partial data of earlier
+  // successful pages — and the first failure's line stays, a later
+  // failure does not replace it.
+  function startRealisedLoad() {
     state.accuracyAhead = null;
     state.accuracyAll = null;
-    state.accuracyError = false;
+    state.accuracyError = null;
     state.accuracyLoading = true;
-    state.accuracySignals = null;
-    state.accuracySignalsError = false;
-    state.accuracyCorrections = null;
-    state.accuracyCorrectionsError = false;
     aheadPageSites = [];
     var allPending = true; // the all-horizons request is in flight
     var aheadPending = true; // the one-period-ahead read — every page of it — is
     // still in flight
-    var seq = ++accuracySeq;
+    var seq = ++realisedSeq;
 
     function refresh() {
       state.accuracyLoading = !state.accuracyError && (allPending || aheadPending);
       render();
     }
 
-    function aheadFailed() {
-      state.accuracyError = true;
+    // The first failure's line stays: a later failure — a page after
+    // a failed read, the other read after a failed one — does not
+    // replace it.
+    function failedLine(failure) {
+      if (!state.accuracyError) {
+        state.accuracyError = loadErrorText(REALISED_LOAD_WHAT, failure);
+      }
+    }
+
+    function aheadFailed(failure) {
+      failedLine(failure);
       aheadPending = false;
       refresh();
     }
@@ -672,8 +751,8 @@
     function requestAheadPage(offset) {
       global.Api.get(ACCURACY_AHEAD_PATH + '&offset=' + offset).then(
         function (payload) {
-          if (seq !== accuracySeq) {
-            return; // a newer load has started; ignore this response
+          if (seq !== realisedSeq) {
+            return; // a newer read of the line has started; ignore this response
           }
           if (
             !state.accuracyError &&
@@ -683,21 +762,21 @@
           ) {
             settleAheadPage(payload);
           } else {
-            aheadFailed();
+            aheadFailed(null); // an answer that is not an object
           }
         },
-        function () {
-          if (seq !== accuracySeq) {
-            return; // a newer load has started; ignore this response
+        function (error) {
+          if (seq !== realisedSeq) {
+            return; // a newer read of the line has started; ignore this response
           }
-          aheadFailed();
+          aheadFailed(error);
         }
       );
     }
 
-    function settle(which, ok, payload) {
-      if (seq !== accuracySeq) {
-        return; // a newer load has started; ignore this response
+    function settle(which, ok, payload, failure) {
+      if (seq !== realisedSeq) {
+        return; // a newer read of the line has started; ignore this response
       }
       var valid =
         ok &&
@@ -709,97 +788,129 @@
         if (valid) {
           settleAheadPage(payload);
         } else {
-          aheadFailed();
+          aheadFailed(failure);
         }
         return;
       }
       if (valid) {
         state.accuracyAll = payload;
       } else {
-        state.accuracyError = true;
+        failedLine(failure);
       }
       allPending = false;
       refresh();
     }
 
-    function settleSignals(ok, payload) {
-      if (seq !== accuracySeq) {
-        return; // a newer load has started; ignore this response
-      }
-      if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        state.accuracySignals = payload;
-      } else {
-        state.accuracySignalsError = true;
-      }
-      render();
-    }
-
-    function settleCorrections(ok, payload) {
-      if (seq !== accuracySeq) {
-        return; // a newer load has started; ignore this response
-      }
-      if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        state.accuracyCorrections = payload;
-      } else {
-        state.accuracyCorrectionsError = true;
-      }
-      render();
-    }
-
     global.Api.get(ACCURACY_AHEAD_PATH).then(
       function (payload) {
-        settle('ahead', true, payload);
+        settle('ahead', true, payload, null);
       },
-      function () {
-        settle('ahead', false, null);
+      function (error) {
+        settle('ahead', false, null, error);
       }
     );
     global.Api.get(ACCURACY_ALL_PATH).then(
       function (payload) {
-        settle('all', true, payload);
+        settle('all', true, payload, null);
       },
-      function () {
-        settle('all', false, null);
+      function (error) {
+        settle('all', false, null, error);
       }
     );
+  }
+
+  // The signals line's read (issue #984): a failed read — or an
+  // answer that is not an object — shows the line
+  // Shared.loadErrorText writes for "the demand signal accuracy" on
+  // the signals line, the first failure's line staying. It never
+  // sets or clears the two accuracy reads' loading and error state,
+  // and a response that arrives after a newer read of the line has
+  // started is ignored.
+  function startSignalsLoad() {
+    state.accuracySignals = null;
+    state.accuracySignalsError = null;
+    var seq = ++signalsSeq;
+
+    function settle(ok, payload, failure) {
+      if (seq !== signalsSeq) {
+        return; // a newer read of the line has started; ignore this response
+      }
+      if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        state.accuracySignals = payload;
+      } else if (!state.accuracySignalsError) {
+        state.accuracySignalsError = loadErrorText(SIGNALS_LOAD_WHAT, failure);
+      }
+      render();
+    }
+
     global.Api.get(ACCURACY_SIGNALS_PATH).then(
       function (payload) {
-        settleSignals(true, payload);
+        settle(true, payload, null);
       },
-      function () {
-        settleSignals(false, null);
+      function (error) {
+        settle(false, null, error);
       }
     );
+  }
+
+  // The corrections line's read (issue #1378): a failed read — or an
+  // answer that is not an object — shows the line
+  // Shared.loadErrorText writes for "the proposed correction
+  // accuracy" on the corrections line, the first failure's line
+  // staying. It never sets or clears the two accuracy reads' or the
+  // signals line's loading and error state, and a response that
+  // arrives after a newer read of the line has started is ignored.
+  function startCorrectionsLoad() {
+    state.accuracyCorrections = null;
+    state.accuracyCorrectionsError = null;
+    var seq = ++correctionsSeq;
+
+    function settle(ok, payload, failure) {
+      if (seq !== correctionsSeq) {
+        return; // a newer read of the line has started; ignore this response
+      }
+      if (ok && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        state.accuracyCorrections = payload;
+      } else if (!state.accuracyCorrectionsError) {
+        state.accuracyCorrectionsError = loadErrorText(CORRECTIONS_LOAD_WHAT, failure);
+      }
+      render();
+    }
+
     global.Api.get(ACCURACY_CORRECTIONS_PATH).then(
       function (payload) {
-        settleCorrections(true, payload);
+        settle(true, payload, null);
       },
-      function () {
-        settleCorrections(false, null);
+      function (error) {
+        settle(false, null, error);
       }
     );
   }
 
   // The view's load of the four accuracy reads, with the list load.
   function load() {
-    startAccuracyLoad();
+    startRealisedLoad();
+    startSignalsLoad();
+    startCorrectionsLoad();
   }
 
-  // The sign-out reset: the reads' sequence moves on (a response
-  // still in flight is stale), the one-period-ahead page list
-  // empties and the module's fields on the view's state are cleared.
-  // It does not render.
+  // The sign-out reset: the three reads' sequences move on (a
+  // response still in flight is stale), the one-period-ahead page
+  // list empties and the module's fields on the view's state are
+  // cleared. It does not render.
   function reset() {
-    accuracySeq += 1;
+    realisedSeq += 1;
+    signalsSeq += 1;
+    correctionsSeq += 1;
     aheadPageSites = [];
     state.accuracyAhead = null;
     state.accuracyAll = null;
     state.accuracyLoading = false;
-    state.accuracyError = false;
+    state.accuracyError = null;
     state.accuracySignals = null;
-    state.accuracySignalsError = false;
+    state.accuracySignalsError = null;
     state.accuracyCorrections = null;
-    state.accuracyCorrectionsError = false;
+    state.accuracyCorrectionsError = null;
   }
 
   /* -------------------------------- attach ------------------------------ */
@@ -817,9 +928,41 @@
     reset();
   }
 
+  /* -------------------------------- clicks ----------------------------- */
+
+  // A failed line's "Retry": a target inside the summary line's or
+  // the detail section's Retry restarts the two accuracy reads,
+  // inside the signals line's Retry the signals read and inside the
+  // corrections line's Retry the corrections read — each followed by
+  // a render — and answers true; anything else answers false.
+  function click(target) {
+    if (!target || !target.closest) {
+      return false;
+    }
+    if (
+      target.closest('[data-testid="demand-realised-retry"]') ||
+      target.closest('[data-testid="demand-realised-detail-retry"]')
+    ) {
+      startRealisedLoad();
+      render();
+      return true;
+    }
+    if (target.closest('[data-testid="demand-realised-signals-retry"]')) {
+      startSignalsLoad();
+      render();
+      return true;
+    }
+    if (target.closest('[data-testid="demand-realised-corrections-retry"]')) {
+      startCorrectionsLoad();
+      render();
+      return true;
+    }
+    return false;
+  }
+
   // The view finds the module on window.DemandRealised. Any object
   // already registered there is kept — its other properties stay —
-  // and the six functions register on it.
+  // and the seven functions register on it.
   global.DemandRealised =
     global.DemandRealised && typeof global.DemandRealised === 'object'
       ? global.DemandRealised
@@ -830,4 +973,5 @@
   global.DemandRealised.cellText = cellText;
   global.DemandRealised.detailHtml = detailHtml;
   global.DemandRealised.reset = reset;
+  global.DemandRealised.click = click;
 })(window);

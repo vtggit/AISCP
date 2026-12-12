@@ -23,13 +23,13 @@
 //     non-numeric before_wape or with an after_wape so large that x
 //     100 overflows to Infinity, the paragraph is not in the page at
 //     all, while the signals line still reads its usual text;
-//   * a 503 shows "Proposed correction accuracy is not available."
-//     in the paragraph, [data-testid="demand-realised"] still reads
-//     its usual text, the signals line still reads its usual text
-//     and the two existing accuracy requests and the signals request
-//     are still sent once each — the corrections request never sets
-//     or clears the shared accuracy loading/error state or the
-//     signals line's state;
+//   * a 503 shows "Couldn't load the proposed correction accuracy:
+//     unavailable." in the paragraph, [data-testid="demand-realised"]
+//     still reads its usual text, the signals line still reads its
+//     usual text and the two existing accuracy requests and the
+//     signals request are still sent once each — the corrections
+//     request never sets or clears the shared accuracy
+//     loading/error state or the signals line's state;
 //   * with the signals line absent (its compared_buckets 0), the
 //     corrections line stands directly after
 //     [data-testid="demand-realised"];
@@ -145,7 +145,8 @@ const LINE_TEXT_WORSE =
   'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, 35.0% if corrected, 25.0 points worse.';
 const LINE_TEXT_FLAT =
   'Proposed corrections: 1,200 periods with a proposal, 20.0% error as forecast, 20.0% if corrected, no change.';
-const LINE_TEXT_FAILED = 'Proposed correction accuracy is not available.';
+const LINE_TEXT_FAILED =
+  'Couldn\u2019t load the proposed correction accuracy: unavailable.';
 
 function isoDay(ms) {
   return new Date(ms).toISOString().slice(0, 10);
@@ -655,9 +656,9 @@ test('issue1378 freeform', async ({ page }) => {
   await signIn(failedPage, 'planner1');
   await expect(failedPage.locator('[data-testid="demand-row"]')).toHaveCount(3);
   await expect(failedPage.locator('.d-detail-title')).toHaveText('B \u00b7 S1');
-  await expect(failedPage.locator('[data-testid="demand-realised-corrections"]')).toHaveText(
-    LINE_TEXT_FAILED,
-  );
+  await expect(
+    failedPage.locator('[data-testid="demand-realised-corrections"] .d-realised-msg'),
+  ).toHaveText(LINE_TEXT_FAILED);
   // The summary line and the signals line still read their usual
   // text: the failed corrections request never set the shared
   // accuracy error state nor the signals line's state.

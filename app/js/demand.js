@@ -195,7 +195,7 @@
 // accuracy reads, live in a module of their own,
 // app/js/demand-realised.js (loaded before this view), registered on
 // window.DemandRealised; that module's header describes the lines
-// and the section. Its six functions, and the view function that
+// and the section. Its seven functions, and the view function that
 // calls each: attach(host), called by attachRealised() at boot,
 // right after attachPanels(), with one host object — the view's
 // state, EM_DASH, render, percent, figure2 and quantityText; load(),
@@ -207,11 +207,14 @@
 // error" cell's text, which the view still escapes; detailHtml(item,
 // site), called by realisedDetailHtml(item, site) from
 // renderDetailBody, right after renderBacktest(detail.backtest),
-// where the section stood; and reset(), called by resetRealised()
-// from reset(), the sign-out reset. When the module's script did not
-// load, the three lines and the section are absent, each "Realised
-// error" cell reads an em dash, and no accuracy read goes out; the
-// rest of the view works.
+// where the section stood; click(target), offered by
+// realisedClick(target) from onRootClick, right after the panels'
+// loop and before the row branch — a failed line's "Retry" button
+// restarts that line's read and answers true; and reset(), called by
+// resetRealised() from reset(), the sign-out reset. When the module's
+// script did not load, the three lines and the section are absent,
+// each "Realised error" cell reads an em dash, and no accuracy read
+// goes out; the rest of the view works.
 //
 // A forecast period whose signal quantity is above 0 shows its
 // effective quantity in the periods table and a "+N from signals"
@@ -1657,13 +1660,20 @@
   }
 
   // The module's reset, from the view's sign-out reset: the reads'
-  // sequence moves on, the one-period-ahead page list empties and the
+  // sequences move on, the one-period-ahead page list empties and the
   // module's fields on the view's state clear.
   function resetRealised() {
     var mod = global.DemandRealised || null;
     if (mod) {
       mod.reset();
     }
+  }
+
+  // The module's click: a failed line's "Retry" restarts that line's
+  // read; false without the module.
+  function realisedClick(target) {
+    var mod = global.DemandRealised || null;
+    return mod ? mod.click(target) : false;
   }
 
   // Choosing a chip narrows the list without a request. When the
@@ -1729,6 +1739,12 @@
       if (foundPanels[pi].click(target)) {
         return;
       }
+    }
+    // The realised accuracy lines' "Retry" buttons: right after the
+    // panels and before the row branch, the target is offered to the
+    // module; a true answer has taken the click.
+    if (realisedClick(target)) {
+      return;
     }
     var row = target.closest('.d-row');
     if (row) {

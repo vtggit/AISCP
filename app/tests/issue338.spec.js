@@ -107,7 +107,8 @@ const AS_OF = '2026-10-09';
 const SUMMARY_FULL =
   'Realised accuracy. One period ahead: 27% error, -4% bias, 976 periods compared. All horizons: 42% error, +6% bias, 6,051 periods compared.';
 const SUMMARY_LOADING = 'Realised accuracy: loading\u2026';
-const SUMMARY_NOT_AVAILABLE = 'Realised accuracy is not available.';
+const SUMMARY_NOT_AVAILABLE =
+  'Couldn\u2019t load the realised accuracy: The accuracy service is unavailable.';
 const SUMMARY_NONE_YET = 'Realised accuracy: no forecast period has completed yet.';
 const DETAIL_NONE = 'No forecast period has completed for this item-site yet.';
 const DETAIL_NO_DEMAND = 'No demand in the compared periods, so the error has no percentage.';
@@ -670,22 +671,25 @@ test('issue338 freeform', async ({ page }) => {
   await errPage.goto('/#/demand');
   await signIn(errPage);
   await expect(errPage.locator('[data-testid="demand-row"]')).toHaveCount(5);
-  await expect(errPage.locator('[data-testid="demand-realised"]')).toHaveText(SUMMARY_NOT_AVAILABLE);
+  // The summary reads its error line.
+  await expect(errPage.locator('[data-testid="demand-realised"] .d-realised-msg')).toHaveText(
+    SUMMARY_NOT_AVAILABLE,
+  );
   // The list column shows em dashes everywhere.
   expect(
     await errPage.locator('.d-row .d-realised').evaluateAll((els) => els.map((el) => el.textContent)),
   ).toEqual(Array(5).fill(EM_DASH));
-  // The detail section reads the same sentence — and the detail
+  // The detail section reads the same line — and the detail
   // otherwise works: the first row's detail loaded, and choosing
   // another row replaces it.
   await expect(errPage.locator('.d-detail-title')).toHaveText('B \u00b7 S1');
-  await expect(errPage.locator('[data-testid="demand-realised-detail"] .d-realised-note')).toHaveText(
+  await expect(errPage.locator('[data-testid="demand-realised-detail"] .d-realised-msg')).toHaveText(
     SUMMARY_NOT_AVAILABLE,
   );
   await errPage.click('[data-testid="demand-row"][data-item="A"]');
   await expect(errPage.locator('.d-detail-title')).toHaveText('A \u00b7 S1');
   expect(errApi.byKeyGets.length).toBe(2);
-  await expect(errPage.locator('[data-testid="demand-realised-detail"] .d-realised-note')).toHaveText(
+  await expect(errPage.locator('[data-testid="demand-realised-detail"] .d-realised-msg')).toHaveText(
     SUMMARY_NOT_AVAILABLE,
   );
   await errPage.close();

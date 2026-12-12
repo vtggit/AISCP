@@ -330,6 +330,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Buffers view keeps the scroll region's top and the table region's sideways scroll, and
   the focused control's name and a text field's caret, across redraws; a pressed filter chip
   moves the region back to its top, and sign-out forgets the place (`app/js/buffers.js`).
+- When the Buffers main list fails to load, the failed list shows the failed read's message
+  where there is one, with the plan's failure when the plan read failed and the zones'
+  otherwise, and a Retry (`app/js/buffers.js`).
 
 ### Exceptions
 
@@ -567,7 +570,8 @@ views are:
   performance; the Add buffer and planned adjustment forms keep their typed values across
   rebuilds. A redraw keeps the scroll positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
-  resetting the place.
+  resetting the place. A failed main-list load shows the server's message, when there is one,
+  with Retry.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

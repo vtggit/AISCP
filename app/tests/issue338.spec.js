@@ -7,7 +7,7 @@
 //   * opening the view sends GET /api/forecast/accuracy twice alongside
 //     the list load — once with bucket_index=1 and once without, both
 //     with limit=1000 — and neither is sent again when a row or a
-//     filter chip is chosen; "Try again" after a list error sends both
+//     filter chip is chosen; the Retry after a list error sends both
 //     again with the list;
 //   * the summary line [data-testid="demand-realised"] above the list
 //     and the detail pane reads the full sentence from the two
@@ -690,20 +690,20 @@ test('issue338 freeform', async ({ page }) => {
   );
   await errPage.close();
 
-  // --- "Try again" after a list error sends the accuracy again ---------
+  // --- the Retry after a list error sends the accuracy again ----------
   const retryPage = await page.context().newPage();
   retryPage.setViewportSize({ width: 1440, height: 900 });
   const retryApi = await mockDemandApi(retryPage, { failList: true });
   await retryPage.goto('/#/demand');
   await signIn(retryPage);
-  await expect(retryPage.locator('.d-error-msg')).toHaveText('The forecast service is unavailable.');
+  await expect(retryPage.locator('.d-error-msg')).toHaveText('Couldn\u2019t load the forecasts: The forecast service is unavailable.');
   // The first load sent the two accuracy requests with the list.
   await expect.poll(() => retryApi.accuracyGets.length).toBe(2);
   await retryPage.click('#demand-retry');
   await expect.poll(() => retryApi.listGets).toBe(2);
   // The retry sent the two accuracy requests again, with the list.
   await expect.poll(() => retryApi.accuracyGets.length).toBe(4);
-  await expect(retryPage.locator('.d-error-msg')).toHaveText('The forecast service is unavailable.');
+  await expect(retryPage.locator('.d-error-msg')).toHaveText('Couldn\u2019t load the forecasts: The forecast service is unavailable.');
   // The next retry lands a healthy list: the rows and the summary
   // render from the fresh accuracy responses.
   retryApi.failList = false;

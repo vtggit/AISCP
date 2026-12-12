@@ -221,8 +221,13 @@
 // Every call goes through app/js/api.js. Every string from the API is
 // HTML-escaped before it reaches the page; numbers use thousands
 // separators. While the list loads, skeleton rows show; with no rows a
-// centred empty state does; a failed load shows the error message and
-// a "Try again" button that loads again.
+// centred empty state does. A failed list read shows the .d-error box
+// with the line Shared.loadErrorText writes for it — "Couldn't load
+// the forecasts:" and the failure's message when it carries one — and
+// a "Retry" button that loads the list again; a failed detail read,
+// and a detail answer the view cannot use, show the .d-detail-error
+// box with the line for "the forecast detail" and a "Retry" that
+// reads the detail again.
 //
 // At 1440x900 neither the document nor the view scrolls: the list pane
 // and the detail pane scroll on their own. At 900px and below the
@@ -236,6 +241,11 @@
   'use strict';
 
   var LIST_PATH = '/api/forecast?limit=1000';
+  // Shared.loadErrorText writes the lines from these two "what" parts:
+  // "Couldn't load " + what, the failure's message when it carries
+  // one, and a full stop.
+  var FORECASTS_LOAD_WHAT = 'the forecasts';
+  var DETAIL_LOAD_WHAT = 'the forecast detail';
   var EM_DASH = '\u2014';
   var NOT_ENOUGH_HISTORY =
     'Not enough history to backtest. Fewer than 12 buckets, so the forecast is the average.';
@@ -758,7 +768,7 @@
     return (
       '<div class="d-error" role="alert">' +
         '<p class="d-error-msg">' + esc(state.error) + '</p>' +
-        '<button type="button" class="btn btn-secondary" id="demand-retry">Try again</button>' +
+        '<button type="button" class="btn btn-secondary" id="demand-retry">Retry</button>' +
       '</div>'
     );
   }
@@ -924,7 +934,7 @@
         '<div class="d-detail-inner">' +
           '<div class="d-detail-error" role="alert">' +
             '<p class="d-detail-error-msg">' + esc(state.detailError) + '</p>' +
-            '<button type="button" class="btn btn-secondary" id="demand-detail-retry">Try again</button>' +
+            '<button type="button" class="btn btn-secondary" id="demand-detail-retry">Retry</button>' +
           '</div>' +
         '</div>'
       );
@@ -1334,7 +1344,7 @@
     render();
     var seq = ++listSeq;
     // The two accuracy requests go out with the list load — and with
-    // the list's "Try again" only, never with a row or a chip choice.
+    // the list's Retry only, never with a row or a chip choice.
     loadRealised();
     // The view's own who-am-I: once per view load [rule: OVR-10].
     startMeLoad();
@@ -1367,10 +1377,7 @@
           return;
         }
         state.loading = false;
-        state.error =
-          error && error.message
-            ? String(error.message)
-            : 'The forecasts could not be loaded. Please try again.';
+        state.error = global.Shared.loadErrorText(FORECASTS_LOAD_WHAT, error);
         render();
       }
     );
@@ -1421,8 +1428,7 @@
           state.detail = detail;
           followOverriddenCount(item, site, detail);
         } else {
-          state.detailError =
-            'The forecast detail could not be loaded. Please try again.';
+          state.detailError = global.Shared.loadErrorText(DETAIL_LOAD_WHAT, null);
         }
         render();
       },
@@ -1431,10 +1437,7 @@
           return;
         }
         state.detailLoading = false;
-        state.detailError =
-          error && error.message
-            ? String(error.message)
-            : 'The forecast detail could not be loaded. Please try again.';
+        state.detailError = global.Shared.loadErrorText(DETAIL_LOAD_WHAT, error);
         render();
       }
     );

@@ -484,12 +484,18 @@
   font-family: var(--font-figures);
 }
 
-.op-transfers-loading,
 .op-transfers-empty {
   margin: 0;
   font-size: 13px;
   color: var(--color-ink-3);
   overflow-wrap: anywhere;
+}
+
+/* The skeleton rows while a read is out: a grid of bars, the
+   section's aria-busy carrying the news. */
+.op-transfers-skel {
+  display: grid;
+  gap: var(--space-2);
 }
 
 /* The newest failed transfers request: the risk tokens, like the

@@ -42,7 +42,9 @@
 // that button is clicked — activating the view, the Refresh button
 // and the horizon select send no transfers request — and once an
 // answer has landed the button reads "Refresh transfer
-// suggestions". The answer's summary
+// suggestions". While a read is out, the section carries
+// aria-busy="true" and shows skeleton rows in the answer's place.
+// The answer's summary
 // ([data-testid="orders-transfers-summary"]) reads "<count>
 // transfers · <total_value as whole dollars>"; the table
 // ([data-testid="orders-transfers-lines"]) has one row per
@@ -521,18 +523,33 @@
     render();
   }
 
+  // The skeleton rows in the answer's place while a read is out:
+  // three bars, no text — the section's aria-busy carries the news.
+  function transfersSkeletonHtml() {
+    return (
+      '<div class="op-transfers-skel" data-testid="orders-transfers-loading" aria-hidden="true">' +
+      '<div class="skel skel-line"></div>' +
+      '<div class="skel skel-line skel-wide"></div>' +
+      '<div class="skel skel-line"></div>' +
+      '</div>'
+    );
+  }
+
   // The transfer suggestions section, below the last supplier
   // block: the heading and the button (the "Refresh" label once an
-  // answer has landed), the in-flight note, the newest failed
-  // request's error, and the answer's summary and table — or the
-  // no-suggestions note. Every API value is inserted as text, never
-  // as markup; the section is not role-gated — every signed-in user
-  // sees it.
+  // answer has landed), the newest failed request's error, and the
+  // answer's summary and table — or the no-suggestions note. While
+  // a read is out, the section carries aria-busy="true" and shows
+  // the skeleton rows in the answer's place. Every API value is
+  // inserted as text, never as markup; the section is not
+  // role-gated — every signed-in user sees it.
   function transfersSectionHtml() {
     var label =
       state.transfers !== null ? TRANSFERS_REFRESH_LABEL : TRANSFERS_SHOW_LABEL;
     var html =
-      '<section class="op-transfers" data-testid="orders-transfers">' +
+      '<section class="op-transfers" data-testid="orders-transfers"' +
+      (state.transfersLoading ? ' aria-busy="true"' : '') +
+      '>' +
       '<header class="op-transfers-head">' +
       '<h2 class="op-transfers-title">' + esc(TRANSFERS_TITLE) + '</h2>' +
       '<button type="button" class="btn btn-secondary op-transfers-btn"' +
@@ -541,10 +558,7 @@
       '>' + esc(label) + '</button>' +
       '</header>';
     if (state.transfersLoading) {
-      html +=
-        '<p class="op-transfers-loading" data-testid="orders-transfers-loading">' +
-        esc('Loading transfer suggestions\u2026') +
-        '</p>';
+      html += transfersSkeletonHtml();
     }
     if (state.transfersError) {
       html +=

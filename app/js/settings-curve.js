@@ -8,7 +8,8 @@
 // 'curve', as an object with its six functions — attach(host);
 // render(), load() and reset(); and click(button) and input(target),
 // each answering true when the event was the card's — click for the
-// suggestion block's "Suggest levels" button, input for its target
+// error note's Retry and the suggestion block's "Suggest levels"
+// button, input for its target
 // input — plus an optional keydown(event) that answers true for any
 // key in that target input and holds the view's old handling of the
 // suggestion's Enter. The view attaches it at boot with one host
@@ -66,11 +67,17 @@
 // quantity."; a class where they are equal, or where the field is
 // missing, has no such line. A class with no item-sites shows the
 // note ([data-testid="service-curve-empty"]) instead of a table. The
-// card sends no write; a non-200 answer, a network failure or a 200
-// whose body is missing a required field or carries a wrong type
-// renders the note ([data-testid="service-curve-error"]) and no
-// class blocks, and while the read is out the card shows a short
-// skeleton. After its last class block, and only while the card
+// card sends no write; a failed read — a non-200 answer, a network
+// failure or a 200 whose body is missing a required field or carries
+// a wrong type — renders the note
+// ([data-testid="service-curve-error"]) and no class blocks: the
+// note holds, in order, the line the read's failure gave it — the
+// "Couldn't load the service levels" line Shared.loadErrorText
+// writes — in a span (.service-curve-error-msg) and the Retry button
+// ([data-testid="service-curve-retry"]), which sends the curve's
+// read again and no other read, updating only the card; the note
+// carries no role="alert". While the read is out the card shows a
+// short skeleton. After its last class block, and only while the card
 // shows its classes, the suggestion block
 // ([data-testid="service-curve-suggest"]): the title
 // ([data-testid="service-curve-suggest-title"]), the labelled target
@@ -194,10 +201,11 @@
     'The levels are fill-rate targets: the share of demand served straight from stock; safety stock is solved to meet them.';
   // The note for a class with no item-sites, in place of its table.
   var CURVE_EMPTY_NOTE = 'No item-sites in this class.';
-  // The note on a failed or malformed read, in place of the class
-  // blocks; it carries no role="alert" — the issue699 proof asserts
-  // #settings-root holds none.
-  var CURVE_LOAD_ERROR = 'Service levels could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the note's line from it. The note carries no
+  // role="alert" — the issue699 proof asserts #settings-root holds
+  // none.
+  var CURVE_LOAD_WHAT = 'the service levels';
   // The suggestion block, under the class blocks: its title, its
   // input's label, its button and its note, the classes it writes
   // in its lines and the bounds the target input takes.
@@ -245,7 +253,9 @@
   var reachedLoadSeq = 0; // the reached block's request sequence
   // The service-curve card's state: the validated payload as served
   // (the mode, the rate and the classes' points) or null — a failed
-  // or invalid read renders the error note and no class blocks.
+  // or invalid read renders the error note and no class blocks — and
+  // error, the failed read's line (the one Shared.loadErrorText
+  // writes from CURVE_LOAD_WHAT and the failure), null otherwise.
   // The suggestion block's state: the typed target (kept across
   // re-renders and across curve re-reads; sign-out clears it), the
   // latest answered suggestion payload (null while a read is out,
@@ -264,6 +274,7 @@
     return {
       loading: false,
       data: null,
+      error: null, // the failed read's line
       suggest: newCurveSuggestState(),
     };
   }
@@ -471,9 +482,11 @@
   // line (only for a known service_target) and one block per class
   // entry in the answer's order — the class' heading, its points'
   // table, or the empty note for a class with no item-sites. A failed
-  // or malformed read renders the heading and the error note, and no
-  // class blocks; while the read is out, a short skeleton. The card is
-  // read-only: it sends no write.
+  // or malformed read renders the heading, the error note — the
+  // failed read's line in its span and the Retry that sends the
+  // curve's read again, no other read — and no class blocks; while
+  // the read is out, a short skeleton. The card is read-only: it
+  // sends no write.
   function renderCurveCard() {
     var curve = state.curve;
     var card = el('article', 'card settings-card service-curve-card');
@@ -487,8 +500,17 @@
       return card;
     }
     if (curve.data === null) {
-      var note = el('p', 'service-curve-error', CURVE_LOAD_ERROR);
+      // The failed read's note: no role="alert"; in order, the line
+      // the read's failure gave it, a space and the Retry button.
+      var note = el('p', 'service-curve-error');
       note.setAttribute('data-testid', 'service-curve-error');
+      note.appendChild(el('span', 'service-curve-error-msg', curve.error || ''));
+      note.appendChild(document.createTextNode(' '));
+      var retry = el('button', 'btn btn-secondary', 'Retry');
+      retry.type = 'button';
+      retry.id = 'service-curve-retry';
+      retry.setAttribute('data-testid', 'service-curve-retry');
+      note.appendChild(retry);
       card.appendChild(note);
       return card;
     }
@@ -705,10 +727,13 @@
   // The card's separate read, the way the intermittent-impact card
   // reads its own data: its own state, its own sequence and its own
   // re-render. A non-200 answer, a network failure or a 200 with a
-  // malformed body all end with the error note and no class blocks;
-  // an answer that arrives after a reset (a stale sequence) is
-  // dropped, and sign-out's reset bumps the sequence and clears the
-  // card's state.
+  // malformed body all end with the error note — its line, the
+  // "Couldn't load the service levels" line Shared.loadErrorText
+  // writes from CURVE_LOAD_WHAT and the failure (the malformed body's
+  // line without a message) — and no class blocks, and the note's
+  // Retry sends this read again and no other read; an answer that
+  // arrives after a reset (a stale sequence) is dropped, and
+  // sign-out's reset bumps the sequence and clears the card's state.
   function startCurveLoad() {
     var curve = state.curve;
     if (curve.loading) {
@@ -716,6 +741,7 @@
     }
     curve.loading = true;
     curve.data = null;
+    curve.error = null;
     // The suggestion block re-reads with the card: the result, the
     // invalid line and the error line are cleared and any answer
     // still out is dropped; the typed value is kept.
@@ -732,14 +758,19 @@
         }
         curve.loading = false;
         curve.data = isCurvePayload(payload) ? payload : null;
+        if (curve.data === null) {
+          // A body the card cannot use: the line without a message.
+          curve.error = global.Shared.loadErrorText(CURVE_LOAD_WHAT, null);
+        }
         render();
       },
-      function () {
+      function (failure) {
         if (seq !== curveLoadSeq) {
           return;
         }
         curve.loading = false;
         curve.data = null;
+        curve.error = global.Shared.loadErrorText(CURVE_LOAD_WHAT, failure);
         render();
       }
     );
@@ -1116,9 +1147,15 @@
     root.appendChild(renderCurveCard());
   }
 
-  // The view's old Suggest levels branch: answers true when the
-  // button was the suggestion block's.
+  // The view's old Suggest levels branch and the error note's Retry:
+  // answers true when the button was the card's — the Retry first,
+  // by its id: it sends the curve's read again and no other read,
+  // updating only the card.
   function click(button) {
+    if (button.id === 'service-curve-retry') {
+      startCurveLoad();
+      return true;
+    }
     if (button.id === 'service-curve-suggest-go') {
       askSuggestion();
       return true;

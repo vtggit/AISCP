@@ -16,7 +16,7 @@
 //     the same as its "Realised error" cell's (.d-realised), and the
 //     cell is no wider than its "Backtest error" column header by more
 //     than 2 px;
-//   * the list's load error: the message and "Try again" shown in the
+//   * the list's load error: the message and the Retry shown in the
 //     .d-error box with its risk background — the background the load
 //     error had before the rows' backtest cells shared its class;
 //   * a forecast bucket whose quantity is 82468.22544865588: its bar
@@ -694,9 +694,9 @@ test('issue355 freeform', async ({ page }) => {
   await errorPage.goto('/#/demand');
   await signIn(errorPage);
   await expect(errorPage.locator('.d-error-msg')).toHaveText(
-    'The forecast service is unavailable.',
+    'Couldn\u2019t load the forecasts: The forecast service is unavailable.',
   );
-  await expect(errorPage.locator('#demand-retry')).toHaveText('Try again');
+  await expect(errorPage.locator('#demand-retry')).toHaveText('Retry');
   await expect(errorPage.locator('[data-testid="demand-row"]')).toHaveCount(0);
   // The load error keeps its risk background: only the message box
   // carries the .d-error class, no row cell does.
@@ -715,7 +715,7 @@ test('issue355 freeform', async ({ page }) => {
   expect(errorBox.backgroundColor).toBe('rgb(253, 232, 211)');
   expect(errorBox.padding).toBe('16px 20px');
   expect(errorBox.display).toBe('flex');
-  // "Try again" loads again; the healthy answer renders the rows.
+  // The Retry loads again; the healthy answer renders the rows.
   errorApi.failList = false;
   await errorPage.click('#demand-retry');
   await expect.poll(() => errorApi.listGets).toBe(2);

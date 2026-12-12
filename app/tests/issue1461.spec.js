@@ -760,8 +760,8 @@ test('issue1461 freeform', async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(await detailInFlight(page)).toBe(true);
   api.releaseDetail();
-  await expect(page.locator('.d-detail-error-msg')).toHaveText(FAIL_DETAIL_MESSAGE);
-  await expect(page.locator('#demand-detail-retry')).toHaveText('Try again');
+  await expect(page.locator('.d-detail-error-msg')).toHaveText('Couldn\u2019t load the forecast detail: The forecast detail service is unavailable.');
+  await expect(page.locator('#demand-detail-retry')).toHaveText('Retry');
   expect(api.byKeyFails).toEqual([{ item: 'BIG-0005', site: 'WH-3' }]);
 
   // --- spec 638's mechanics against the real work queue ---------------

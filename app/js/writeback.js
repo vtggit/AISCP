@@ -89,10 +89,12 @@
 // outcome badge, By (written_by_name, else written_by) and the error,
 // or empty. An empty preview reads "Nothing to push: every accepted
 // reorder point is in the ERP.", an empty history "No writes yet."; a
-// failed preview load shows "The push preview could not be loaded."
-// and a failed history load "The write history could not be loaded.",
-// each with its own Retry. Every API value is inserted as text, never
-// as markup. Sign-out resets the view to its first-load state.
+// failed preview load shows the line Shared.loadErrorText writes for
+// the push preview — "Couldn’t load the push preview" with the
+// read's message when it has one — and a failed history load the
+// line for the write history, each with its own Retry. Every API
+// value is inserted as text, never as markup. Sign-out resets the
+// view to its first-load state.
 (function (global) {
   'use strict';
 
@@ -110,8 +112,10 @@
   var ARROW = ' \u2192 ';
   var MIDDLE_DOT = '\u00b7';
   var ADMIN_ONLY_NOTE = 'Only an admin can push to the ERP.';
-  var PREVIEW_ERROR = 'The push preview could not be loaded.';
-  var HISTORY_ERROR = 'The write history could not be loaded.';
+  // The thing each failed list's line names; Shared.loadErrorText
+  // writes the lines from them.
+  var PREVIEW_LOAD_WHAT = 'the push preview';
+  var HISTORY_LOAD_WHAT = 'the write history';
   var PUSH_403 = 'Only an admin can push to the ERP.';
   var PUSH_FAILED = 'The push could not be completed.';
   var PREVIEW_EMPTY = 'Nothing to push: every accepted reorder point is in the ERP.';
@@ -140,8 +144,8 @@
       previewLoading: false, // a preview fetch is out
       historyLoading: false, // a history fetch is out
       recordLoading: false, // a record fetch is out
-      previewError: null, // the newest failed preview load: { status, message }
-      historyError: null, // the newest failed history load: { status, message }
+      previewError: null, // the newest failed preview load: { status, message }, message the Shared.loadErrorText line for the push preview
+      historyError: null, // the newest failed history load: { status, message }, message the Shared.loadErrorText line for the write history
       selected: {}, // pair key -> true; survives re-loads
       confirmOpen: false, // the inline confirm panel is open
       pushing: false, // the confirm request is out
@@ -493,7 +497,10 @@
           Array.isArray(payload) ||
           !Array.isArray(payload.rows)
         ) {
-          state.previewError = { status: 0, message: PREVIEW_ERROR };
+          state.previewError = {
+            status: 0,
+            message: global.Shared.loadErrorText(PREVIEW_LOAD_WHAT, null),
+          };
         } else {
           state.preview = payload;
           keepWritableSelection(payload.rows);
@@ -506,7 +513,10 @@
         }
         state.previewLoading = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        state.previewError = { status: status, message: PREVIEW_ERROR };
+        state.previewError = {
+          status: status,
+          message: global.Shared.loadErrorText(PREVIEW_LOAD_WHAT, error),
+        };
         render();
       }
     );
@@ -525,7 +535,10 @@
         }
         state.historyLoading = false;
         if (!Array.isArray(payload)) {
-          state.historyError = { status: 0, message: HISTORY_ERROR };
+          state.historyError = {
+            status: 0,
+            message: global.Shared.loadErrorText(HISTORY_LOAD_WHAT, null),
+          };
         } else {
           state.historyRows = payload;
         }
@@ -537,7 +550,10 @@
         }
         state.historyLoading = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
-        state.historyError = { status: status, message: HISTORY_ERROR };
+        state.historyError = {
+          status: status,
+          message: global.Shared.loadErrorText(HISTORY_LOAD_WHAT, error),
+        };
         render();
       }
     );

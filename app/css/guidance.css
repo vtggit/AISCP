@@ -302,12 +302,9 @@
   display: none;
 }
 
-.g-history-note {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--color-ink-2);
-  overflow-wrap: anywhere;
+.g-history-skel {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .g-history-error,
@@ -318,6 +315,14 @@
   line-height: 1.5;
   color: var(--color-risk);
   overflow-wrap: anywhere;
+}
+
+.g-history-error-msg {
+  margin: 0;
+}
+
+.g-history-retry {
+  margin-top: var(--space-2);
 }
 
 /* One row of the history, one per version of the answer. */

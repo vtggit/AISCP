@@ -350,6 +350,8 @@ code is the authority for details.
   while a save or withdrawal is in flight, and a click on one does nothing (#2047).
 - The Demand view's realised accuracy, demand signal accuracy, and proposed correction accuracy error
   lines now carry the server's message and a Retry button that re-sends only that line's read (#2085).
+- The Demand view's current overrides section now shows the server's error message when its read fails,
+  with a Retry button that re-sends the read for the chosen item-site (#2086).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

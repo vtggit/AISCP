@@ -40,8 +40,9 @@
 // lists the stored rows whose applies is true, in period order
 // ([data-testid="override-row"], carrying data-period-start), each
 // with the period's dates, the quantity, the reason, who made it
-// (created_by_name) and when: "Loading overrides…" while its request
-// is out, "No overrides for this item-site." with none, and — when
+// (created_by_name) and when: its skeleton rows — no text — and the
+// section marked busy while its request is out, "No overrides for
+// this item-site." with none, and — when
 // the read failed, a refused request or an answer that is not a
 // list — the section's line, the "Couldn't load the overrides" line
 // Shared.loadErrorText writes from the failure, with a Retry button
@@ -116,10 +117,10 @@
 (function (global) {
   'use strict';
 
-  // The "Current overrides" section's states: the request in flight,
-  // no stored row that applies, and the read failed — its line, the
-  // one Shared.loadErrorText writes from the failure.
-  var OVERRIDES_LOADING = 'Loading overrides\u2026';
+  // The "Current overrides" section's states: while its request is
+  // in flight it shows its skeleton rows, no text, and with the read
+  // failed its line, the one Shared.loadErrorText writes from the
+  // failure.
   var OVERRIDES_NONE = 'No overrides for this item-site.';
   // Shared.loadErrorText writes the section's line from it.
   var OVERRIDES_LOAD_WHAT = 'the overrides';
@@ -451,18 +452,33 @@
     );
   }
 
-  // The "Current overrides" section of the chosen item-site: "Loading
-  // overrides…" while its request is out, "No overrides for this
-  // item-site." with none, and the rows that apply in between; a
-  // failed read — a refusal or an answer that is not a list — shows
-  // the section's line, the "Couldn't load the overrides" line
-  // Shared.loadErrorText writes from the failure, with the Retry that
-  // sends the chosen item-site's read again and no other read.
+  // The skeleton rows the section shows while its read is out: three
+  // pulsing bars, no words.
+  function overridesSkeletonHtml() {
+    return (
+      '<div class="d-overrides-skel" data-testid="demand-overrides-loading" aria-hidden="true">' +
+        '<div class="skel skel-line"></div>' +
+        '<div class="skel skel-line skel-wide"></div>' +
+        '<div class="skel skel-line"></div>' +
+      '</div>'
+    );
+  }
+
+  // The "Current overrides" section of the chosen item-site: its
+  // skeleton rows — no text — and the section marked busy while its
+  // request is out, "No overrides for this item-site." with none,
+  // and the rows that apply in between; a failed read — a refusal or
+  // an answer that is not a list — shows the section's line, the
+  // "Couldn't load the overrides" line Shared.loadErrorText writes
+  // from the failure, with the Retry that sends the chosen
+  // item-site's read again and no other read.
   function renderOverrides() {
     var parts = [
       '<section class="d-section" aria-label="Current overrides">',
       '<h3>Current overrides</h3>',
-      '<div class="d-overrides" data-testid="demand-overrides">',
+      '<div class="d-overrides" data-testid="demand-overrides"' +
+        (state.overridesLoading ? ' aria-busy="true"' : '') +
+        '>',
     ];
     if (state.overridesError) {
       parts.push(
@@ -472,7 +488,7 @@
         '</p>'
       );
     } else if (state.overridesLoading) {
-      parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_LOADING) + '</p>');
+      parts.push(overridesSkeletonHtml());
     } else {
       var rows = appliesRows();
       if (!rows.length) {

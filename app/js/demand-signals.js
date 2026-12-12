@@ -27,11 +27,15 @@
 // "Refresh signals" once an answer has landed (a success or a
 // failure). The answer's signals list in a table (Kind, From, To,
 // Units, Reason, Added by), "No demand signals for this item-site."
-// with none, "Signals could not be loaded." on a failure; an admin
-// also gets an "Add signal" form (kind, dates, units, reason —
-// POST /api/demand-signals) and a per-row "Withdraw" form (POST
-// /api/demand-signals/<id>/withdraw), and a save's or a withdrawal's
-// success reloads the signals and the detail for the same item-site.
+// with none; a failed read — a rejection or an answer that is not a
+// list — shows the "Couldn't load the demand signals" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, and a Retry that sends the read again, as the
+// button does; an admin also gets an "Add signal" form (kind, dates,
+// units, reason — POST /api/demand-signals) and a per-row "Withdraw"
+// form (POST /api/demand-signals/<id>/withdraw), and a save's or a
+// withdrawal's success reloads the signals and the detail for the
+// same item-site.
 // Choosing another item-site clears the section back to "Show
 // signals" and discards an answer for the earlier pair; sign-out
 // clears it too.
@@ -44,7 +48,7 @@
 //
 //   signals: the signals list for the chosen item-site
 //   signalsLoading: its request still in flight
-//   signalsError: set when the request failed
+//   signalsError: the section's line when the read failed, null otherwise
 //   signalsTried: an answer (success or failure) has landed
 //   signalFormOpen: the "Add signal" form is open
 //   signalDraft: { kind, start, end, quantity, reason } typed in it
@@ -61,7 +65,9 @@
   // in flight, the empty answer, and the request failed.
   var SIGNALS_LOADING = 'Loading signals\u2026';
   var SIGNALS_EMPTY = 'No demand signals for this item-site.';
-  var SIGNALS_NOT_AVAILABLE = 'Signals could not be loaded.';
+  // The thing the failed read's line names; Shared.loadErrorText
+  // writes the section's line from it.
+  var SIGNALS_LOAD_WHAT = 'the demand signals';
   // The signal's refusal the add/withdraw forms show: the 403 reads
   // the admin sentence, any other failure the generic one.
   var SIGNAL_NOT_ADMIN = 'Only an admin can change demand signals.';
@@ -105,7 +111,9 @@
   // overrides" (issue #965): the on-demand button — "Show signals"
   // until an answer has landed, "Refresh signals" after a success or
   // a failure — the admin's "Add signal" button, and the list, the
-  // empty note or the error. The fetch is on demand only: opening a
+  // empty note or the failed section: the "Couldn't load the demand
+  // signals" line in its span and a Retry that sends the read again,
+  // as the button does. The fetch is on demand only: opening a
   // detail sends no signals request.
   function renderSignals() {
     var admin = state.admin === true;
@@ -129,7 +137,8 @@
     if (state.signalsError) {
       parts.push(
         '<p class="d-signals-note d-signals-error-note" data-testid="demand-signals-error" role="alert">' +
-          esc(state.signalsError) +
+          '<span class="d-signals-msg">' + esc(state.signalsError) + '</span> ' +
+          '<button type="button" class="btn btn-secondary" data-testid="demand-signals-retry">Retry</button>' +
         '</p>'
       );
     } else if (state.signalsLoading) {
@@ -323,12 +332,14 @@
   }
 
   // GET /api/demand-signals for the chosen item-site, through the
-  // shared API layer, on demand only: the section's button is the
-  // trigger, and so are a save's and a withdrawal's success. The
-  // detail never waits for the answer; an answer after another
-  // item-site has been chosen changes nothing on screen; a failure
-  // leaves the section's error on screen and the button reading
-  // "Refresh signals" — it does not reset it to "Show signals".
+  // shared API layer, on demand only: the section's button and the
+  // failed section's Retry are the triggers, and so are a save's and
+  // a withdrawal's success. The detail never waits for the answer; an
+  // answer after another item-site has been chosen changes nothing on
+  // screen; an answer that is not a list is a failed read, and a
+  // failed read — it or a rejection — leaves the section's line on
+  // screen and the button reading "Refresh signals" — it does not
+  // reset it to "Show signals".
   function startSignalsLoad(item, site) {
     if (item == null || site == null) {
       return;
@@ -349,16 +360,21 @@
         }
         state.signalsLoading = false;
         state.signalsTried = true;
-        state.signals = Array.isArray(payload) ? payload : [];
+        // A list is the answer; anything else is a failed read.
+        if (Array.isArray(payload)) {
+          state.signals = payload;
+        } else {
+          state.signalsError = global.Shared.loadErrorText(SIGNALS_LOAD_WHAT, null);
+        }
         render();
       },
-      function () {
+      function (error) {
         if (seq !== signalsSeq) {
           return;
         }
         state.signalsLoading = false;
         state.signalsTried = true;
-        state.signalsError = SIGNALS_NOT_AVAILABLE;
+        state.signalsError = global.Shared.loadErrorText(SIGNALS_LOAD_WHAT, error);
         render();
       }
     );
@@ -644,7 +660,11 @@
   // to the panels in the view's panel order; the section's branches
   // answer true — the event was the section's — and the walk stops.
   function onPanelClick(target) {
-    if (target.closest('[data-testid="demand-signals-show"]')) {
+    // The on-demand button and the failed section's Retry: the
+    // signals read, sent — the Retry does what the button does.
+    if (
+      target.closest('[data-testid="demand-signals-show"], [data-testid="demand-signals-retry"]')
+    ) {
       if (state.selected) {
         startSignalsLoad(state.selected.item, state.selected.site);
         // The request is in flight: draw the loading note now, in

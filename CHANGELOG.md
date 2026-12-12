@@ -740,6 +740,8 @@ code is the authority for details.
   message, each with a Retry button (#2075).
 - The Releases view's Standing grants load error now carries the server's message and a Retry button
   that re-sends the reads (#2079).
+- The Aggregate planning view's spend and deferrals error messages now carry the server's message when
+  one is available (#2080).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

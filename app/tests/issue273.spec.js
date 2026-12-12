@@ -198,7 +198,7 @@ test('issue273 freeform', async ({ page }) => {
   expect(await page.evaluate(() => window.location.hash)).toBe('#/queue');
   expect(await page.evaluate(() => window.__issue273_no_reload)).toBe('marker-set-before-click');
   // The Work queue itself rendered, from the mocked (empty) lists.
-  await expect(page.locator('.q-list-empty')).toBeVisible();
+  await expect(page.locator('.q-list-body [data-testid="queue-empty"]')).toBeVisible();
   expect(api.queueGets.map((g) => g.kind).sort()).toEqual(['drift', 'excess', 'stockout']);
   for (const get of api.queueGets) {
     expect(get.query).toBe(

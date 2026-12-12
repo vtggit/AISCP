@@ -2,8 +2,8 @@
 // Shared.esc, Shared.nonEmptyString, Shared.asNumber,
 // Shared.isFiniteNumber, Shared.wholeNumber,
 // Shared.parsedWholeNumber, Shared.moneyLabel,
-// Shared.parsedMoneyLabel, Shared.isAdmin and
-// Shared.loadErrorText.
+// Shared.parsedMoneyLabel, Shared.isAdmin,
+// Shared.loadErrorText and Shared.emptyStateHtml.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -80,6 +80,21 @@
 // before it joins the line and the finished line is trimmed too; an
 // empty result is none. The helper does not escape: the caller
 // escapes what it inserts.
+//
+// Shared.emptyStateHtml draws an empty state's markup as a string:
+// one <div class="empty-state"> holding, in order, the heading —
+// <h2 class="empty-state-title"> with the state's title, or an
+// <h3> with the same class when the state's level is 3, any other
+// level or none giving an h2 — then the sentence,
+// <p class="empty-state-text"> with its text, and last a link,
+// <a class="empty-state-link" href="…"> with its label, drawn only
+// when the link carries both a non-empty href and a non-empty
+// label — the state has no <a> otherwise. The div carries the
+// state's test id as data-testid when the test id is a non-empty
+// value. The state it takes is the object { title, text, link,
+// level, testid }, read as {} when it is missing, and every value
+// goes through Shared.esc, so markup in any of them — title, text,
+// link.href, link.label and testid — shows as text.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -170,5 +185,37 @@
       line += '.';
     }
     return line === '' ? null : line;
+  };
+
+  global.Shared.emptyStateHtml = function (state) {
+    var s = state && typeof state === 'object' ? state : {};
+    var testid = Shared.nonEmptyString(s.testid);
+    var headingTag = s.level === 3 ? 'h3' : 'h2';
+    var html =
+      '<div class="empty-state"' +
+      (testid ? ' data-testid="' + Shared.esc(testid) + '"' : '') +
+      '>' +
+      '<' +
+      headingTag +
+      ' class="empty-state-title">' +
+      Shared.esc(s.title) +
+      '</' +
+      headingTag +
+      '>' +
+      '<p class="empty-state-text">' +
+      Shared.esc(s.text) +
+      '</p>';
+    var link = s.link;
+    var href = link && typeof link === 'object' ? Shared.nonEmptyString(link.href) : null;
+    var label = link && typeof link === 'object' ? Shared.nonEmptyString(link.label) : null;
+    if (href && label) {
+      html +=
+        '<a class="empty-state-link" href="' +
+        Shared.esc(href) +
+        '">' +
+        Shared.esc(label) +
+        '</a>';
+    }
+    return html + '</div>';
   };
 })(window);

@@ -13,10 +13,10 @@
 // (/api/auth/me roles ["admin"]) at 1440x900, with GET
 // /api/aggregate/spend answering 500 on its first fetch and a valid
 // three-month spend answer afterwards:
-//   * the failed spend shows "Spend could not be loaded." with its
-//     Retry — one span, class ag-spend-retry, role="button",
-//     tabindex="0", the same label — while the site grid still
-//     renders;
+//   * the failed spend shows "Couldn't load the spend: spend
+//     unavailable." with its Retry — one span, class ag-spend-retry,
+//     role="button", tabindex="0", the same label — while the site
+//     grid still renders;
 //   * with the Retry focused, Enter makes exactly ONE new spend
 //     request (carrying the current query string, as the click
 //     does) and the spend table renders; the projection is not
@@ -256,7 +256,7 @@ test('issue517 freeform', async ({ page }) => {
   // still rendering. The element is exactly what it was before the
   // keyboard behaviour: a span, not a button.
   await expect(spendError).toBeVisible();
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: spend unavailable.');
   await expect(spendRetry).toBeVisible();
   await expect(spendRetry).toHaveCount(1);
   const retryShape = await page.evaluate(() => {
@@ -331,7 +331,7 @@ test('issue517 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.projectionGets.length).toBe(beforeFresh500.projection + 1);
   await expect.poll(() => ctrl.spendGets.length).toBe(beforeFresh500.spend + 1);
   await expect(spendError).toBeVisible();
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: spend unavailable.');
   await expect(grid).toBeVisible();
 
   // Make the document scrollable so Space's default action would be

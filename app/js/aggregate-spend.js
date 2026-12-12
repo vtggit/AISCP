@@ -10,13 +10,15 @@
 // request sequence, so only the newest spend answer renders and
 // the two fetches race independently. Figures, Plan and the
 // units/dollars toggle never re-fetch it. While the spend fetch
-// is out the block shows a skeleton; a failed or malformed answer
-// shows "Spend could not be loaded." with a Retry that re-fetches
-// only the spend, leaving the site grid untouched. The Retry behaves
-// as a button: click, Enter and Space all re-fetch only the spend,
-// and Space's default page scroll is prevented (the control itself
-// stays a span, never a control — the keys are delegated on the
-// root like the click). The table
+// is out the block shows a skeleton; a failed read shows the
+// "Couldn't load the spend" line Shared.loadErrorText writes,
+// with the read's own message when there is one, and a malformed
+// answer shows "Couldn't load the spend.", each with a Retry that
+// re-fetches only the spend, leaving the site grid untouched. The
+// Retry behaves as a button: click, Enter and Space all re-fetch
+// only the spend, and Space's default page scroll is prevented
+// (the control itself stays a span, never a control — the keys
+// are delegated on the root like the click). The table
 // carries one column per month in the answer's order, headed by
 // the month as in the grid, and the rows Committed, Planned,
 // Total, Budget and Remaining, every figure in whole dollars with
@@ -43,9 +45,12 @@
 // the spend re-fetches (never on Figures or Plan). The answer is
 // guarded by its own request sequence, so only the newest answer
 // renders. While the fetch is out the block shows a skeleton; a
-// failed or malformed answer shows "Suggestions could not be
-// loaded." with a real Retry button ("Retry suggestions") that
-// re-fetches only the deferrals. Per over-budget month, in the
+// failed read shows the "Couldn't load the suggestions" line
+// Shared.loadErrorText writes, with the read's own message when
+// there is one, and a malformed answer shows "Couldn't load the
+// suggestions.", each with a real Retry button ("Retry
+// suggestions") that re-fetches only the deferrals. Per
+// over-budget month, in the
 // answer's order, a section ([data-testid="aggregate-deferral-month"])
 // carries the heading "<month>: over by $<overrun>", the summary
 // "Defer $<value> across <n> order(s) to cover it." (or, with a
@@ -73,7 +78,8 @@
 // the same names, so the blocks' code reads and calls them as it
 // did in the view. The blocks' state is the module's own state
 // object — spend, spendLoading, spendError, deferrals,
-// deferralsLoading and deferralsError — guarded by the module's
+// deferralsLoading and deferralsError, the two error fields
+// holding a failed read's line or null — guarded by the module's
 // own sequences (spendSeq and defSeq) and flags (spendStarted and
 // spendHasOverBudget), and the panel listens on the view's root
 // for the events of its own controls: a click on either block's
@@ -87,6 +93,10 @@
   var SPEND_PATH = '/api/aggregate/spend';
   var DEFERRALS_PATH = '/api/aggregate/deferrals';
   var EM_DASH = '\u2014';
+  // The thing each failed read's line names; Shared.loadErrorText
+  // writes the line itself.
+  var SPEND_LOAD_WHAT = 'the spend';
+  var DEFERRALS_LOAD_WHAT = 'the suggestions';
 
   // The spend table's rows, in order: the month's committed and
   // planned spend, their total, the purchasing budget and what
@@ -105,10 +115,10 @@
   var state = {
     spend: null, // the newest well-formed spend payload
     spendLoading: false,
-    spendError: false,
+    spendError: null, // the failed spend read's line, or null
     deferrals: null, // the newest well-formed deferrals payload
     deferralsLoading: false,
-    deferralsError: false,
+    deferralsError: null, // the failed deferrals read's line, or null
   };
   // The spend answer's own request sequence, guarded like the
   // projection's: a spend answer that is not the newest spend
@@ -214,9 +224,11 @@
     );
   }
 
-  // The failed or malformed spend answer: the message and a Retry
-  // that re-fetches only the spend — a span, never a button, so
-  // the screen stays free of mutating controls; its button
+  // The failed or malformed spend answer: the line the failed read
+  // set on state.spendError, shown in the
+  // [data-testid="aggregate-spend-error-msg"] <p> through esc, and a
+  // Retry that re-fetches only the spend — a span, never a button,
+  // so the screen stays free of mutating controls; its button
   // behaviour (click, Enter and Space, Space's default scroll
   // prevented) is delegated on the root; the site grid is
   // untouched either way.
@@ -225,7 +237,9 @@
       '<section class="ag-spend" data-testid="aggregate-spend">' +
       spendTitleHtml() +
       '<div class="ag-spend-error" role="alert" data-testid="aggregate-spend-error">' +
-      '<p class="ag-spend-error-msg" data-testid="aggregate-spend-error-msg">Spend could not be loaded.</p>' +
+      '<p class="ag-spend-error-msg" data-testid="aggregate-spend-error-msg">' +
+      esc(state.spendError) +
+      '</p>' +
       '<span class="ag-spend-retry" role="button" tabindex="0" data-testid="aggregate-spend-retry">Retry</span>' +
       '</div>' +
       '</section>'
@@ -362,15 +376,19 @@
     );
   }
 
-  // The failed or malformed deferrals answer: the message and a real
-  // Retry button that re-fetches only the deferrals — the spend
-  // block and the site grid are untouched either way.
+  // The failed or malformed deferrals answer: the line the failed
+  // read set on state.deferralsError, shown in the
+  // [data-testid="aggregate-deferrals-error-msg"] <p> through esc,
+  // and a real Retry button that re-fetches only the deferrals —
+  // the spend block and the site grid are untouched either way.
   function deferralsErrorHtml() {
     return (
       '<section class="ag-deferrals" data-testid="aggregate-deferrals">' +
       deferralsTitleHtml() +
       '<div class="ag-deferrals-error" role="alert" data-testid="aggregate-deferrals-error">' +
-      '<p class="ag-deferrals-error-msg" data-testid="aggregate-deferrals-error-msg">Suggestions could not be loaded.</p>' +
+      '<p class="ag-deferrals-error-msg" data-testid="aggregate-deferrals-error-msg">' +
+      esc(state.deferralsError) +
+      '</p>' +
       '<button type="button" class="btn btn-secondary ag-deferrals-retry" data-testid="aggregate-deferrals-retry">Retry suggestions</button>' +
       '</div>' +
       '</section>'
@@ -526,7 +544,7 @@
     }
     spendStarted = true;
     state.spendLoading = true;
-    state.spendError = false;
+    state.spendError = null;
     state.spend = null;
     spendSeq += 1;
     var mySeq = spendSeq;
@@ -541,7 +559,7 @@
           // a failed spend load: its own error with its own Retry.
           state.spend = null;
           state.spendLoading = false;
-          state.spendError = true;
+          state.spendError = global.Shared.loadErrorText(SPEND_LOAD_WHAT, null);
           render();
           return;
         }
@@ -558,7 +576,7 @@
         spendHasOverBudget = false;
         state.deferrals = null;
         state.deferralsLoading = false;
-        state.deferralsError = false;
+        state.deferralsError = null;
         render();
       },
       function (error) {
@@ -570,7 +588,7 @@
         }
         state.spend = null;
         state.spendLoading = false;
-        state.spendError = true;
+        state.spendError = global.Shared.loadErrorText(SPEND_LOAD_WHAT, error);
         render();
       }
     );
@@ -587,7 +605,7 @@
       query = projectionQuery();
     }
     state.deferralsLoading = true;
-    state.deferralsError = false;
+    state.deferralsError = null;
     state.deferrals = null;
     defSeq += 1;
     var mySeq = defSeq;
@@ -602,7 +620,7 @@
           // a failed deferrals load: its own error with its own Retry.
           state.deferrals = null;
           state.deferralsLoading = false;
-          state.deferralsError = true;
+          state.deferralsError = global.Shared.loadErrorText(DEFERRALS_LOAD_WHAT, null);
           render();
           return;
         }
@@ -619,7 +637,7 @@
         }
         state.deferrals = null;
         state.deferralsLoading = false;
-        state.deferralsError = true;
+        state.deferralsError = global.Shared.loadErrorText(DEFERRALS_LOAD_WHAT, error);
         render();
       }
     );
@@ -694,10 +712,10 @@
     spendHasOverBudget = false;
     state.spend = null;
     state.spendLoading = false;
-    state.spendError = false;
+    state.spendError = null;
     state.deferrals = null;
     state.deferralsLoading = false;
-    state.deferralsError = false;
+    state.deferralsError = null;
   }
 
   // The view finds the panel on window.AggregatePanels in the

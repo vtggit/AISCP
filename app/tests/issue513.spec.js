@@ -33,8 +33,9 @@
 //     line shows;
 //   * while the spend fetch is out the block shows a skeleton; two
 //     quick Months changes render only the latest spend answer;
-//   * a spend 500, and a 200 with a malformed shape ({"months":
-//     "nope"}), both show "Spend could not be loaded." with its
+//   * a spend 500 shows "Couldn't load the spend: spend
+//     unavailable." and a 200 with a malformed shape ({"months":
+//     "nope"}) shows "Couldn't load the spend.", each with its
 //     Retry while the site grid still renders, and the Retry
 //     requests only the spend;
 //   * a month string of <img src=x onerror=window.__pwned=1>
@@ -511,7 +512,7 @@ test('issue513 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.projectionGets.length).toBe(before500.projection + 1);
   await expect.poll(() => ctrl.spendGets.length).toBe(before500.spend + 1);
   await expect(spendError).toBeVisible();
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend: spend unavailable.');
   // The site grid still renders, untouched by the spend failure.
   await expect(grid).toBeVisible();
   expect(await grid.textContent()).toBe(gridTextBefore500);
@@ -537,7 +538,7 @@ test('issue513 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.projectionGets.length).toBe(beforeMalformed.projection + 1);
   await expect.poll(() => ctrl.spendGets.length).toBe(beforeMalformed.spend + 1);
   await expect(spendError).toBeVisible();
-  await expect(spendError).toHaveText('Spend could not be loaded.');
+  await expect(spendError).toHaveText('Couldn\u2019t load the spend.');
   await expect(grid).toBeVisible();
   expect(await grid.textContent()).toBe(gridTextBeforeMalformed);
   const beforeMalformedRetry = {

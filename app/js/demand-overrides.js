@@ -41,9 +41,13 @@
 // ([data-testid="override-row"], carrying data-period-start), each
 // with the period's dates, the quantity, the reason, who made it
 // (created_by_name) and when: "Loading overrides…" while its request
-// is out, "No overrides for this item-site." with none, "Overrides
-// are not available." when it failed — the rest of the detail works
-// either way;
+// is out, "No overrides for this item-site." with none, and — when
+// the read failed, a refused request or an answer that is not a
+// list — the section's line, the "Couldn't load the overrides" line
+// Shared.loadErrorText writes from the failure, with a Retry button
+// ([data-testid="demand-overrides-retry"]) that sends the chosen
+// item-site's read again and no other read — the rest of the detail
+// works either way;
 // admin only [rule: OVR-10] — the view asks GET /api/auth/me once
 // per view load, through app/js/api.js, and only a user whose roles
 // include "admin" sees the controls below; a failed answer leaves the
@@ -90,14 +94,17 @@
 // with the row's item_code and site_code, limit 200) go out with each
 // detail load, through app/js/api.js: the detail never waits for the
 // response, a response that arrives after another item-site has been
-// chosen changes nothing, and a failed request leaves only the
-// "Current overrides" section unavailable.
+// chosen changes nothing, and a failed read — a refused request or
+// an answer that is not a list — leaves only the "Current overrides"
+// section unavailable, showing its line and the Retry that sends the
+// read again.
 //
 // The panel's fields, on the view's state:
 //
 //   overrides: the stored override rows for the chosen item-site
 //   overridesLoading: its request still in flight
-//   overridesError: its request failed
+//   overridesError: the section's line when the read failed, null
+//     otherwise
 //   openOverride: the period_start of the open override form
 //   overrideDraft: { quantity, reason } typed in that form
 //   overrideError: the server's refusal shown in that form
@@ -110,10 +117,12 @@
   'use strict';
 
   // The "Current overrides" section's states: the request in flight,
-  // no stored row that applies, and the request failed.
+  // no stored row that applies, and the read failed — its line, the
+  // one Shared.loadErrorText writes from the failure.
   var OVERRIDES_LOADING = 'Loading overrides\u2026';
   var OVERRIDES_NONE = 'No overrides for this item-site.';
-  var OVERRIDES_NOT_AVAILABLE = 'Overrides are not available.';
+  // Shared.loadErrorText writes the section's line from it.
+  var OVERRIDES_LOAD_WHAT = 'the overrides';
   var overridesSeq = 0; // an overrides response after a newer detail load is ignored
 
   var esc = window.Shared.esc;
@@ -163,7 +172,7 @@
   function reset() {
     state.overrides = null;
     state.overridesLoading = false;
-    state.overridesError = false;
+    state.overridesError = null;
     state.openOverride = null;
     state.overrideDraft = null;
     state.overrideError = null;
@@ -444,8 +453,11 @@
 
   // The "Current overrides" section of the chosen item-site: "Loading
   // overrides…" while its request is out, "No overrides for this
-  // item-site." with none, "Overrides are not available." when the
-  // request failed, and the rows that apply in between.
+  // item-site." with none, and the rows that apply in between; a
+  // failed read — a refusal or an answer that is not a list — shows
+  // the section's line, the "Couldn't load the overrides" line
+  // Shared.loadErrorText writes from the failure, with the Retry that
+  // sends the chosen item-site's read again and no other read.
   function renderOverrides() {
     var parts = [
       '<section class="d-section" aria-label="Current overrides">',
@@ -453,7 +465,12 @@
       '<div class="d-overrides" data-testid="demand-overrides">',
     ];
     if (state.overridesError) {
-      parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_NOT_AVAILABLE) + '</p>');
+      parts.push(
+        '<p class="d-overrides-note" role="alert">' +
+          '<span class="d-overrides-msg">' + esc(state.overridesError) + '</span> ' +
+          '<button type="button" class="btn btn-secondary" data-testid="demand-overrides-retry">Retry</button>' +
+        '</p>'
+      );
     } else if (state.overridesLoading) {
       parts.push('<p class="d-overrides-note">' + esc(OVERRIDES_LOADING) + '</p>');
     } else {
@@ -475,12 +492,14 @@
   // The chosen item-site's stored overrides: one request per detail
   // load, through the shared API layer. The detail never waits for it;
   // a response that arrives after another item-site has been chosen
-  // changes nothing on screen; a failure leaves only the "Current
-  // overrides" section unavailable, the rest of the detail works.
+  // changes nothing on screen; a failed read — a refusal or an answer
+  // that is not a list — leaves only the "Current overrides" section
+  // unavailable, the section's line with the Retry that sends this
+  // read again and no other read, the rest of the detail works.
   function startOverridesLoad(item, site) {
     state.overrides = null;
     state.overridesLoading = true;
-    state.overridesError = false;
+    state.overridesError = null;
     var seq = ++overridesSeq;
     var path =
       '/api/forecast/overrides?item_code=' +
@@ -494,18 +513,36 @@
           return; // another item-site was chosen in the meantime
         }
         state.overridesLoading = false;
-        state.overrides = Array.isArray(payload) ? payload : [];
+        if (Array.isArray(payload)) {
+          state.overrides = payload;
+        } else {
+          // An answer that is not a list is a failed read: the
+          // section's line without a message.
+          state.overrides = [];
+          state.overridesError = global.Shared.loadErrorText(OVERRIDES_LOAD_WHAT, null);
+        }
         render();
       },
-      function () {
+      function (error) {
         if (seq !== overridesSeq) {
           return; // another item-site was chosen in the meantime
         }
         state.overridesLoading = false;
-        state.overridesError = true;
+        state.overridesError = global.Shared.loadErrorText(OVERRIDES_LOAD_WHAT, error);
         render();
       }
     );
+  }
+
+  // The section's Retry: the chosen item-site's overrides read sent
+  // again, and no other read. It does nothing without the chosen
+  // detail: the read goes out for the detail's item-site.
+  function retryOverrides() {
+    if (!state.detail) {
+      return;
+    }
+    startOverridesLoad(state.detail.item_code, state.detail.site_code);
+    render();
   }
 
   // Open the override form under one period row. One form is open at
@@ -740,6 +777,12 @@
   function onPanelClick(target) {
     if (!target || !target.closest) {
       return false;
+    }
+    // The section's Retry: the chosen item-site's overrides read
+    // again, and no other read.
+    if (target.closest('[data-testid="demand-overrides-retry"]')) {
+      retryOverrides();
+      return true;
     }
     // The admin override form: open it under a period row, cancel it
     // with nothing sent, save it. The cancel waits while a save or a

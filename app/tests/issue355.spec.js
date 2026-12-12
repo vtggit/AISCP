@@ -733,10 +733,9 @@ test('issue355 freeform', async ({ page }) => {
   await ocrPage.goto('/#/demand');
   await signIn(ocrPage);
   await expect(ocrPage.locator('[data-testid="override-open"]')).toHaveCount(12);
-  // The overrides request is held back: the section still loads.
-  await expect(ocrPage.locator('[data-testid="demand-overrides"]')).toHaveText(
-    'Loading overrides\u2026',
-  );
+  // The overrides request is held back: the section shows its
+  // skeleton rows.
+  await expect(ocrPage.locator('[data-testid="demand-overrides-loading"]')).toBeVisible();
   const midOverride = ocrPage.locator(
     '[data-testid="override-open"][data-period-start="' + A_FORECAST[3].bucket_start + '"]',
   );

@@ -37,9 +37,10 @@
 //   * an overrides response that arrives after another item-site has
 //     been chosen changes nothing on screen;
 //   * a failed overrides request (500) leaves only the "Current
-//     overrides" section unavailable: "Overrides are not available."
-//     with the periods table, the chart, the method and the backtest
-//     still shown;
+//     overrides" section unavailable: the section shows the
+//     "Couldn't load the overrides" line and a Retry, with the
+//     periods table, the chart, the method and the backtest still
+//     shown;
 //   * a reason of <img src=x onerror=window.__pwned=1> renders as
 //     text, with window.__pwned undefined;
 //   * with 300 rows at 1440x900 neither the document nor the view
@@ -760,8 +761,8 @@ test('issue352 freeform', async ({ page }) => {
   await errPage.goto('/#/demand');
   await signIn(errPage);
   await expect(errPage.locator('.d-detail-title')).toHaveText('A \u00b7 S1');
-  await expect(errPage.locator('[data-testid="demand-overrides"]')).toHaveText(
-    'Overrides are not available.',
+  await expect(errPage.locator('[data-testid="demand-overrides"] .d-overrides-msg')).toHaveText(
+    'Couldn\u2019t load the overrides: The overrides service is unavailable.',
   );
   // The rest of the detail works: the periods table, the chart, the
   // method and the backtest are all shown.

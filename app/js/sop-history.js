@@ -39,9 +39,13 @@
 // Date (the date of created_at), Note (an em dash when null) and a
 // "View figures" button ([data-testid="sop-history-view"]); an
 // empty answer reads "No sign-offs yet.", and a failed list fetch
-// shows "Sign-offs could not be loaded." in
-// [data-testid="sop-history-error"] with the review above
-// unchanged.
+// read shows, in [data-testid="sop-history-error"], the
+// "Couldn't load the sign-offs" line — Shared.loadErrorText's, with
+// the failure's message after the colon and a full stop at the
+// end — and, right after it, a Retry button
+// ([data-testid="sop-history-retry"]) that reads the list again; an
+// answer that is not a list shows the same line without a message,
+// and the review above stays unchanged.
 //
 // "View figures" sends GET /api/sop/signoffs/{id} once and shows
 // the frozen figures ([data-testid="sop-history-figures"]) headed
@@ -51,8 +55,13 @@
 // rendering code, so the two cannot drift apart. "Close"
 // ([data-testid="sop-history-close"]) hides it; choosing another
 // row replaces it, a request-sequence guard renders only the
-// newest choice, and a failure shows "These figures could not be
-// loaded." inside the block. The block is read-only (no sign-off
+// newest choice, and a failure shows, inside the block, the
+// "Couldn't load these figures" line — Shared.loadErrorText's, with
+// the failure's message after the colon and a full stop at the
+// end — and, right after it inside the block, a Retry button
+// ([data-testid="sop-history-figures-retry"]) that reads the row's
+// figures again; an answer without a figures object shows the same
+// line without a message. The block is read-only (no sign-off
 // control), never changes the review above, its status line or the
 // chosen horizon, and a review refresh never changes it; a stored
 // figure missing a field the renderer reads shows an em dash,
@@ -74,8 +83,11 @@
   var HISTORY_SHOW = 'Show sign-offs';
   var HISTORY_REFRESH = 'Refresh sign-offs';
   var HISTORY_EMPTY = 'No sign-offs yet.';
-  var HISTORY_ERROR = 'Sign-offs could not be loaded.';
-  var FIGURES_ERROR = 'These figures could not be loaded.';
+  // The thing each failed read names in its line: Shared.loadErrorText
+  // writes the line, the failure's message (or nothing) after the
+  // colon, and the full stop at the end.
+  var HISTORY_LOAD_WHAT = 'the sign-offs';
+  var FIGURES_LOAD_WHAT = 'these figures';
 
   // The section's own state: the newest sign-offs list answer, the
   // newest failed list load, whether a list answer has landed at
@@ -118,11 +130,12 @@
   /* ------------------------- the stored sign-offs ---------------------- */
 
   // The stored sign-offs, fetched on demand only: the Show/Refresh
-  // button is the sole trigger, through app/js/api.js, with the
-  // screen's fixed limit of 50 rows. The newest answer renders, a
-  // failed load shows the error with the review above untouched, and
-  // the previous answer stays on screen — the module state is
-  // cleared only by sign-out.
+  // button and the failed load's Retry button are the triggers,
+  // through app/js/api.js, with the screen's fixed limit of 50 rows.
+  // The newest answer renders, a failed load shows its line and its
+  // Retry in place of the list with the review above untouched, and
+  // the previous answer stays in module state — cleared only by
+  // sign-out.
   function loadSignoffs() {
     historySeq += 1;
     var mySeq = historySeq;
@@ -137,28 +150,31 @@
           state.historyRows = payload;
           state.historyLoaded = true;
         } else {
-          state.historyError = HISTORY_ERROR;
+          // An answer that is not a list: the line without a message.
+          state.historyError = global.Shared.loadErrorText(HISTORY_LOAD_WHAT, null);
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== historySeq) {
           return;
         }
-        state.historyError = HISTORY_ERROR;
+        // Whatever the status: the line carries the failure's message.
+        state.historyError = global.Shared.loadErrorText(HISTORY_LOAD_WHAT, error);
         render();
       }
     );
   }
 
   // One row's frozen figures: GET /api/sop/signoffs/{id} once per
-  // click. The block opens with its heading (the row's signer and
+  // click of the row's View figures button or the failed load's Retry
+  // button. The block opens with its heading (the row's signer and
   // the date of created_at) while the answer is out; the stored
   // figures then render through the same forecast and month-table
   // code as the review, so the two cannot drift apart. Choosing
   // another row replaces the block, and only the newest answer of
-  // the newest choice renders; a failure shows its own note inside
-  // the block.
+  // the newest choice renders; a failure shows its line and its
+  // Retry inside the block.
   function viewFigures(row) {
     if (!row || typeof row !== 'object') {
       return;
@@ -182,15 +198,18 @@
         if (figures) {
           state.historyFigures = figures;
         } else {
-          state.historyFigError = FIGURES_ERROR;
+          // An answer without a figures object: the line without a
+          // message.
+          state.historyFigError = global.Shared.loadErrorText(FIGURES_LOAD_WHAT, null);
         }
         render();
       },
-      function () {
+      function (error) {
         if (mySeq !== figuresSeq) {
           return;
         }
-        state.historyFigError = FIGURES_ERROR;
+        // Whatever the status: the line carries the failure's message.
+        state.historyFigError = global.Shared.loadErrorText(FIGURES_LOAD_WHAT, error);
         render();
       }
     );
@@ -215,8 +234,9 @@
   function historyHtml() {
     var label = state.historyLoaded ? HISTORY_REFRESH : HISTORY_SHOW;
     var error = state.historyError
-      ? '<p class="sop-history-error" data-testid="sop-history-error">' +
-        esc(HISTORY_ERROR) + '</p>'
+      ? '<p class="sop-history-error" role="alert" data-testid="sop-history-error">' +
+        esc(state.historyError) + '</p>' +
+        '<button type="button" class="btn btn-secondary sop-history-retry" data-testid="sop-history-retry">Retry</button>'
       : '';
     var list = '';
     if (!state.historyError && state.historyRows) {
@@ -290,7 +310,7 @@
   // created_at and its signer; the forecast sentence and the month
   // table are the review's own renderers fed the stored figures.
   // While the answer is out the block stands with its heading; a
-  // failure shows its own note inside it.
+  // failure shows its line and its Retry inside it.
   function historyFiguresHtml() {
     if (!state.historyPick || typeof state.historyPick !== 'object') {
       return '';
@@ -302,8 +322,9 @@
     var inner;
     if (state.historyFigError) {
       inner =
-        '<p class="sop-history-fig-error" data-testid="sop-history-figures-error">' +
-        esc(FIGURES_ERROR) + '</p>';
+        '<p class="sop-history-fig-error" role="alert" data-testid="sop-history-figures-error">' +
+        esc(state.historyFigError) + '</p>' +
+        '<button type="button" class="btn btn-secondary sop-history-figures-retry" data-testid="sop-history-figures-retry">Retry</button>';
     } else if (state.historyFigures) {
       inner =
         forecastHtml(
@@ -329,9 +350,12 @@
   /* ------------------------------- events ------------------------------ */
 
   // The section's own click on the host's root element: the
-  // Show/Refresh button's branch, the View figures button's branch
-  // and the Close button's branch, unchanged, after the guard on
-  // the event's target.
+  // Show/Refresh button's branch, the list's Retry button's branch —
+  // loadSignoffs() reads the list again — and the figures' Retry
+  // button's branch — viewFigures(state.historyPick) reads the
+  // figures of the row whose read failed again — the View figures
+  // button's branch and the Close button's branch, unchanged, after
+  // the guard on the event's target.
   function onRootClick(event) {
     var target = event.target;
     if (!target || typeof target.closest !== 'function') {
@@ -339,6 +363,14 @@
     }
     if (target.closest('[data-testid="sop-history-show"]')) {
       loadSignoffs();
+      return;
+    }
+    if (target.closest('[data-testid="sop-history-retry"]')) {
+      loadSignoffs();
+      return;
+    }
+    if (target.closest('[data-testid="sop-history-figures-retry"]')) {
+      viewFigures(state.historyPick); // the row whose read failed again
       return;
     }
     var viewButton = target.closest('[data-testid="sop-history-view"]');

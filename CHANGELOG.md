@@ -744,6 +744,8 @@ code is the authority for details.
   one is available (#2080).
 - The Demand view's forecast and forecast detail load errors now carry the server's message, and their
   retry buttons read "Retry" (#2081).
+- The Guidance view's stamp lookup failure now shows the server's message in its error line and a
+  "Retry" button in place of the generic message and "Try again" (#2082).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

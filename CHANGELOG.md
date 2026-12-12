@@ -360,7 +360,7 @@ code is the authority for details.
 - The Demand view's demand signals section now shows the server's message in its load error and a Retry
   that sends the read again, as the toolbar's button does (#2088).
 - The Demand view's demand signals section now shows skeleton rows, with no text, and is marked busy
-  while its read is in flight (#2099).
+  while its read is in flight (#2046, #2099).
 - The Demand view's Current overrides section now shows skeleton rows and is marked busy while its read
   is in flight, instead of a loading line (#2101).
 
@@ -510,7 +510,6 @@ code is the authority for details.
 - An end-to-end test of the DDMRP buffer journey on the real backend: designating a buffer, planning
   and deleting an adjustment, and removing the buffer, with the Buffers screen, plan, adjustments and
   Exceptions inbox verified at each step (#1959).
-- The Demand view shows "Loading signals…" while the signals are read (#2046).
 - The Suppliers view's supplier risk, second sources and supplier terms load errors now carry the
   server's message, each beside a Retry that re-reads the section (#2072).
 

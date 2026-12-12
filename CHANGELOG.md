@@ -300,6 +300,8 @@ code is the authority for details.
   (#1633).
 - The S&OP review's Scenarios and Demand signals sections' load errors now carry the server's message,
   each with a Retry button that re-sends the read (#2074).
+- The S&OP review's sign-offs and frozen-figures load errors now carry the server's message, each with
+  a Retry button (#2077).
 
 **Demand signals**
 - Demand signals (`/api/demand-signals`): known extra demand from a promotion, deal or event

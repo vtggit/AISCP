@@ -1,7 +1,7 @@
 // Proving spec for AIERP issue #2046 — the "Demand signals" panel's
 // (app/js/demand-signals.js) click on the section's button: from the
-// click until the answer lands, the section reads "Loading signals…"
-// in place of the list, a note or an earlier failure.
+// click until the answer lands, the section shows skeleton rows in
+// place of the list, a note or an earlier failure.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with one page.route('**/api/**', handler),
@@ -199,9 +199,7 @@ test('issue2046 freeform', async ({ page }) => {
   // --- First click: the loading note, then the empty note ------------
   await showButton.click();
   await expect.poll(() => api.signalsGets).toBe(1);
-  await expect(page.locator('[data-testid="demand-signals-loading"]')).toHaveText(
-    'Loading signals\u2026',
-  );
+  await expect(page.locator('[data-testid="demand-signals-loading"]')).toBeVisible();
   await expect(page.locator('[data-testid="demand-signals-empty"]')).toHaveCount(0);
   release();
   await expect(page.locator('[data-testid="demand-signals-empty"]')).toHaveText(
@@ -213,9 +211,7 @@ test('issue2046 freeform', async ({ page }) => {
   // --- Second click: the loading note, then the failure --------------
   await showButton.click();
   await expect.poll(() => api.signalsGets).toBe(2);
-  await expect(page.locator('[data-testid="demand-signals-loading"]')).toHaveText(
-    'Loading signals\u2026',
-  );
+  await expect(page.locator('[data-testid="demand-signals-loading"]')).toBeVisible();
   await expect(page.locator('[data-testid="demand-signals-empty"]')).toHaveCount(0);
   release();
   await expect(page.locator('[data-testid="demand-signals-error"] .d-signals-msg')).toHaveText(
@@ -226,9 +222,7 @@ test('issue2046 freeform', async ({ page }) => {
   // --- Third click: the loading note, then the empty note again ------
   await showButton.click();
   await expect.poll(() => api.signalsGets).toBe(3);
-  await expect(page.locator('[data-testid="demand-signals-loading"]')).toHaveText(
-    'Loading signals\u2026',
-  );
+  await expect(page.locator('[data-testid="demand-signals-loading"]')).toBeVisible();
   await expect(page.locator('[data-testid="demand-signals-error"]')).toHaveCount(0);
   release();
   await expect(page.locator('[data-testid="demand-signals-empty"]')).toHaveText(

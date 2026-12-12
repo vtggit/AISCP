@@ -341,6 +341,47 @@ input {
   color: var(--color-ink-3);
 }
 
+/* The look of Shared.emptyStateHtml's state: the heading, the
+   sentence and the link. In a region that is a flex column, the
+   state fills the room left and centres its content in it. */
+.empty-state {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+.empty-state .empty-state-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+
+.empty-state .empty-state-text {
+  margin: 0;
+  max-width: 42ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ink-3);
+}
+
+.empty-state .empty-state-link {
+  color: var(--color-accent);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.empty-state .empty-state-link:hover {
+  text-decoration: underline;
+}
+
 /* ------------------------------------------------------------------ */
 /* Narrow: at 900px and below the sidebar becomes a top bar            */
 /* ------------------------------------------------------------------ */
@@ -1326,6 +1367,13 @@ input {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* An empty list is a flex column, so its state fills the room
+   under the column header. */
+.q-list-body.is-empty {
+  display: flex;
+  flex-direction: column;
 }
 
 /* Sticky column header and rows (at least 52px tall, each a button) */

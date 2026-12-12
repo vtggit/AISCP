@@ -92,6 +92,20 @@
 // read, the view reads exactly as it does without the answer: no
 // tag, no select, no error.
 //
+// The list pane's empty state: while no row is visible, the list
+// body shows the column header and one empty state — the class
+// empty-state, the test id queue-empty, drawn by
+// Shared.emptyStateHtml — and it also carries the class is-empty.
+// What it says depends on why the list is empty; the first case
+// that holds wins: the tab's list has no row at all, whatever the
+// chip and the ERP filter — the tab's own heading and sentence
+// (drift "No reorder points to review", excess "No excess or dead
+// stock", stockout "No stockout risk"), and no link; the list has
+// rows, but none from the chosen ERP — "No rows from this ERP",
+// and no link; the chip is To decide — "Nothing to decide", with a
+// link to #/log reading "Open the Decision log"; the chip is
+// Decided — "No decisions yet", and no link.
+//
 // Decisions are admin-only: only a user whose /api/auth/me roles include
 // "admin" sees the decision controls; everyone else sees the row
 // read-only. Accept, Dismiss (a non-blank reason is required) and Snooze
@@ -220,6 +234,9 @@
       moneyField: 'money_at_stake',
       moneyLabel: 'Money at stake',
       figureLabel: 'Current \u2192 recommended',
+      emptyTitle: 'No reorder points to review',
+      emptyText:
+        'Item-sites whose reorder point differs from the recommended one appear here after a sync, largest money at stake first.',
       snoozeMax: 90,
       actions: [],
     },
@@ -235,6 +252,9 @@
       moneyField: 'money_tied_up',
       moneyLabel: 'Money tied up',
       figureLabel: 'Excess units',
+      emptyTitle: 'No excess or dead stock',
+      emptyText:
+        'Item-sites holding more stock than their demand justifies, or stock with no recent demand, appear here after a sync, largest money tied up first.',
       snoozeMax: 90,
       actions: [
         { value: 'stop_replenishing', label: 'Stop replenishing' },
@@ -254,6 +274,9 @@
       moneyField: 'money_at_risk',
       moneyLabel: 'Money at risk',
       figureLabel: 'Chance of stockout',
+      emptyTitle: 'No stockout risk',
+      emptyText:
+        'Item-sites likelier to run out within their lead time than their service level allows appear here after a sync, largest money at risk first.',
       snoozeMax: 30,
       actions: [
         { value: 'expedite', label: 'Expedite' },
@@ -665,7 +688,11 @@
       '<div class="q-split">' +
         '<section class="q-list" aria-label="' + esc(meta.title) + ' rows">' +
           (state.listFull[state.kind] ? listCutHtml() : '') +
-          '<div class="q-list-body">' + renderListBody() + '</div>' +
+          '<div class="q-list-body' +
+          (visibleRows().length === 0 ? ' is-empty' : '') +
+          '">' +
+          renderListBody() +
+          '</div>' +
         '</section>' +
         '<aside class="q-detail" aria-label="Selected row">' +
           renderDetail() +
@@ -912,14 +939,61 @@
     );
   }
 
+  // The list pane's empty state: Shared.emptyStateHtml's markup
+  // (the class empty-state, the test id queue-empty) under the
+  // column header, in place of a row. What it says depends on why
+  // the list is empty — the first case that holds wins:
+  //   * the tab's list has no row at all, whatever the chip and the
+  //     ERP filter — the tab's own emptyTitle and emptyText, and no
+  //     link;
+  //   * the list has rows, but none from the chosen ERP — "No rows
+  //     from this ERP", and no link;
+  //   * the chip is To decide — "Nothing to decide", with a link to
+  //     #/log reading "Open the Decision log";
+  //   * the chip is Decided — "No decisions yet", and no link.
+  function emptyListHtml() {
+    var meta = kindMeta(state.kind);
+    var rows = rowsFor(state.kind);
+    if (!rows.length) {
+      return window.Shared.emptyStateHtml({
+        title: meta.emptyTitle,
+        text: meta.emptyText,
+        testid: 'queue-empty',
+      });
+    }
+    var fromChosenErp = false;
+    for (var i = 0; i < rows.length; i++) {
+      if (passesErpFilter(rows[i])) {
+        fromChosenErp = true;
+        break;
+      }
+    }
+    if (!fromChosenErp) {
+      return window.Shared.emptyStateHtml({
+        title: 'No rows from this ERP',
+        text: 'None of the rows in this list come from this ERP; choose All ERPs to see every row.',
+        testid: 'queue-empty',
+      });
+    }
+    if (state.filter === 'open') {
+      return window.Shared.emptyStateHtml({
+        title: 'Nothing to decide',
+        text: 'Every row in this list has a decision; rows a later sync finds appear here.',
+        link: { href: '#/log', label: 'Open the Decision log' },
+        testid: 'queue-empty',
+      });
+    }
+    return window.Shared.emptyStateHtml({
+      title: 'No decisions yet',
+      text: 'Rows accepted, dismissed or snoozed in this list appear here.',
+      testid: 'queue-empty',
+    });
+  }
+
   function renderListBody() {
     var rows = visibleRows();
     if (!rows.length) {
-      var note =
-        state.filter === 'open'
-          ? 'Nothing here. Every row in this list already has a decision.'
-          : 'No rows in this list.';
-      return renderHead() + '<p class="q-list-empty">' + esc(note) + '</p>';
+      return renderHead() + emptyListHtml();
     }
     var dividerIndex = -1;
     var dividerCount = 0;

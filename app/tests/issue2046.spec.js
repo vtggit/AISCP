@@ -218,8 +218,8 @@ test('issue2046 freeform', async ({ page }) => {
   );
   await expect(page.locator('[data-testid="demand-signals-empty"]')).toHaveCount(0);
   release();
-  await expect(page.locator('[data-testid="demand-signals-error"]')).toHaveText(
-    'Signals could not be loaded.',
+  await expect(page.locator('[data-testid="demand-signals-error"] .d-signals-msg')).toHaveText(
+    'Couldn\u2019t load the demand signals: signals upstream unavailable.',
   );
   await expect(page.locator('[data-testid="demand-signals-loading"]')).toHaveCount(0);
 

@@ -23,10 +23,11 @@
 //     promotion" and "Pat Admin"; the button then reads "Refresh
 //     signals";
 //   * empty and failure: an empty answer reads "No demand signals for
-//     this item-site."; a 503 shows "Signals could not be loaded."
-//     with the rest of the detail still shown, the button still
-//     reading "Refresh signals" and the error visible across a
-//     re-render;
+//     this item-site."; a 503 shows the failed section's line
+//     "Couldn't load the demand signals: signals upstream
+//     unavailable." and a Retry, with the rest of the detail still
+//     shown, the button still reading "Refresh signals" and the error
+//     visible across a re-render;
 //   * another item-site: choosing another row clears the section back
 //     to "Show signals", and a late answer for the first item-site
 //     doesn't appear;
@@ -525,15 +526,15 @@ test('issue965 freeform', async ({ page }) => {
   api.signalsMode = 'fail503';
   await page.click('[data-testid="demand-signals-show"]');
   await expect.poll(() => api.signalsGets.length).toBe(3);
-  await expect(page.locator('[data-testid="demand-signals-error"]')).toHaveText(
-    'Signals could not be loaded.',
+  await expect(page.locator('[data-testid="demand-signals-error"] .d-signals-msg')).toHaveText(
+    'Couldn\u2019t load the demand signals: signals upstream unavailable.',
   );
   // A failed fetch does not reset the button, and the error stays
   // visible across a re-render ...
   await expect(showButton).toHaveText('Refresh signals');
   await page.click('[data-filter="all"]');
-  await expect(page.locator('[data-testid="demand-signals-error"]')).toHaveText(
-    'Signals could not be loaded.',
+  await expect(page.locator('[data-testid="demand-signals-error"] .d-signals-msg')).toHaveText(
+    'Couldn\u2019t load the demand signals: signals upstream unavailable.',
   );
   // ... with the rest of the detail unchanged.
   await expect(page.locator('.d-detail-title')).toHaveText('A \u00b7 S1');

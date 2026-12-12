@@ -24,8 +24,9 @@
 //     item-sites still read their errors;
 //   * a failed page: when the second page answers 500, every realised
 //     cell reads an em dash, the summary line and the chosen
-//     item-site's facts read "Realised accuracy is not available.",
-//     and no further page is fetched;
+//     item-site's facts read "Couldn't load the realised accuracy:
+//     The accuracy service is unavailable.", and no further page is
+//     fetched;
 //   * a new session: after a sign-out, signing in again starts a new
 //     read whose one page (C among its item-sites, neither A nor B)
 //     settles before the list answers — the realised cells read the
@@ -85,7 +86,8 @@ const EM_DASH = '\u2014';
 const AS_OF = '2026-10-09';
 
 const SUMMARY_LOADING = 'Realised accuracy: loading\u2026';
-const SUMMARY_NOT_AVAILABLE = 'Realised accuracy is not available.';
+const SUMMARY_NOT_AVAILABLE =
+  'Couldn\u2019t load the realised accuracy: The accuracy service is unavailable.';
 // The first page's overall measures: a later page answers with a
 // different overall, so the line pinning the first page's numbers also
 // proves the read keeps the first page's overall and by_horizon.
@@ -529,17 +531,17 @@ test('issue1778 freeform', async ({ page }) => {
   await expect(failPage.locator('[data-testid="demand-row"]')).toHaveCount(3);
   // The failed read makes the realised figures unavailable, as a
   // failed first request does today: no further page is fetched.
-  await expect(failPage.locator('[data-testid="demand-realised"]')).toHaveText(
+  await expect(failPage.locator('[data-testid="demand-realised"] .d-realised-msg')).toHaveText(
     SUMMARY_NOT_AVAILABLE,
   );
   expect(failApi.aheadGets).toEqual([AHEAD_FIRST_QUERY, AHEAD_SECOND_QUERY]);
   expect(failApi.allGets).toEqual([ALL_QUERY]);
   // Every realised cell reads an em dash.
   expect(await realisedCells(failPage)).toEqual([EM_DASH, EM_DASH, EM_DASH]);
-  // The chosen item-site's facts read the not-available sentence.
+  // The chosen item-site's facts read the summary's error line.
   await expect(failPage.locator('.d-detail-title')).toHaveText('A \u00b7 S1');
   await expect(
-    failPage.locator('[data-testid="demand-realised-detail"] .d-realised-note'),
+    failPage.locator('[data-testid="demand-realised-detail"] .d-realised-msg'),
   ).toHaveText(SUMMARY_NOT_AVAILABLE);
   expect(failErrors).toEqual([]);
   await failPage.close();

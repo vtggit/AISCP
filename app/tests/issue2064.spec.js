@@ -33,12 +33,12 @@
 // crosses to the Expedite screen and steers the list read the same
 // way: the 503 line, a 422 with detail "as_of must not be after
 // today", the plain-text 500, a 200 answering {"lines": "none"} and
-// the empty list, which shows "Nothing to chase today." with the
-// line gone. It ends as a NON-ADMIN (role 'user') after a full
-// reload with the session wiped: bootAs signs that user in, the
-// screen still renders a one-line plan from the one Acumatica
-// supplier, and the admin-only Release control is absent while it
-// does.
+// the empty list, which shows the empty state "Nothing to chase
+// today" with the line gone. It ends as a NON-ADMIN (role 'user')
+// after a full reload with the session wiped: bootAs signs that
+// user in, the screen still renders a one-line plan from the one
+// Acumatica supplier, and the admin-only Release control is absent
+// while it does.
 //
 // The test is TOP-LEVEL and its title is the full proof name
 // ("issue2064 freeform"): the merge gate builds its junit nodeids
@@ -252,7 +252,9 @@ test('issue2064 freeform', async ({ page }) => {
   listBefore = reads.list;
   await listRetry.click();
   await expect.poll(() => reads.list).toBe(listBefore + 1);
-  await expect(listEmpty).toHaveText('Nothing to chase today.');
+  await expect(listEmpty.locator('.empty-state-title')).toHaveText(
+    'Nothing to chase today',
+  );
   await expect(listLine).toHaveCount(0);
   await expect(listRetry).toHaveCount(0);
   expect(pageErrors).toEqual([]);

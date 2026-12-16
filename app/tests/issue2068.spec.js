@@ -41,9 +41,11 @@
 // and a Refresh show a skeleton block, untouched; the read
 // released with the row shows it again. The Expedite view then
 // shows its line — its table at 12px, untouched by
-// css/exceptions.css; the empty answer and a Refresh show the
-// empty note at 13px, untouched; the read held and a Refresh show
-// a skeleton block, untouched; the read released with the line
+// css/exceptions.css; the After stockout chip, which matches none
+// of the line's reasons, shows the chip's note at 13px, untouched,
+// and All shows the line again; the empty answer and a Refresh show
+// the shared empty state, untouched; the read held and a Refresh
+// show a skeleton block, untouched; the read released with the line
 // shows it again. The viewport becomes 390x844 and the hash
 // #/exceptions, and the Exceptions view shows its row, still
 // untouched by css/expedite.css. The page raises no error.
@@ -369,12 +371,27 @@ test('issue2068 freeform', async ({ page }) => {
   await expect(page.locator('#expedite-root .ex-table')).toHaveCSS('font-size', '12px');
   await expectUntouched(page, 'expedite-root', 'css/exceptions.css');
 
-  // The empty answer: a Refresh refetches, and the empty note
-  // shows at the Expedite sheet's 13px, the view untouched.
-  ctrl.expediteAnswer = emptyExpediteAnswer();
-  await page.click('[data-testid="expedite-refresh"]');
+  // The After stockout chip matches none of the line's reasons
+  // (["late"]): it shows the chip's note at the Expedite sheet's
+  // 13px, the view untouched.
+  await page.click(
+    '#expedite-root [data-testid="expedite-filter"] button[data-state="after_stockout"]',
+  );
   await expect(page.locator('#expedite-root .ex-empty')).toBeVisible();
   await expect(page.locator('#expedite-root .ex-empty')).toHaveCSS('font-size', '13px');
+  await expectUntouched(page, 'expedite-root', 'css/exceptions.css');
+
+  // The All chip: the line shows again.
+  await page.click(
+    '#expedite-root [data-testid="expedite-filter"] button[data-state="all"]',
+  );
+  await expect(expediteRows).toBeVisible();
+
+  // The empty answer: a Refresh refetches, and the shared empty
+  // state shows, the view untouched.
+  ctrl.expediteAnswer = emptyExpediteAnswer();
+  await page.click('[data-testid="expedite-refresh"]');
+  await expect(page.locator('#expedite-root .empty-state')).toBeVisible();
   await expect.poll(() => ctrl.expediteGets).toBe(2);
   await expectUntouched(page, 'expedite-root', 'css/exceptions.css');
 

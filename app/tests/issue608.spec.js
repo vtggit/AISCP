@@ -31,11 +31,11 @@
 // answer's stale_excluded is above 0, a note reads "<n> line(s)
 // promised more than 90 days ago are not shown."
 //
-// With no lines the screen reads "Nothing to chase today."; every
-// failure shows the "Couldn't load the expedite list" line
-// Shared.loadErrorText writes, with the read's own message when there
-// is one, with a Retry. Every API value is escaped; at 390x844 the
-// page does not scroll sideways.
+// With no lines the screen shows the empty state "Nothing to chase
+// today"; every failure shows the "Couldn't load the expedite list"
+// line Shared.loadErrorText writes, with the read's own message
+// when there is one, with a Retry. Every API value is escaped; at
+// 390x844 the page does not scroll sideways.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route. The mocked expedite answer has
@@ -630,10 +630,12 @@ test('issue608 freeform', async ({ page }) => {
   );
   expect(pageErrors).toEqual([]);
 
-  // --- an empty answer: the empty note --------------------------------
+  // --- an empty answer: the empty state ("Nothing to chase today") ---
   ctrl.expediteAnswer = expeditePayloadEmpty;
   await refresh.click();
-  await expect(emptyNote).toHaveText('Nothing to chase today.');
+  await expect(emptyNote.locator('.empty-state-title')).toHaveText(
+    'Nothing to chase today',
+  );
   await expect(table).toHaveCount(0);
   await expect(chips).toHaveText(['All 0', 'Late 0', 'After stockout 0']);
   await expect(staleNote).toHaveCount(0);

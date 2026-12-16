@@ -131,8 +131,12 @@
 // supplier-risk read are unchanged, and the screen still sends
 // nothing but GETs. Every value is escaped.
 //
-// With no lines an empty note shows ("Nothing to chase today."); a
-// failed fetch shows the "Couldn't load the expedite list" line
+// With no lines at all the shared empty state shows — whichever
+// chip is selected: its heading "Nothing to chase today", its
+// sentence and its "Open Releases" link. With lines, none of them
+// in the selected chip, the chip's note shows instead, and the
+// stale note stays under either. A failed fetch shows the
+// "Couldn't load the expedite list" line
 // Shared.loadErrorText writes, with the read's own message when there
 // is one, with a Retry that re-fetches. Every API value is inserted
 // as text, never as markup. Sign-out resets the view to its
@@ -141,6 +145,15 @@
   'use strict';
 
   var LIST_PATH = '/api/expedite';
+
+  // The texts of the shared empty state the body shows with no
+  // lines at all in the answer, whichever chip is selected: the
+  // state's heading, its sentence and its link back to Releases.
+  var EMPTY_TITLE = 'Nothing to chase today';
+  var EMPTY_TEXT =
+    'An open purchase line appears here when it is late, or when it is due after its item runs out.';
+  var EMPTY_LINK = { href: '#/releases', label: 'Open Releases' };
+
   var RISK_PATH = window.SupplierRisk.path;
   var ROOT_ID = 'expedite-root';
   var VIEW_ID = 'view-expedite';
@@ -451,12 +464,13 @@
     } else {
       var visible = visibleLines();
       if (visible.length === 0) {
-        // No lines at all ("All"): the first-load note. Lines exist
-        // but the selected chip matches none: the chip's own note,
-        // its label lower-cased.
+        // No lines at all in the answer: the shared empty state,
+        // whichever chip is selected. Lines exist but the selected
+        // chip matches none of them: the chip's own note, its label
+        // lower-cased.
         body =
           state.filter === 'all' || linesOf(state.data).length === 0
-            ? emptyHtml()
+            ? emptyStateHtml()
             : emptyHtml(chipLabel(state.filter));
       } else {
         body = tableHtml(visible);
@@ -527,11 +541,22 @@
     return key;
   }
 
+  // The shared empty state the body shows with no lines at all in
+  // the answer: Shared.emptyStateHtml with the view's test id, the
+  // state's heading, its sentence and its link.
+  function emptyStateHtml() {
+    return window.Shared.emptyStateHtml({
+      testid: 'expedite-empty',
+      title: EMPTY_TITLE,
+      text: EMPTY_TEXT,
+      link: EMPTY_LINK,
+    });
+  }
+
+  // The chip's note: with lines in the answer, the selected chip
+  // matching none of them reads "No lines are <label, lower-cased>."
   function emptyHtml(label) {
-    var message =
-      label && label !== ''
-        ? 'No lines are ' + label.toLowerCase() + '.'
-        : 'Nothing to chase today.';
+    var message = 'No lines are ' + label.toLowerCase() + '.';
     return (
       '<p class="ex-empty" data-testid="expedite-empty">' +
       esc(message) +

@@ -565,7 +565,8 @@ views are:
 - **S&OP**: the monthly review, its sign-off, past sign-offs and what moved since the last
   one, saved scenarios against the plan, and the demand signals.
 - **Across ERPs**: matched items side by side in each ERP, the short-here, excess-there
-  opportunities and the currency each ERP reports in.
+  opportunities and the currency each ERP reports in. With no matched rows it shows the
+  shared empty state alone, with a link to Settings to set up the ERP code mappings.
 - **Order plan**: what to order, from whom and by when, with supplier risk badges, supplier
   minimums and below-minimum badges, suggested top-ups, with an admin's chosen top-ups
   included in the release, a release per supplier, transfer suggestions and their release,

@@ -770,6 +770,8 @@ code is the authority for details.
   plan's failure when the plan read failed and the zones' otherwise (#2091).
 - The Order plan's transfer suggestions section now shows skeleton rows while a read is in flight,
   replacing the previous loading text (#2104).
+- The Across ERPs view's empty list now shows the shared empty state — its heading, a sentence about
+  ERP code mappings, and a link to Settings — with the count and limits lines hidden (#2142).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

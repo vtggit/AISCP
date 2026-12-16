@@ -13,7 +13,7 @@
 // otherwise "N items short in one ERP with excess in the other" with
 // N thousands-separated, or "No item is short in one ERP with excess
 // in the other." when no row is an opportunity. Below it, the two
-// limits sentences always read: "AIERP does not convert currencies.
+// limits sentences read: "AIERP does not convert currencies.
 // Values assume both ERPs report in the same currency." and "AIERP
 // shows the opportunity. It does not create a move between ERPs."
 //
@@ -59,8 +59,12 @@
 // reporting currency, ignoring case. A failed or malformed currency
 // read shows no line, and the rest of the screen is exactly as before.
 //
-// With no rows the screen reads "No items are matched across ERPs
-// yet." with a link to #/settings. A failed fetch — or an answer
+// With no rows the screen shows the empty state instead of the
+// count and the limits: its heading "No items matched across
+// ERPs", its sentence "An item appears here once an ERP code
+// mapping in Settings pairs its code in one ERP with its code in
+// the other.", and its link "Set up the ERP code mappings" to
+// #/settings. A failed fetch — or an answer
 // that is not a rows object — shows the "Couldn't load the
 // comparison" line Shared.loadErrorText writes, with the read's
 // own message when there is one, with a "Retry" button that sends
@@ -91,7 +95,10 @@
     'AISCP does not convert currencies. Values assume both ERPs report in the same currency.';
   var LIMIT_MOVE =
     'AISCP shows the opportunity. It does not create a move between ERPs.';
-  var EMPTY_NOTE = 'No items are matched across ERPs yet.';
+  var EMPTY_TITLE = 'No items matched across ERPs';
+  var EMPTY_TEXT =
+    'An item appears here once an ERP code mapping in Settings pairs its code in one ERP with its code in the other.';
+  var EMPTY_LINK = 'Set up the ERP code mappings';
   var NO_STOCK = 'No stock record in this ERP.';
 
   // The ERP names the side heads read; anything else keeps its code as
@@ -355,14 +362,15 @@
 
   function contentHtml() {
     var rows = orderedRows(state.data);
+    if (rows.length === 0) {
+      return emptyHtml();
+    }
     return (
       countHtml(rows) +
       limitsHtml() +
-      (rows.length > 0
-        ? '<section class="across-list" aria-label="Items across ERPs">' +
-          rows.map(itemHtml).join('') +
-          '</section>'
-        : emptyHtml())
+      '<section class="across-list" aria-label="Items across ERPs">' +
+      rows.map(itemHtml).join('') +
+      '</section>'
     );
   }
 
@@ -393,13 +401,16 @@
     );
   }
 
+  // The no-rows state: Shared.emptyStateHtml's markup — its test id
+  // across-empty, its heading, its sentence and its link to the
+  // mappings in Settings.
   function emptyHtml() {
-    return (
-      '<div class="across-empty" data-testid="across-empty">' +
-      '<p class="across-empty-text">' + esc(EMPTY_NOTE) + '</p>' +
-      '<a class="across-empty-link" href="#/settings">Set up the ERP code mappings</a>' +
-      '</div>'
-    );
+    return window.Shared.emptyStateHtml({
+      title: EMPTY_TITLE,
+      text: EMPTY_TEXT,
+      link: { href: '#/settings', label: EMPTY_LINK },
+      testid: 'across-empty',
+    });
   }
 
   // The card head's title: the description, or the codes when there is

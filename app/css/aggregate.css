@@ -56,7 +56,7 @@
   color: var(--color-ink);
 }
 
-/* The body region: the skeleton, the error, the empty note and the
+/* The body region: the skeleton, the error, the empty state and the
    grid all live in the same bounded scroll box, so the view owns the
    height and the document never scrolls. */
 .ag-grid-region {
@@ -253,16 +253,15 @@
   color: var(--color-ink-3);
 }
 
-/* The empty note: before any load, and on a load that returns no
-   groups. */
-.ag-empty {
-  margin: 0;
-  padding: var(--space-5);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-ink-3);
-  line-height: 1.5;
+/* The region while it holds the empty state — Shared.emptyStateHtml's,
+   styled by app.css: laid out as a flex column, so the state's own
+   rules make it fill the region and centre its parts in it. The
+   definite height keeps the state's room more than 150 px tall at
+   1440x900, whatever the spend and release panels take above it. */
+.ag-grid-region.is-empty {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--row-min) * 5);
 }
 
 /* The skeleton while a fetch is out: the grid's shape, pulsing like

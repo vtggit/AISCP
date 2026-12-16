@@ -772,6 +772,8 @@ code is the authority for details.
   replacing the previous loading text (#2104).
 - The Across ERPs view's empty list now shows the shared empty state — its heading, a sentence about
   ERP code mappings, and a link to Settings — with the count and limits lines hidden (#2142).
+- The Releases view now shows the shared empty state when nothing has been released, with a link to the
+  Order plan (#2145).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

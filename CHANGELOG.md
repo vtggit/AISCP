@@ -272,8 +272,6 @@ code is the authority for details.
   (#1582).
 - The Releases view's Transfer orders section now shows the server's message when a load fails, with a
   Retry button that sends the read again (#2076).
-- The Aggregate view's empty body now shows a shared empty state that says why it is empty — nothing to
-  project yet, with a link to the Order plan (#2147).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,
@@ -776,6 +774,8 @@ code is the authority for details.
   ERP code mappings, and a link to Settings — with the count and limits lines hidden (#2142).
 - The Releases view now shows the shared empty state when nothing has been released, with a link to the
   Order plan (#2145).
+- The Aggregate view now shows the shared empty state when there is nothing to project, with a link to
+  the Order plan (#2147).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

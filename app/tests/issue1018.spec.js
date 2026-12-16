@@ -35,8 +35,8 @@
 // else an em dash; a null figure reads an em dash. A side with no
 // sites reads "No stock record in this ERP."
 //
-// With no rows the screen reads "No items are matched across ERPs
-// yet." with a link to #/settings. A failed fetch shows the
+// With no rows the screen shows the empty state "No items matched
+// across ERPs" with a link to #/settings. A failed fetch shows the
 // "Couldn't load the comparison" line, with the read's own message
 // when there is one, with a "Retry" button that sends another
 // request, and the rest of the app works as before.
@@ -505,15 +505,15 @@ test('issue1018 freeform', async ({ page }) => {
   ]);
   expect(pageErrors).toEqual([]);
 
-  // --- empty: the note and the link to #/settings -----------------------
+  // --- empty: the empty state and the link to #/settings ----------------
   ctrl.rows = [];
   await page.reload();
   await expect(page.locator('#app')).toBeVisible();
   await expect.poll(() => ctrl.gets).toBe(5);
   const emptyNote = page.locator('[data-testid="across-empty"]');
   await expect(emptyNote).toBeVisible();
-  await expect(emptyNote.locator('.across-empty-text')).toHaveText(
-    'No items are matched across ERPs yet.',
+  await expect(emptyNote.locator('.empty-state-title')).toHaveText(
+    'No items matched across ERPs',
   );
   await expect(emptyNote.locator('a[href="#/settings"]')).toHaveCount(1);
   await expect(cards).toHaveCount(0);

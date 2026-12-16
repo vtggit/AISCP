@@ -35,8 +35,8 @@
 // re-reads the 503. It crosses to the Across ERPs screen and
 // steers the comparison read the same way: the 503 line, the
 // plain-text 500 (Retry) and the empty comparison (Retry), which
-// shows "No items are matched across ERPs yet." with the line
-// gone. It ends as a NON-ADMIN (role 'user') after a full reload
+// shows the empty state "No items matched across ERPs" with the
+// line gone. It ends as a NON-ADMIN (role 'user') after a full reload
 // with the session wiped: bootAs signs that user in, the screen
 // still renders, and the admin-only sign-off control is absent.
 //
@@ -220,8 +220,8 @@ test('issue2063 freeform', async ({ page }) => {
   itemsBefore = reads.items;
   await acrossRetry.click();
   await expect.poll(() => reads.items).toBe(itemsBefore + 1);
-  await expect(acrossEmpty.locator('.across-empty-text')).toHaveText(
-    'No items are matched across ERPs yet.',
+  await expect(acrossEmpty.locator('.empty-state-title')).toHaveText(
+    'No items matched across ERPs',
   );
   await expect(acrossLine).toHaveCount(0);
   await expect(acrossRetry).toHaveCount(0);

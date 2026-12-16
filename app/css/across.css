@@ -299,29 +299,6 @@
   color: var(--color-ink-3);
 }
 
-/* No rows at all: the note and the link to the mappings. */
-.across-empty {
-  flex-shrink: 0;
-  border: 1px dashed var(--color-control-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  padding: var(--space-4) var(--space-5);
-}
-
-.across-empty-text {
-  margin: 0;
-  font-size: 14px;
-  color: var(--color-ink-2);
-}
-
-.across-empty-link {
-  display: inline-block;
-  margin-top: var(--space-2);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-accent);
-}
-
 /* Narrow: the two sides stack, one above the other. */
 @media (max-width: 720px) {
   .across-sides {

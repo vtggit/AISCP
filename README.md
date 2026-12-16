@@ -226,6 +226,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - A failed aggregate projection read, or an answer that is not an array, shows the "Couldn't load the
   projection" line with the read's own message when there is one, and a Retry button that re-fetches
   the current months (`app/js/aggregate.js`).
+- Before any load, or on a load that returns no groups, the Aggregate view's body region shows
+  the shared empty state alone: its heading "Nothing to project yet", its sentence and its
+  link to the Order plan (`app/js/aggregate.js`).
 - Spend against a monthly purchase budget, and deferral candidates for over-budget months
   (`backend/app/aggregate/spend.py`, `deferral.py`, `backend/app/api/purchase_budgets.py`).
 - Proposed monthly purchase budgets: `GET /api/purchase-budgets/proposals` proposes each month's

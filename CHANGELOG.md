@@ -272,6 +272,9 @@ code is the authority for details.
   (#1582).
 - The Releases view's Transfer orders section now shows the server's message when a load fails, with a
   Retry button that sends the read again (#2076).
+- The Expedite view now shows the shared empty state (heading, sentence and a link to Releases) when
+  there are no open purchase lines, and the chip's note when lines exist but the selected chip matches
+  none (#2149).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

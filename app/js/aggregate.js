@@ -47,10 +47,13 @@
 // answer that is not the newest
 // fetch's is ignored (a request sequence guard), so only the latest
 // fetch's answer is rendered. Before any successful load — and on a
-// load that returns no groups — an empty note shows; a failed load (or
-// a malformed, non-object payload) shows an inline error with a
-// Retry that re-fetches the current months, the line
-// Shared.loadErrorText writes from "the projection" and the read's
+// load that returns no groups — the shared empty state shows alone
+// in the body region, filling it and centred in it: its heading
+// "Nothing to project yet", its sentence and its link to the Order
+// plan; a failed load (or a malformed, non-object payload) shows an
+// inline error with a Retry that re-fetches the current months, the
+// line Shared.loadErrorText writes from "the projection" and the
+// read's
 // own message when it carries one — a malformed answer, which
 // carries no message, reads "Couldn't load the projection."
 //
@@ -90,7 +93,7 @@
 // The view activates and fetches only once the signed-in shell is
 // visible: the pre-sign-in activation (the shell shows the view named
 // by the hash before Auth.bootstrap has completed) renders the
-// controls and the empty note but sends no request, and a
+// controls and the empty state but sends no request, and a
 // MutationObserver on #app runs the first load when sign-in shows the
 // shell. The controls survive every innerHTML re-render: the events
 // are delegated on #aggregate-root (change and click, bound once at
@@ -128,6 +131,13 @@
   // The thing the failed read's line names; Shared.loadErrorText
   // writes the line itself.
   var LOAD_WHAT = 'the projection';
+  // The texts of the shared empty state the body region shows before
+  // any load and on a load that returns no groups: the state's
+  // heading, its sentence and its link back to the Order plan.
+  var EMPTY_TITLE = 'Nothing to project yet';
+  var EMPTY_TEXT =
+    'A site appears here, with its demand, supply and on-hand month by month, once the Order plan has a recommendation for one of its items.';
+  var EMPTY_LINK = { href: '#/orders', label: 'Open the Order plan' };
   var EM_DASH = '\u2014';
   var ARROW_DOWN = '\u25bc'; // \u25bc the shortfall marker
   var ARROW_UP = '\u25b2'; // \u25b2 the excess marker
@@ -423,8 +433,16 @@
     );
   }
 
+  // The shared empty state the body region shows before any load or
+  // on a load that returned no groups: Shared.emptyStateHtml with the
+  // state's test id, its heading, its sentence and its link.
   function emptyHtml() {
-    return '<p class="ag-empty" data-testid="aggregate-empty">No projected groups to show yet.</p>';
+    return window.Shared.emptyStateHtml({
+      testid: 'aggregate-empty',
+      title: EMPTY_TITLE,
+      text: EMPTY_TEXT,
+      link: EMPTY_LINK,
+    });
   }
 
   function exclusionNote(count) {
@@ -535,21 +553,28 @@
   }
 
   // The body region: skeleton while a fetch is out, the inline error
-  // (with its Retry) on a failure, the empty note before any load or
+  // (with its Retry) on a failure, the empty state before any load or
   // on a load that returned no groups, and the grid otherwise — all
   // inside the same bounded scroll box, so the view owns the height.
+  // While it holds the state, the region also carries the class
+  // is-empty: the state is Shared.emptyStateHtml's, and its
+  // fill-and-centre rules (app.css) reach it only when the region is
+  // a flex column, which app/css/aggregate.css gives it while
+  // is-empty.
   function bodyHtml() {
     var content;
+    var isEmpty = false;
     if (state.loading) {
       content = skeletonHtml();
     } else if (state.error) {
       content = errorHtml();
     } else if (!state.groups || state.groups.length === 0) {
       content = emptyHtml();
+      isEmpty = true;
     } else {
       content = gridHtml();
     }
-    return '<div class="ag-grid-region">' + content + '</div>';
+    return '<div class="ag-grid-region' + (isEmpty ? ' is-empty' : '') + '">' + content + '</div>';
   }
 
   function render() {
@@ -562,7 +587,7 @@
     // The caption shows below the controls while a scenario is chosen,
     // whatever the grid shows; the legend follows it, below the
     // controls, whenever the grid has groups — never with the
-    // skeleton, the error or the empty note; the plan note follows
+    // skeleton, the error or the empty state; the plan note follows
     // the legend, in the planned view only.
     var hasGroups =
       !state.loading && !state.error && !!state.groups && state.groups.length > 0;
@@ -697,7 +722,7 @@
         }
         if (!Array.isArray(payload)) {
           // A malformed (non-object) payload is a failed load: the
-          // inline error with its Retry, never the empty note.
+          // inline error with its Retry, never the empty state.
           state.groups = null;
           state.loading = false;
           state.error = {
@@ -899,7 +924,7 @@
     var appEl = document.getElementById('app');
     if (appEl && appEl.hidden) {
       // The shell is not signed in yet (Auth.bootstrap has not
-      // completed): no request, the empty note stays put.
+      // completed): no request, the empty state stays put.
       return;
     }
     fetchScenarios(); // once per activation; a bad answer keeps Baseline

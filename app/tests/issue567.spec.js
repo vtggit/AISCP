@@ -701,10 +701,12 @@ test('issue567 freeform', async ({ page }) => {
   ctrl.releasesAnswer = null;
   expect(pageErrors).toEqual([]);
 
-  // --- an empty answer: the empty note -------------------------------
+  // --- an empty answer: the empty state ------------------------------
   ctrl.releasesAnswer = releasesPayloadEmpty;
   await refresh.click();
-  await expect(emptyNote).toHaveText('Nothing has been released to the ERP yet.');
+  await expect(emptyNote.locator('.empty-state-title')).toHaveText(
+    'Nothing has been released to the ERP yet',
+  );
   await expect(table).toHaveCount(0);
   await expect(chips).toHaveText([
     'All 0',

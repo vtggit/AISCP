@@ -226,6 +226,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - A failed aggregate projection read, or an answer that is not an array, shows the "Couldn't load the
   projection" line with the read's own message when there is one, and a Retry button that re-fetches
   the current months (`app/js/aggregate.js`).
+- Before any load, or on a load that returns no groups, the Aggregate view's body region shows
+  the shared empty state alone: its heading "Nothing to project yet", its sentence and its
+  link to the Order plan (`app/js/aggregate.js`).
 - Spend against a monthly purchase budget, and deferral candidates for over-budget months
   (`backend/app/aggregate/spend.py`, `deferral.py`, `backend/app/api/purchase_budgets.py`).
 - Proposed monthly purchase budgets: `GET /api/purchase-budgets/proposals` proposes each month's
@@ -434,6 +437,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (with `<id>` one or more digits) as `by standing grant #<id>` (`app/js/releases.js`).
 - The Releases screen marks a release line whose `source` is exactly `buffer` with a small "Buffer" badge in
   its Item cell, titled "Ordered on its DDMRP buffer's order signal" (`app/js/releases.js`).
+- The Releases screen shows the shared empty state when the answer has no orders at all, whichever chip is
+  selected: its heading, sentence and a link to the Order plan; with orders but the selected chip matching
+  none, it shows the chip's note (`app/js/releases.js`).
 - Release chosen transfer suggestions to Acumatica as transfer orders on hold, with the same
   preview, confirm and audit; their status is read back from Acumatica
   (`backend/app/supply/transfer_release.py`).
@@ -565,7 +571,8 @@ views are:
 - **S&OP**: the monthly review, its sign-off, past sign-offs and what moved since the last
   one, saved scenarios against the plan, and the demand signals.
 - **Across ERPs**: matched items side by side in each ERP, the short-here, excess-there
-  opportunities and the currency each ERP reports in.
+  opportunities and the currency each ERP reports in. With no matched rows it shows the
+  shared empty state alone, with a link to Settings to set up the ERP code mappings.
 - **Order plan**: what to order, from whom and by when, with supplier risk badges, supplier
   minimums and below-minimum badges, suggested top-ups, with an admin's chosen top-ups
   included in the release, a release per supplier, transfer suggestions and their release,

@@ -7,8 +7,8 @@
 // <actor>" on a second line, in the secondary ink token. When the
 // chosen chip matches no orders the table is replaced by "No orders
 // are <label lower-cased>." (for example "No orders are late."),
-// while "All" with no orders keeps "Nothing has been released to the
-// ERP yet."
+// while no orders at all shows the empty state "Nothing has been
+// released to the ERP yet".
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with page.route — the same mocks and sign-in as the
@@ -492,11 +492,13 @@ test('issue573 freeform', async ({ page }) => {
   await expect(rows).toHaveCount(17);
   expect(pageErrors).toEqual([]);
 
-  // --- an empty answer: the first-load note ---------------------------
+  // --- an empty answer: the empty state ------------------------------
   ctrl.releasesAnswer = releasesPayloadEmpty();
   await refresh.click();
-  await expect(emptyNote).toHaveText('Nothing has been released to the ERP yet.');
-  // The first-load note is visible, not just present in the DOM.
+  await expect(emptyNote.locator('.empty-state-title')).toHaveText(
+    'Nothing has been released to the ERP yet',
+  );
+  // The empty state is visible, not just present in the DOM.
   await expect(emptyNote).toBeVisible();
   await expect(table).toHaveCount(0);
   ctrl.releasesAnswer = null;

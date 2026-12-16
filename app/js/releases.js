@@ -52,10 +52,12 @@
 // independently, and the re-render after a toggle hands the keyboard
 // focus back to the fresh row so a second Enter still reaches it.
 //
-// With no orders an empty note shows ("Nothing has been released to
-// the ERP yet."); with orders but the selected chip matching none of
-// them, a note says so instead ("No orders are <chip label,
-// lower-cased>."). A failed fetch shows the shared "Couldn't load
+// With no orders at all in the answer, whichever chip is selected,
+// the shared empty state shows: its heading ("Nothing has been
+// released to the ERP yet"), its sentence and its link to the Order
+// plan. With orders but the selected chip matching none of them, a
+// note says so instead ("No orders are <chip label, lower-cased>.").
+// A failed fetch shows the shared "Couldn't load
 // the released orders" line — with the failure's message when it
 // carries one — inline with a Retry that re-fetches. Every API value
 // is inserted as text, never as markup. Sign-out resets the view to
@@ -104,6 +106,15 @@
   // The thing the view failed to load: Shared.loadErrorText writes
   // the failed fetch's line from it.
   var LOAD_WHAT = 'the released orders';
+
+  // The texts of the shared empty state the body shows when the
+  // answer carries no orders at all, whichever chip is selected:
+  // the state's heading, its sentence and its link back to the
+  // Order plan.
+  var EMPTY_TITLE = 'Nothing has been released to the ERP yet';
+  var EMPTY_TEXT =
+    'A purchase order appears here once it is released from the Order plan, with where it stands in the ERP.';
+  var EMPTY_LINK = { href: '#/orders', label: 'Open the Order plan' };
 
   // The viewer's role, read off the shell's sign-in /api/auth/me
   // answer the way the Order plan screen reads it: the screen keeps
@@ -337,12 +348,13 @@
     } else {
       var visible = visibleOrders();
       if (visible.length === 0) {
-        // No orders at all ("All"): the first-load note. Orders
-        // exist but the selected chip matches none: the chip's own
-        // note, its label lower-cased.
+        // No orders at all in the answer: the shared empty state,
+        // whichever chip is selected. Orders exist but the selected
+        // chip matches none of them: the chip's own note, its label
+        // lower-cased.
         body =
-          state.filter === 'all'
-            ? emptyHtml()
+          ordersOf(state.data).length === 0
+            ? emptyStateHtml()
             : emptyHtml(chipLabel(state.filter));
       } else {
         body = tableHtml(visible);
@@ -411,13 +423,22 @@
     return key;
   }
 
-  // The empty note: no orders at all keeps the first-load message;
-  // with orders, the selected chip matching none gets its own note.
+  // The shared empty state the body shows with no orders at all in
+  // the answer: Shared.emptyStateHtml with the view's test id, the
+  // state's heading, its sentence and its link.
+  function emptyStateHtml() {
+    return window.Shared.emptyStateHtml({
+      testid: 'releases-empty',
+      title: EMPTY_TITLE,
+      text: EMPTY_TEXT,
+      link: EMPTY_LINK,
+    });
+  }
+
+  // The chip's note: with orders in the answer, the selected chip
+  // matching none of them reads "No orders are <label, lower-cased>."
   function emptyHtml(label) {
-    var message =
-      label && label !== ''
-        ? 'No orders are ' + label.toLowerCase() + '.'
-        : 'Nothing has been released to the ERP yet.';
+    var message = 'No orders are ' + label.toLowerCase() + '.';
     return (
       '<p class="rl-empty" data-testid="releases-empty">' +
       esc(message) +

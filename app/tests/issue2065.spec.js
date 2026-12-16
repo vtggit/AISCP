@@ -20,7 +20,8 @@
 // steers the list read the same way: the 502's line, a 500 with
 // detail "The database is unavailable.", the plain-text 500, a 200
 // answering {"orders": "none"}, and the empty answer, which shows
-// "Nothing has been released to the ERP yet." with the line gone. It
+// the empty state "Nothing has been released to the ERP yet" with
+// the line gone. It
 // ends as a NON-ADMIN (role 'user') after a full reload with the
 // session wiped: bootAs signs that user in, the view still renders
 // the empty note, and the admin-only controls — the role probe and
@@ -167,7 +168,9 @@ test('issue2065 freeform', async ({ page }) => {
   before = reads.releases;
   await listRetry.click();
   await expect.poll(() => reads.releases).toBe(before + 1);
-  await expect(listEmpty).toHaveText('Nothing has been released to the ERP yet.');
+  await expect(listEmpty.locator('.empty-state-title')).toHaveText(
+    'Nothing has been released to the ERP yet',
+  );
   await expect(listLine).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
@@ -182,7 +185,9 @@ test('issue2065 freeform', async ({ page }) => {
   await bootAs(page, '/#/releases', 'user');
   await expect.poll(() => reads.releases).toBe(getsBeforeViewer + 1);
   await expect(page.locator('#user-name')).toHaveText('ca-user');
-  await expect(listEmpty).toHaveText('Nothing has been released to the ERP yet.');
+  await expect(listEmpty.locator('.empty-state-title')).toHaveText(
+    'Nothing has been released to the ERP yet',
+  );
   await expect(page.locator('#releases-root [data-admin-only]')).toHaveCount(0);
   await expect(page.locator('[data-testid="releases-grant-form"]')).toHaveCount(0);
   expect(pageErrors).toEqual([]);

@@ -100,6 +100,8 @@ code is the authority for details.
 - The Work queue's empty list now shows a shared empty state that says why it is empty — no rows, no
   rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no decisions yet
   (#2106).
+- The projected-excess multiple as a numeric system setting (default 3, range 1–24), controlling when
+  the Aggregate screen flags a month as projected excess (#2154).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

@@ -223,6 +223,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/scenario/simulate.py`, `backend/app/api/scenarios.py`).
 - Aggregate projection: monthly projected demand, supply and on-hand by site, with the
   planned orders the recommended policy would place (`backend/app/aggregate/projection.py`).
+- Projected excess: a month is flagged when its projected or planned on-hand is at least the
+  `aggregate.projected_excess_multiple` setting (default 3, read from `GET /api/settings` once per
+  activation) times its projected demand; the legend shows the multiple in force
+  (`app/js/aggregate.js`).
 - Past-due open purchase lines: an open line promised before the projection's start date is counted as
   promised on the start date if its promised date is within 90 days before the start, so it arrives in
   the first month; a line promised more than 90 days before the start is stale and counts for no supply

@@ -29,8 +29,9 @@ null or none of ``FINAL_ERP_STATUSES`` (a finished or canceled
 release is not in flight) and whose ``order_nbr`` is non-null — and a
 row is in-flight when no row of the newest ``open_purchase_lines``
 snapshot carries that order number (the ``business_key``'s second
-``:``-separated part) — a released order the feed already picked up
-is counted from the feed only, never twice.  Each line of an
+``:``-separated part) — a released order the feed still carries is
+never counted from the release, and its feed line counts it unless
+the line is stale.  Each line of an
 in-flight row (``item_code``, ``quantity``, ``unit_cost``, at the
 row's ``site_code``) is on-order supply for
 that item-site: it arrives on the first day of the row's ``month``
@@ -215,10 +216,15 @@ from app.repositories.open_purchase_lines_postgres_repository import (
     OpenPurchaseLinePostgresRepository,
 )
 from app.scenario.simulate import _validate_levers
+from app.stats.demand import _shift_back
 
 _on_hand_repo = OnHandPostgresRepository()
 _open_po_repo = OpenPurchaseLinePostgresRepository()
 
+# A line promised more than this many days before the projection's
+# start date is stale and no supply at all, as the stockout
+# assessment and the buffer plan treat it.
+STALE_WINDOW_DAYS = 90
 MIN_MONTHS = 1
 MAX_MONTHS = 12
 DEFAULT_MONTHS = 6
@@ -368,8 +374,9 @@ def _in_flight_supply_lines(
     its ``erp_status`` is null or none of ``FINAL_ERP_STATUSES`` (a
     finished or canceled release is not in flight), its ``order_nbr``
     is non-null and ``feed_order_numbers`` does not carry that order
-    number — a released order the feed already picked up is counted
-    from the feed only, never twice.  Each line
+    number — a released order the feed still carries is never counted
+    from the release, and its feed line counts it unless the line is
+    stale.  Each line
     of an in-flight row (``item_code``, ``quantity``, ``unit_cost``,
     at the row's ``site_code``) contributes one supply line arriving
     on the first day of the row's ``month`` — ``start``, the
@@ -420,6 +427,27 @@ def _in_flight_supply_lines(
                 }
             )
     return supply
+
+
+def _counted_open_lines(lines: list[dict], start: date) -> list[dict]:
+    """The open lines as the projection counts them, in their order.
+
+    A line whose ``promised_on`` is None, or on or after ``start``,
+    is the line as it is; a line promised before ``start``, and on or
+    after ``_shift_back(start, STALE_WINDOW_DAYS)``, is a copy of the
+    line with ``promised_on`` set to ``start`` — the read's own rows
+    are never changed; a line promised earlier than that is left
+    out.
+    """
+    lower = _shift_back(start, STALE_WINDOW_DAYS)
+    counted: list[dict] = []
+    for line in lines:
+        promised_on = line.get("promised_on")
+        if promised_on is None or promised_on >= start:
+            counted.append(line)
+        elif promised_on >= lower:
+            counted.append({**line, "promised_on": start})
+    return counted
 
 
 def _in_flight_release_lines(as_of: date | None) -> list[dict]:
@@ -705,12 +733,18 @@ def _projection_setup(
         (row["item_code"], row["site_code"]): row["quantity_on_hand"]
         for row in _on_hand_repo.list_rows(10**9, 0)
     }
-    open_lines = _open_po_repo.list_latest()
+    feed_lines = _open_po_repo.list_latest()
+    # The in-flight release lines take the feed's order numbers from
+    # all of the feed's lines, stale ones included: a release whose
+    # order the ERP still carries is not in flight.  The counted
+    # lines are the supply the setup groups with the in-flight lines
+    # (``supply_lines``) and the ``open_lines`` it returns.
     in_flight_lines = _in_flight_supply_lines(
         _in_flight_release_lines(as_of),
         resolved_as_of,
-        _feed_order_numbers(open_lines),
+        _feed_order_numbers(feed_lines),
     )
+    open_lines = _counted_open_lines(feed_lines, resolved_as_of)
     supply_lines = open_lines + in_flight_lines
     # Group the lines once: a scan per review grew with the item-sites times the lines.
     lines_by_key: dict[tuple[str, str], list[dict]] = {}

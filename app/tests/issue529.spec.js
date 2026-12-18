@@ -705,7 +705,7 @@ test('issue529 freeform', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 
   // Every /api/ request of the whole pass stays within the known set:
-  // the auth/config, me, scenarios and the three aggregate endpoints
+  // the auth/config, me, scenarios, settings and the three aggregate endpoints
   // the screen owns, plus the Overview's own endpoints — the viewer's
   // production boot lands on #/overview before the nav click, and that
   // screen's regions request their lists (the mock answers 404; the
@@ -715,6 +715,7 @@ test('issue529 freeform', async ({ page }) => {
     '/api/auth/me',
     '/api/feed/status',
     '/api/scenarios',
+    '/api/settings',
     '/api/aggregate/projection',
     '/api/aggregate/spend',
     '/api/aggregate/deferrals',

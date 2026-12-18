@@ -223,6 +223,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/scenario/simulate.py`, `backend/app/api/scenarios.py`).
 - Aggregate projection: monthly projected demand, supply and on-hand by site, with the
   planned orders the recommended policy would place (`backend/app/aggregate/projection.py`).
+- Past-due open purchase lines: an open line promised before the projection's start date is counted as
+  promised on the start date if its promised date is within 90 days before the start, so it arrives in
+  the first month; a line promised more than 90 days before the start is stale and counts for no supply
+  (`backend/app/aggregate/projection.py`).
 - A failed aggregate projection read, or an answer that is not an array, shows the "Couldn't load the
   projection" line with the read's own message when there is one, and a Retry button that re-fetches
   the current months (`app/js/aggregate.js`).

@@ -873,6 +873,8 @@ code is the authority for details.
   detail's raw JSON (#2045).
 - The Exceptions and Expedite views' shared table, empty-note and skeleton-block styles are now scoped
   to each view's root, so one view's stylesheet no longer restyles the other's elements (#2068).
+- The aggregate projection now counts a past-due open purchase line as promised on the start date when
+  it is within 90 days, and drops a line promised more than 90 days before the start (#2155).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

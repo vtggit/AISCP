@@ -11,10 +11,10 @@
 //
 // Before anything is stored the plan answers 200 with no rows, the
 // adjustments 200 with none, and the candidates 200 with a row for
-// the pair E2E-A at MAIN — the suggestion. The screen reads "No
-// buffers yet. An admin chooses which item-sites to buffer.", holds
-// no buffers table, reads "No planned adjustments." and spells the
-// suggestions table from the candidates answer.
+// the pair E2E-A at MAIN — the suggestion. The screen shows its
+// empty state, headed "No buffers yet", holds no buffers table,
+// reads "No planned adjustments." and spells the suggestions table
+// from the candidates answer.
 //
 // The journey designates the pair: its Designate button sends PUT
 // /api/ddmrp/buffers with exactly the pair, answered 200 naming the
@@ -22,7 +22,7 @@
 // the base row: no adjustment, the suggestion's lead time and demand
 // class, the suggestion's adu as its base adu. The next candidates
 // answer 200 without the pair, and the screen then holds no empty
-// note, the buffers table reading the plan and the suggestions table
+// state, the buffers table reading the plan and the suggestions table
 // the new answer.
 //
 // The inbox check — #/exceptions through the hash, the wait on the
@@ -65,8 +65,8 @@
 // settle no request has gone out since the click. The confirm sends
 // DELETE /api/ddmrp/buffers with the pair as query, answered 204;
 // the next plan answers 200 with no rows and the next candidates 200
-// with the pair again. The screen reads its empty sentence, holds no
-// table and spells the suggestions from the new answer.
+// with the pair again. The screen shows its empty state again, holds
+// no table and spells the suggestions from the new answer.
 //
 // Finally the inbox, opened as before, answers 200 with no buffer_
 // row for the pair, and no screen row reads "Buffer critical".
@@ -86,8 +86,12 @@ const PAIR_TEXT = ITEM + ' / ' + SITE;
 // The factor the journey plans, and the note the stored line reads.
 const FACTOR = 1.5;
 const NOTE = 'Raised for the e2e journey';
-// The screen's empty sentences.
-const EMPTY_TEXT = 'No buffers yet. An admin chooses which item-sites to buffer.';
+// The shared empty state's texts, as the screen shows them: its
+// heading and its admin sentence. The adjustments section's own
+// empty note is ADJUSTMENTS_EMPTY_TEXT, below.
+const EMPTY_TITLE = 'No buffers yet';
+const EMPTY_TEXT =
+  'An item-site appears here, with its zones and signals, once you add it below or designate it under Suggested buffers.';
 const ADJUSTMENTS_EMPTY_TEXT = 'No planned adjustments.';
 // The characters the screen paints.
 const EM_DASH = '\u2014';
@@ -488,8 +492,16 @@ test('issue1959 e2e', async ({ page, request }) => {
   await settled(page);
 
   expect(
-    (await page.locator('[data-testid="buffers-empty"]').textContent()).trim(),
-    'the empty note must read its sentence'
+    (
+      await page.locator('[data-testid="buffers-empty"] .empty-state-title').textContent()
+    ).trim(),
+    "the empty state's heading must read its title"
+  ).toBe(EMPTY_TITLE);
+  expect(
+    (
+      await page.locator('[data-testid="buffers-empty"] .empty-state-text').textContent()
+    ).trim(),
+    "the empty state's sentence must read its text"
   ).toBe(EMPTY_TEXT);
   expect(
     await page.locator('[data-testid="buffers-table"]').count(),
@@ -570,7 +582,7 @@ test('issue1959 e2e', async ({ page, request }) => {
 
   expect(
     await page.locator('[data-testid="buffers-empty"]').count(),
-    'no empty note once the pair is buffered'
+    'no empty state once the pair is buffered'
   ).toBe(0);
   await expectBuffersTable(page, basePlan);
   await expectSuggestionsTable(page, candidatesSecond);
@@ -885,8 +897,16 @@ test('issue1959 e2e', async ({ page, request }) => {
   await settled(page);
 
   expect(
-    (await page.locator('[data-testid="buffers-empty"]').textContent()).trim(),
-    'the empty note reads its sentence again'
+    (
+      await page.locator('[data-testid="buffers-empty"] .empty-state-title').textContent()
+    ).trim(),
+    "the empty state's heading must read its title again"
+  ).toBe(EMPTY_TITLE);
+  expect(
+    (
+      await page.locator('[data-testid="buffers-empty"] .empty-state-text').textContent()
+    ).trim(),
+    "the empty state's sentence must read its text again"
   ).toBe(EMPTY_TEXT);
   expect(
     await page.locator('[data-testid="buffers-table"]').count(),

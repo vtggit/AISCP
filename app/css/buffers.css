@@ -456,12 +456,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The empty note: no designations at all. */
-.bf-empty {
-  margin: 0;
-  padding: var(--space-4) var(--space-3);
-  font-size: 13px;
-  color: var(--color-ink-3);
+/* The state the region holds with no designations is
+   Shared.emptyStateHtml's, styled by app.css: its own rule makes
+   it fill its column and centre its parts, so while the region
+   holds the state the region is a flex column, five rows tall, so
+   the state keeps its room above the form and the sections below. */
+.bf-table-region.is-empty {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--row-min) * 5);
 }
 
 /* The scroll region: everything below the toolbar scrolls here, so

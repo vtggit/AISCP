@@ -89,14 +89,20 @@
 // adjustment_factor
 // other than 1 badges its zone bar with "×<factor>".
 //
-// With no designations the screen reads "No buffers yet. An admin
-// chooses which item-sites to buffer."; a failed load shows the
-// failed list — the "Couldn't load the buffers" line
-// Shared.loadErrorText writes for LOAD_WHAT, with the failed read's
-// message where there is one — carrying the plan's failure when the
-// plan read failed and the zones' otherwise, with Retry. Every API
-// value is inserted as text, never as markup. Sign-out resets the
-// view to its first-load state.
+// With no designations the table region holds the shared empty
+// state, alone, filling it and centred in it: its heading "No
+// buffers yet" and its sentence — the admin's, "An item-site
+// appears here, with its zones and signals, once you add it below
+// or designate it under Suggested buffers.", for an admin, the
+// other, "An item-site appears here, with its zones and signals,
+// once an admin chooses to buffer it.", otherwise; it has no link,
+// since the places to start are on this screen. A failed load
+// shows the failed list — the "Couldn't load the buffers" line
+// Shared.loadErrorText writes for LOAD_WHAT, with the failed
+// read's message where there is one — carrying the plan's failure
+// when the plan read failed and the zones' otherwise, with Retry.
+// Every API value is inserted as text, never as markup. Sign-out
+// resets the view to its first-load state.
 //
 // Panels: a section can live in a module of its own — a panel,
 // registered on window.BuffersPanels under its name — today the
@@ -133,7 +139,17 @@
   var NO_DEMAND_NOTE = 'no open sales-order demand in the feed';
   var QUALIFIED_NOTE =
     'Qualified demand: no open sales-order demand in the feed yet \u2014 net flow is on hand plus open supply.';
-  var EMPTY = 'No buffers yet. An admin chooses which item-sites to buffer.';
+  // The shared empty state's texts: the table region's state when
+  // nothing is designated — its heading, its sentence for an admin
+  // (the Add buffer form below and the Suggested buffers'
+  // Designate are on this screen) and its sentence for a
+  // non-admin; the state itself carries no link, since the places
+  // to start are on this screen.
+  var EMPTY_TITLE = 'No buffers yet';
+  var EMPTY_TEXT_ADMIN =
+    'An item-site appears here, with its zones and signals, once you add it below or designate it under Suggested buffers.';
+  var EMPTY_TEXT_VIEWER =
+    'An item-site appears here, with its zones and signals, once an admin chooses to buffer it.';
   // The thing the failed list's line names; Shared.loadErrorText
   // writes the line from it.
   var LOAD_WHAT = 'the buffers';
@@ -1038,6 +1054,7 @@
 
   function tableRegionHtml() {
     var inner;
+    var isEmpty = false;
     if (state.loading) {
       inner = skeletonHtml();
     } else if (state.error) {
@@ -1047,11 +1064,35 @@
       // reset): the first-load state is the skeleton.
       inner = skeletonHtml();
     } else if (noDesignations()) {
-      inner = '<p class="bf-empty" data-testid="buffers-empty">' + esc(EMPTY) + '</p>';
+      // The state takes the region to itself, so the region
+      // carries is-empty while it holds it: the rule then makes the
+      // region the column, five rows tall, the state — styled by
+      // app.css — fills and centres in.
+      isEmpty = true;
+      inner = emptyStateHtml();
     } else {
       inner = tableHtml(visibleRows());
     }
-    return '<div class="bf-table-region">' + inner + '</div>';
+    return (
+      '<div class="bf-table-region' +
+      (isEmpty ? ' is-empty' : '') +
+      '">' +
+      inner +
+      '</div>'
+    );
+  }
+
+  // The shared empty state the region holds when nothing is
+  // designated: Shared.emptyStateHtml with the state's test id,
+  // its heading — the default h2 — and its sentence, the admin's
+  // when state.isAdmin, the other otherwise; it carries no link,
+  // the places to start are on this screen.
+  function emptyStateHtml() {
+    return window.Shared.emptyStateHtml({
+      testid: 'buffers-empty',
+      title: EMPTY_TITLE,
+      text: state.isAdmin ? EMPTY_TEXT_ADMIN : EMPTY_TEXT_VIEWER,
+    });
   }
 
   function tableHtml(rows) {

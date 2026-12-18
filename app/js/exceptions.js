@@ -60,7 +60,11 @@
 // <date>" when the row is snoozed) and Open — a link
 // ([data-testid="exceptions-open"]) whose href is the row's view,
 // rendered only when the view starts with "#/"; any other value
-// renders no link.
+// renders no link. A queue view that does not name its row
+// (no "?item=" or "&item=" in it) gains "&item=<code>&site=<code>",
+// each code percent-encoded, only when the row's item_code and
+// site_code are both non-empty strings — the queue selects the row
+// from its link, as it does from the Overview's links.
 //
 // A row whose proposal is an object — not an array — with a
 // non-empty string reason shows the answer line under the detail:
@@ -407,9 +411,36 @@
     );
   }
 
-  // A link only for a planner hash; anything else is not a link.
-  function openHref(view) {
-    return typeof view === 'string' && view.indexOf('#/') === 0 ? view : null;
+  // A link only for a planner hash; anything else is not a link. A
+  // queue view that does not name its row (no "?item=" or "&item="
+  // in it) gains "&item=<code>&site=<code>", each code
+  // percent-encoded, only when the row's item_code and site_code
+  // are both non-empty strings — the queue selects the row from its
+  // link, as it does from the Overview's links. Every other "#/"
+  // view is the link as it is.
+  function openHref(row) {
+    var view = row ? row.view : null;
+    if (typeof view !== 'string' || view.indexOf('#/') !== 0) {
+      return null;
+    }
+    if (
+      view.indexOf('#/queue?') === 0 &&
+      view.indexOf('?item=') === -1 &&
+      view.indexOf('&item=') === -1
+    ) {
+      var item = nonEmptyString(row.item_code);
+      var site = nonEmptyString(row.site_code);
+      if (item && site) {
+        return (
+          view +
+          '&item=' +
+          encodeURIComponent(item) +
+          '&site=' +
+          encodeURIComponent(site)
+        );
+      }
+    }
+    return view;
   }
 
   /* ------------------------------ loading ------------------------------ */
@@ -939,7 +970,7 @@
     tr.appendChild(el('td', 'ex-status', statusText(row)));
 
     var openCell = el('td', 'ex-open');
-    var href = openHref(row.view);
+    var href = openHref(row);
     if (href) {
       var link = el('a', 'ex-open-link', 'Open', {
         'data-testid': 'exceptions-open',

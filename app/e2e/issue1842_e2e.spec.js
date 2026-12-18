@@ -109,7 +109,13 @@ async function checkScreen(page, inbox) {
   expect(
     await open.getAttribute('href'),
     'the open link must point at the row view'
-  ).toBe(row.view);
+  ).toBe(
+    row.view +
+      '&item=' +
+      encodeURIComponent(row.item_code) +
+      '&site=' +
+      encodeURIComponent(row.site_code)
+  );
 
   const statusText = (await cells.nth(5).textContent()).trim();
   if (row.acknowledged === true) {

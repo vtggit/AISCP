@@ -257,6 +257,15 @@ test('issue2039 freeform', async ({ page }) => {
       .toBeTruthy();
   };
 
+  // Scrolls a control into view. After a load or a Refresh the reads
+  // the test does not hold (the adjustments, the proposals and the
+  // record) can still land, and each rebuilds the view: a control
+  // taken away in the middle of its scroll is found again.
+  const scrollTo = (locator) =>
+    expect(async () => {
+      await locator.scrollIntoViewIfNeeded({ timeout: 2000 });
+    }).toPass({ timeout: 10000 });
+
   // The first load: the twelve rows' Remove buttons, the one Use,
   // the one Designate and the one performance bar, and the region
   // can scroll more than 400 pixels.
@@ -272,7 +281,7 @@ test('issue2039 freeform', async ({ page }) => {
   // 100), is clicked: the adjustment form's item reads ITEM-A, the
   // region's scroll is kept, and the button has the focus.
   const useButton = page.locator('[data-testid="buffers-adjust-use"]');
-  await useButton.scrollIntoViewIfNeeded();
+  await scrollTo(useButton);
   const useTop = await regionTop();
   expect(useTop).toBeGreaterThan(100);
   await useButton.click();
@@ -297,7 +306,7 @@ test('issue2039 freeform', async ({ page }) => {
   await expect(removes).toHaveCount(12);
   await expect.poll(() => api.heldCandidates, { timeout: 5000 }).toBeTruthy();
   const removeSeven = removes.nth(6);
-  await removeSeven.scrollIntoViewIfNeeded();
+  await scrollTo(removeSeven);
   await removeSeven.focus();
   const sevenTop = await regionTop();
 
@@ -322,7 +331,7 @@ test('issue2039 freeform', async ({ page }) => {
   // The note field, scrolled into view, typed to "Promo" with the
   // caret moved two characters left.
   const note = page.locator('[data-testid="buffers-adjust-add"] input[name="note"]');
-  await note.scrollIntoViewIfNeeded();
+  await scrollTo(note);
   await note.fill('Promo');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');

@@ -33,7 +33,8 @@ Proved, in order:
   * a write the server rejects with a 500 whose body carries the
     whole long password fails with an error that names the status
     and the redaction — no prefix of that long password reaches it,
-    and the warehouse's row stays as it was.
+    the rest of the server's words stay readable — and the
+    warehouse's row stays as it was.
 """
 
 import json
@@ -52,8 +53,8 @@ BASE_URL = "https://acumatica.example.com/Instance"
 TENANT = "AIERP"
 USERNAME = "svc-2209"
 PASSWORD = "pw-2209-secret"
-# Longer than the 300-character body snippet: only a prefix of it can
-# fit in an error message, so the prefix must be redacted too.
+# Longer than the 300-character body snippet: cut first, the body would
+# show a part of it that no longer reads as the password.
 LONG_PASSWORD = "pw-2209-long-" + "x" * 492
 VERSION = "25.200.001"
 
@@ -427,7 +428,7 @@ def test_issue2209_freeform(client, monkeypatch) -> None:
     # names the status and the redaction, and no prefix of the
     # password — long or short — reaches it.
     assert "HTTP 500" in message
-    assert "[redacted]" in message
+    assert "the write exploded: [redacted]" in message
     assert USERNAME not in message
     assert LONG_PASSWORD not in message
     assert LONG_PASSWORD[:200] not in message

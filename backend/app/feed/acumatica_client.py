@@ -129,7 +129,7 @@ request: non-empty string codes, both numbers finite with
 ``ValueError``. One session first resolves the site to the code the
 endpoint knows the warehouse by: a site of digits only is a site
 number, its code read from ``INSite`` (a number ``INSite`` does not
-have, or a failed read, raises ``AcumaticaError`` naming the number,
+have raises ``AcumaticaError`` naming it, a failed read raises too,
 and the number itself is never taken for a code), while any other
 text is the code already and is answered without a request. It then
 reads ``GET {origin}/entity/Default/{version}/ItemWarehouse``
@@ -873,21 +873,13 @@ def _parse_purchase_order_row(row: dict[str, Any], subject: str) -> dict[str, An
 def _body_snippet(body: str, config: _AcumaticaConfig) -> str:
     """Return at most 300 characters of a response body, secrets removed.
 
-    A secret longer than the snippet cannot appear in it whole, so
-    every prefix of a secret is redacted as well — longest first, so
-    a shorter prefix left after a longer match is caught too — in one
-    pass per secret, so a redaction marker is never re-scanned.
+    They are taken out of the whole body before it is cut, so a secret
+    that the cut would split leaves no part of itself behind.
     """
-    snippet = body[:_MAX_BODY_SNIPPET]
     for secret in (config.password, config.username):
-        if not secret:
-            continue
-        prefixes = "|".join(
-            re.escape(secret[:length])
-            for length in range(min(len(secret), _MAX_BODY_SNIPPET), 0, -1)
-        )
-        snippet = re.sub(prefixes, "[redacted]", snippet)
-    return snippet
+        if secret:
+            body = body.replace(secret, "[redacted]")
+    return body[:_MAX_BODY_SNIPPET]
 
 
 def _entity_field(row: dict[str, Any], name: str) -> str | None:
@@ -1987,8 +1979,8 @@ class AcumaticaClient:
         One session (login ... logout in a ``finally``) first
         resolves the site: a site of digits only is a site number,
         its code read from ``INSite`` — a number ``INSite`` does not
-        have, or a failed read, raises ``AcumaticaError`` naming the
-        number, and the number itself is never taken for a code —
+        have raises ``AcumaticaError`` naming it, a failed read raises
+        too, and the number itself is never taken for a code —
         while any other text is the warehouse code already, used
         without a request. The session then reads the row with
         ``GET {origin}/entity/Default/{version}/ItemWarehouse``

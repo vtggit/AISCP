@@ -108,8 +108,9 @@ URL = "/api/aggregate/projection"
 # One recommendations_for_all (9 statements, as in the #453 proof) +
 # one on_hand read + one open_purchase_lines read + the two demand-signal
 # reads (one counted_signals, one counted_overrides).
-# + 2 in-flight plan release reads (recommendations, own setup) + 1 in-flight transfer read.
-FIXED_STATEMENTS = 17
+# + 2 in-flight plan release reads (recommendations, own setup) +
+# 2 in-flight transfer reads (recommendations, own setup).
+FIXED_STATEMENTS = 18
 
 # Hand-computed expectations for months=3, as_of 2026-09-30:
 # buckets 2026-09 (30 days), 2026-10 (31), 2026-11 (30).

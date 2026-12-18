@@ -46,6 +46,25 @@ spend (``planned_orders``, ``plan_release`` and
 is not recommendable is ignored, and a row with a malformed month or
 snapshot contributes nothing (never a 500).
 
+The in-flight transfers join the supply: one
+``transfer_releases`` read (through
+``app.recommend.reorder._in_flight_transfer_units_by_key``, the
+rule's home — a transfer counts until the ERP reads it ``Released``,
+``Completed`` or ``Canceled``) totals each in-flight row's lines per
+(item_code, site): the receiving site (the row's ``to_site_code``)
+gains the row's units and the sending site (the row's
+``from_site_code``) loses them — a site's supply can be below zero
+while its stock is committed to leave.  Each item-site's total is
+one supply line (``item_code`` and ``site_code`` the item-site's,
+``open_units`` the total, ``unit_cost`` 0.0 and ``promised_on`` the
+projection's start date) that from there behaves exactly like an
+open purchase line — it counts in the monthly supply and the review
+walk no longer plans an order for that need — but a move between
+sites buys nothing, so it adds no supply value and
+``app.aggregate.spend.spend_against_budget`` reports no committed
+spend for it.  A row whose item-site is not recommendable is
+ignored by the setup's groups and review state.
+
 The stored demand signals lift the demand: the projected
 item-sites' counted signals (``app.forecast.signals.counted_signals``)
 and counted overrides (``app.forecast.overrides.counted_overrides``)
@@ -154,8 +173,9 @@ formula raises ``ValueError`` (422 at the route), never a 500.
 The computation is read-only and a fixed number of reads — one
 ``recommendations_for_all``, one ``on_hand`` read, one
 ``open_purchase_lines`` read, one ``counted_signals`` read, one
-``counted_overrides`` read and one ``plan_releases`` read (the
-in-flight supply) — whatever the number of item-sites or buckets, and
+``counted_overrides`` read, one ``plan_releases`` read (the
+in-flight supply) and one ``transfer_releases`` read (the in-flight
+transfer supply) — whatever the number of item-sites or buckets, and
 it changes no existing recommendation / drift / excess / stockout /
 demand / scenario behaviour.  The excess threshold is NOT applied
 here.
@@ -177,7 +197,7 @@ None when the arrival is outside the horizon).  It takes the same
 arguments with the same validation and the same ``ValueError``s and is
 produced by the same review walk ``aggregate_projection`` uses,
 refactored into the shared internal helpers ``_projection_setup`` (the
-validation, the six reads and the review state) and ``_monthly_review``
+validation, the seven reads and the review state) and ``_monthly_review``
 (the walk itself), so the two can never disagree; ``aggregate_projection``'s
 output is exactly what it was, field for field.  Both public functions
 are thin wrappers: each runs ``_projection_setup`` once and feeds the
@@ -209,6 +229,7 @@ from app.forecast.signals import counted_signals
 from app.recommend.reorder import (
     METHOD,
     _basis_result,
+    _in_flight_transfer_units_by_key,
     recommendations_for_all,
 )
 from app.repositories.on_hand_postgres_repository import OnHandPostgresRepository
@@ -429,6 +450,34 @@ def _in_flight_supply_lines(
     return supply
 
 
+def _in_flight_transfer_lines(start: date) -> list[dict]:
+    """The in-flight transfers as on-order supply lines.
+
+    One line per item-site of
+    ``app.recommend.reorder._in_flight_transfer_units_by_key`` (the
+    rule's home: a transfer counts until the ERP reads it
+    ``Released``, ``Completed`` or ``Canceled``), with the keys of
+    the in-flight release lines: ``item_code`` and ``site_code`` the
+    item-site's, ``open_units`` its units (above zero at a receiving
+    site, below zero at a sending one), ``unit_cost`` 0.0 (a move
+    between sites buys nothing) and ``promised_on`` ``start`` (the
+    move lands in the first month); from there each line behaves
+    exactly like an open purchase line.
+    """
+    lines: list[dict] = []
+    for (item_code, site_code), units in _in_flight_transfer_units_by_key().items():
+        lines.append(
+            {
+                "item_code": item_code,
+                "site_code": site_code,
+                "open_units": units,
+                "unit_cost": 0.0,
+                "promised_on": start,
+            }
+        )
+    return lines
+
+
 def _counted_open_lines(lines: list[dict], start: date) -> list[dict]:
     """The open lines as the projection counts them, in their order.
 
@@ -634,12 +683,12 @@ def _projection_setup(
     demand_multiplier: float | None,
     lead_time_multiplier: float | None,
 ):
-    """Validate the arguments, perform the six reads (the
+    """Validate the arguments, perform the seven reads (the
     recommendations, the counted signals and counted overrides of the
-    projected item-sites, the on-hand, the open purchase lines and
-    the in-flight release rows) and build the monthly-review state of
-    every recommendable item-site, shared by
-    ``aggregate_projection``, ``planned_orders`` and
+    projected item-sites, the on-hand, the open purchase lines, the
+    in-flight release rows and the in-flight transfer rows) and build
+    the monthly-review state of every recommendable item-site, shared
+    by ``aggregate_projection``, ``planned_orders`` and
     ``app.aggregate.deferral.deferral_candidates`` (through the
     setup-taking helpers) so none of them can ever disagree.
 
@@ -671,7 +720,8 @@ def _projection_setup(
     has none) and its raw ``unit_cost_raw`` (None when it has none),
     its own start-of-month ``on_hand`` (its current on-hand, 0 when
     absent), its supply lines (the open lines plus the in-flight
-    release lines of its item-site), its placed orders and its
+    lines of its item-site — the release lines and the transfer
+    lines), its placed orders and its
     signal day shares summed per bucket — ``signal_units_by_bucket``
     (the month's signal units, days outside the horizon counting for
     nothing) and ``signal_cover_by_bucket`` (the shares from the
@@ -681,11 +731,16 @@ def _projection_setup(
     ``site_meta`` the per-group aggregates the as-is roll needs
     (``member_keys``, ``unit_cost_by_key``, ``without_unit_cost`` and
     ``prior_on_hand``).  ``in_flight_lines`` is the on-order supply
-    of the in-flight release rows, one dict per snapshot line
+    of the in-flight release rows — one dict per snapshot line
     (``item_code``, ``site_code``, ``open_units``, ``unit_cost`` and
     ``promised_on`` — the first day of the row's ``month``, the
-    projection's start date when that day is earlier), joined to the
-    open lines in the as-is supply roll and in every review.
+    projection's start date when that day is earlier) — and of the
+    in-flight transfer rows (one dict per transfer item-site: the
+    item-site's ``item_code`` and ``site_code``, its units — above
+    zero at a receiving site, below zero at a sending one — as
+    ``open_units``, ``unit_cost`` 0.0 and ``promised_on`` the
+    projection's start date), joined to the open lines in the as-is
+    supply roll and in every review.
     """
     _validate_levers(service_level, demand_multiplier, lead_time_multiplier)
     if not isinstance(months, int) or isinstance(months, bool):
@@ -744,6 +799,7 @@ def _projection_setup(
         resolved_as_of,
         _feed_order_numbers(feed_lines),
     )
+    in_flight_lines = in_flight_lines + _in_flight_transfer_lines(resolved_as_of)
     open_lines = _counted_open_lines(feed_lines, resolved_as_of)
     supply_lines = open_lines + in_flight_lines
     # Group the lines once: a scan per review grew with the item-sites times the lines.

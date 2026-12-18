@@ -7,8 +7,9 @@
 // Projected on-hand, in whole units or whole dollars per the toggle
 // (on-hand has no dollar figure and reads as an em dash in dollars
 // mode). A bucket the server marks projected_shortfall is flagged as a
-// shortfall, and a bucket whose on-hand is at least three times its
-// demand is flagged as excess; each flagged cell carries a leading
+// shortfall, and a bucket whose on-hand is at least the
+// projected-excess multiple times its demand is flagged as excess;
+// each flagged cell carries a leading
 // marker (\u25bc shortfall, \u25b2 excess, drawn by CSS ::before so the
 // figure is untouched) and the accessible name "Projected shortfall:
 // <figure>" / "Projected excess: <figure>" in aria-label and title \u2014
@@ -24,7 +25,8 @@
 // cell carries the shortfall flag when the server marks
 // planned_shortfall, and the excess flag when it is not short, the
 // bucket's projected_demand_units is above zero and the planned
-// on-hand is at least three times that demand \u2014 the same markers,
+// on-hand is at least the projected-excess multiple times that demand
+// \u2014 the same markers,
 // classes, data-testids and accessible names as the as-is flags, the
 // figure the planned on-hand in units, and the as-is on-hand flags
 // never show in this view. A bucket whose planned fields are missing
@@ -79,6 +81,17 @@
 // projection shows the inline error with its Retry, the error text
 // the server's detail string when there is one. Sign-out resets the
 // choice to Baseline.
+//
+// The projected-excess multiple the excess flag and the legend's
+// excess line use is a setting of its own,
+// aggregate.projected_excess_multiple: the view reads GET
+// /api/settings once per activation, before the saved-scenario read,
+// and takes the entry's value when it is a finite number above zero
+// \u2014 before any read has answered, on a failed read and on an
+// entry whose value is not one, the multiple in force is the default
+// the setting registers. The read is guarded by its own request
+// sequence like the projection's, and a sign-out moves that sequence
+// on and puts the multiple back to the default.
 //
 // Between the legend and notes and the site grid, the "Spend vs
 // budget" and "What to defer" blocks are the spend panel's
@@ -199,11 +212,23 @@
     },
   ];
 
+  // The projected-excess multiple: how many times a month's projected
+  // demand the on-hand must reach before the screen flags the month
+  // as excess. The view reads it from the setting
+  // EXCESS_MULTIPLE_KEY (GET /api/settings, once per activation);
+  // while no read has answered and after a failed read, the multiple
+  // in force is DEFAULT_EXCESS_MULTIPLE, the default the setting
+  // registers.
+  var SETTINGS_PATH = '/api/settings';
+  var EXCESS_MULTIPLE_KEY = 'aggregate.projected_excess_multiple';
+  var DEFAULT_EXCESS_MULTIPLE = 3; // the setting's registered default
+
   var state = {
     months: DEFAULT_MONTHS,
     unit: 'units', // 'units' | 'dollars'
     plan: 'as-is', // 'as-is' | 'planned'
     scenarioId: '', // the chosen saved scenario ('' = Baseline)
+    excessMultiple: DEFAULT_EXCESS_MULTIPLE, // the projected-excess multiple in force
     groups: null, // the newest good payload (an array of groups)
     loading: false,
     error: null, // { status, message }
@@ -218,6 +243,10 @@
   // own request sequence, guarded like the projection's.
   var scenarioRows = [];
   var scenarioSeq = 0;
+  // The settings read's own request sequence, guarded like the
+  // projection's: an answer or a failure that is no longer the
+  // newest read's is dropped.
+  var settingsSeq = 0;
 
   var rootEl = null;
 
@@ -248,21 +277,24 @@
 
   // The on-hand flags of a bucket: a shortfall when the server marks
   // it (the rolled on-hand is below zero), an excess when the on-hand
-  // is at least three times the demand of the same bucket.
+  // is at least the projected-excess multiple times the demand of the
+  // same bucket.
   function onHandFlags(bucket) {
     var demand = isNumber(bucket.projected_demand_units) ? bucket.projected_demand_units : 0;
     var onHand = isNumber(bucket.projected_on_hand_units) ? bucket.projected_on_hand_units : 0;
     var shortfall = bucket.projected_shortfall === true;
     return {
       shortfall: shortfall,
-      excess: !shortfall && demand > 0 && onHand >= 3 * demand,
+      excess:
+        !shortfall && demand > 0 && onHand >= state.excessMultiple * demand,
     };
   }
 
   // The planned on-hand flags of a bucket: a shortfall when the server
   // marks planned_shortfall, an excess when it is not short, the
   // bucket's projected_demand_units is above zero and the planned
-  // on-hand is at least three times that demand. A bucket whose
+  // on-hand is at least the projected-excess multiple times that
+  // demand. A bucket whose
   // planned on-hand is missing or not a number is never flagged.
   function plannedOnHandFlags(bucket) {
     var hasPlannedOnHand = isNumber(bucket.planned_on_hand_units);
@@ -274,7 +306,7 @@
         !shortfall &&
         hasPlannedOnHand &&
         demand > 0 &&
-        bucket.planned_on_hand_units >= 3 * demand,
+        bucket.planned_on_hand_units >= state.excessMultiple * demand,
     };
   }
 
@@ -356,7 +388,10 @@
       '<span class="ag-legend-swatch ag-legend-excess" aria-hidden="true">' +
         ARROW_UP +
       '</span>' +
-      'Excess: on-hand at least 3' + TIMES + ' the month\'s demand' +
+      'Excess: on-hand at least ' +
+      esc(String(state.excessMultiple)) +
+      TIMES +
+      ' the month\'s demand' +
       '</span>' +
       '</div>'
     );
@@ -684,6 +719,55 @@
     );
   }
 
+  // The projected-excess multiple a settings answer carries: the
+  // value of the entry whose key is EXCESS_MULTIPLE_KEY, when that
+  // value is a finite number above zero (isNumber) \u2014 the default
+  // while the answer is not an array, has no such entry, or the value
+  // is a string, zero, below zero, null or a boolean.
+  function excessMultipleFrom(payload) {
+    if (Array.isArray(payload)) {
+      for (var i = 0; i < payload.length; i++) {
+        var entry = payload[i];
+        if (entry && typeof entry === 'object' && entry.key === EXCESS_MULTIPLE_KEY) {
+          var value = entry.value;
+          if (isNumber(value) && value > 0) {
+            return value;
+          }
+        }
+      }
+    }
+    return DEFAULT_EXCESS_MULTIPLE;
+  }
+
+  // GET /api/settings, once per activation, guarded by its own
+  // sequence: an answer sets the projected-excess multiple from the
+  // setting's entry and renders, a 401 is the global auth flow's
+  // (the sign-out), and any other failure puts the multiple back to
+  // the default and renders.
+  function fetchSettings() {
+    settingsSeq += 1;
+    var mySeq = settingsSeq;
+    return global.Api.get(SETTINGS_PATH).then(
+      function (payload) {
+        if (mySeq !== settingsSeq) {
+          return; // a newer read was started: this answer is stale
+        }
+        state.excessMultiple = excessMultipleFrom(payload);
+        render();
+      },
+      function (error) {
+        if (mySeq !== settingsSeq) {
+          return;
+        }
+        if (error && error.unauthorized) {
+          return; // a 401 is the global auth flow's (the sign-out)
+        }
+        state.excessMultiple = DEFAULT_EXCESS_MULTIPLE;
+        render();
+      }
+    );
+  }
+
   /* ------------------------------- fetch ------------------------------- */
 
   // The projection's query string: months first, then each of the
@@ -927,6 +1011,7 @@
       // completed): no request, the empty state stays put.
       return;
     }
+    fetchSettings(); // once per activation; the default is in force until it answers
     fetchScenarios(); // once per activation; a bad answer keeps Baseline
     activatePanels(); // once per activation; a bad answer stays read-only
     load();
@@ -935,11 +1020,13 @@
   function reset() {
     seq += 1; // any answer still out the door belongs to a past session
     scenarioSeq += 1; // ... and so does any saved-list answer
+    settingsSeq += 1; // ... and so does any settings read
     scenarioRows = [];
     state.months = DEFAULT_MONTHS;
     state.unit = 'units';
     state.plan = 'as-is';
     state.scenarioId = '';
+    state.excessMultiple = DEFAULT_EXCESS_MULTIPLE;
     state.groups = null;
     state.loading = false;
     state.error = null;

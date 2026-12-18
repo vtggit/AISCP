@@ -46,8 +46,8 @@
 // "The change could not be saved." A non-admin sees no form and no
 // Remove buttons.
 //
-// With no designations the screen reads "No buffers yet. An admin
-// chooses which item-sites to buffer."; a failed load shows the
+// With no designations the table region holds the shared empty
+// state, headed "No buffers yet"; a failed load shows the
 // "Couldn't load the buffers" line Shared.loadErrorText writes,
 // carrying the failed read's message where there is one (the plan's
 // failure when the plan read failed, the zones' otherwise), with
@@ -669,13 +669,13 @@ test('issue744 freeform', async ({ page }) => {
   await expect(page.locator('.bf-confirm-msg')).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 
-  // --- empty answers show the no-buffers note -------------------------
+  // --- empty answers show the shared empty state ----------------------
   ctrl.planAnswer = planPayloadEmpty();
   ctrl.zonesAnswer = zonesPayloadEmpty();
   await refresh.click();
-  await expect(page.locator('[data-testid="buffers-empty"]')).toHaveText(
-    'No buffers yet. An admin chooses which item-sites to buffer.',
-  );
+  await expect(
+    page.locator('[data-testid="buffers-empty"] .empty-state-title'),
+  ).toHaveText('No buffers yet');
   await expect(table).toHaveCount(0);
   await expect(unsized).toHaveCount(0);
   // No plan row carries the feed's note: the qualified-demand note is

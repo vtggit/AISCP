@@ -100,6 +100,8 @@ code is the authority for details.
 - The Work queue's empty list now shows a shared empty state that says why it is empty — no rows, no
   rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no decisions yet
   (#2106).
+- The projected-excess multiple as a numeric system setting (default 3, range 1–24), controlling when
+  the Aggregate screen flags a month as projected excess (#2154).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -871,6 +873,8 @@ code is the authority for details.
   detail's raw JSON (#2045).
 - The Exceptions and Expedite views' shared table, empty-note and skeleton-block styles are now scoped
   to each view's root, so one view's stylesheet no longer restyles the other's elements (#2068).
+- The aggregate projection now counts a past-due open purchase line as promised on the start date when
+  it is within 90 days, and drops a line promised more than 90 days before the start (#2155).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

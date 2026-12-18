@@ -98,9 +98,21 @@ def all_settings() -> list[Setting]:
 # The registered settings
 # ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# The registered settings
-# ---------------------------------------------------------------------------
+register(
+    Setting(
+        key="aggregate.projected_excess_multiple",
+        scope="system",
+        type="number",
+        default=3,
+        description=(
+            "How many times a month's projected demand the projected "
+            "on-hand must reach before the Aggregate screen flags that "
+            "month as projected excess."
+        ),
+        min=1,
+        max=24,
+    )
+)
 
 register(
     Setting(

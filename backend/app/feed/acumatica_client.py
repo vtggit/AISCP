@@ -126,22 +126,27 @@ replenishment parameters, gated by the same
 ``ACUMATICA_ALLOW_WRITES`` write switch and validated before any
 request: non-empty string codes, both numbers finite with
 ``0 <= reorder_point <= max_qty`` (bools are not numbers), else
-``ValueError``. One session reads
-``GET {origin}/entity/Default/{version}/ItemWarehouse`` filtered on
-the item and the site (the REST contract endpoint the PurchaseOrder
-paths build with ``_endpoint_version()`` — never the read-only
-``odatav4`` feed) with ``$top=1``; a row-less answer raises
-``AcumaticaError`` naming the item and the site, and a null
+``ValueError``. One session first resolves the site to the code the
+endpoint knows the warehouse by: a site of digits only is a site
+number, its code read from ``INSite`` (a number ``INSite`` does not
+have, or a failed read, raises ``AcumaticaError`` naming the number,
+and the number itself is never taken for a code), while any other
+text is the code already and is answered without a request. It then
+reads ``GET {origin}/entity/Default/{version}/ItemWarehouse``
+filtered on the item and that code (the REST contract endpoint the
+PurchaseOrder paths build with ``_endpoint_version()`` — never the
+read-only ``odatav4`` feed) with ``$top=1``; a row-less answer
+raises ``AcumaticaError`` naming the item and the code, and a null
 ``ReorderPoint`` or ``MaxQty`` is 0.0 for the ``before`` state. When
 both values already equal the request (absolute difference under
 1e-6) it returns ``{"outcome": "unchanged", "before", "after"}`` with
 ``after`` the ``before`` and no write; otherwise it PUTs that same
-REST URL twice — first the override flags, then the values, every
-value wrapped as ``{"value": ...}`` — and re-reads the row as
-``after``. The read-back must carry both requested values and both
-override flags enabled, else it raises
-``AcumaticaWriteVerificationError`` naming the item, the site and the
-field that did not take.
+REST URL twice, both to the warehouse with that code — first the
+override flags, then the values, every value wrapped as
+``{"value": ...}`` — and re-reads the row as ``after``. The read-back
+must carry both requested values and both override flags enabled,
+else it raises ``AcumaticaWriteVerificationError`` naming the item,
+the code and the field that did not take.
 
 Configuration is read from the environment at call time:
 
@@ -866,11 +871,22 @@ def _parse_purchase_order_row(row: dict[str, Any], subject: str) -> dict[str, An
 
 
 def _body_snippet(body: str, config: _AcumaticaConfig) -> str:
-    """Return at most 300 characters of a response body, secrets removed."""
+    """Return at most 300 characters of a response body, secrets removed.
+
+    A secret longer than the snippet cannot appear in it whole, so
+    every prefix of a secret is redacted as well — longest first, so
+    a shorter prefix left after a longer match is caught too — in one
+    pass per secret, so a redaction marker is never re-scanned.
+    """
     snippet = body[:_MAX_BODY_SNIPPET]
     for secret in (config.password, config.username):
-        if secret:
-            snippet = snippet.replace(secret, "[redacted]")
+        if not secret:
+            continue
+        prefixes = "|".join(
+            re.escape(secret[:length])
+            for length in range(min(len(secret), _MAX_BODY_SNIPPET), 0, -1)
+        )
+        snippet = re.sub(prefixes, "[redacted]", snippet)
     return snippet
 
 
@@ -1810,6 +1826,32 @@ class AcumaticaClient:
 
     # -- item warehouse parameters -----------------------------------------
 
+    def _warehouse_code(
+        self,
+        client: httpx.Client,
+        config: _AcumaticaConfig,
+        site: str,
+    ) -> str:
+        """The code by which the endpoint knows the warehouse.
+
+        A site of digits only is a site number: its code is read from
+        ``INSite`` (``_fetch_odata`` and ``_code_maps``) and has no
+        spaces around it; a number ``INSite`` does not have raises
+        ``AcumaticaError`` naming the number, and a failed read
+        raises the way the other OData reads raise. The number
+        itself is never taken for a code. Any other text is the code
+        already and is answered without a request.
+        """
+        if _ID_RE.fullmatch(site) is None:
+            return site
+        site_rows = self._fetch_odata(
+            client, config, "INSite", {"$select": "SiteID,SiteCD"}
+        )
+        codes = self._code_maps(site_rows, [], [site], [])
+        if site not in codes["sites"]:
+            raise AcumaticaError(f"no INSite site matches site id {site}")
+        return codes["sites"][site]
+
     def _fetch_item_warehouse_row(
         self,
         client: httpx.Client,
@@ -1942,28 +1984,36 @@ class AcumaticaClient:
         finite with ``0 <= reorder_point <= max_qty`` (bools are not
         numbers), else ``ValueError`` before any request.
 
-        One session (login ... logout in a ``finally``) reads the row
-        with ``GET {origin}/entity/Default/{version}/ItemWarehouse``
-        filtered on the item and the site — the REST contract
+        One session (login ... logout in a ``finally``) first
+        resolves the site: a site of digits only is a site number,
+        its code read from ``INSite`` — a number ``INSite`` does not
+        have, or a failed read, raises ``AcumaticaError`` naming the
+        number, and the number itself is never taken for a code —
+        while any other text is the warehouse code already, used
+        without a request. The session then reads the row with
+        ``GET {origin}/entity/Default/{version}/ItemWarehouse``
+        filtered on the item and that code — the REST contract
         endpoint the PurchaseOrder paths build (never the read-only
-        ``odatav4`` feed) — with ``$top=1``; an answer without the row
-        raises ``AcumaticaError`` naming the item and the site, and a
-        null ``ReorderPoint`` or ``MaxQty`` is 0.0 for the ``before``
-        state. When both values already equal the request (absolute
-        difference under 1e-6) it returns ``{"outcome":
-        "unchanged", "before", "after"}`` — ``after`` the ``before`` —
-        and sends no write. Otherwise it PUTs that same REST URL
-        twice: first the override flags (``OverrideReplenishmentSettings``,
+        ``odatav4`` feed) — with ``$top=1``; an answer without the
+        row raises ``AcumaticaError`` naming the item and the code,
+        and a null ``ReorderPoint`` or ``MaxQty`` is 0.0 for the
+        ``before`` state. When both values already equal the request
+        (absolute difference under 1e-6) it returns ``{"outcome":
+        "unchanged", "before", "after"}`` — ``after`` the ``before``
+        — and sends no write. Otherwise it PUTs that same REST URL
+        twice, both to the warehouse with that code: first the
+        override flags (``OverrideReplenishmentSettings``,
         ``OverrideReorderPoint`` and ``OverrideMaxQty`` all true, no
-        values), then the values (``ReorderPoint`` and ``MaxQty``, no
-        flags), every value wrapped as ``{"value": ...}``; it then
-        re-reads the row as ``after``. The read-back must carry both
-        requested values (same tolerance) and both override flags
-        enabled — only then does it return ``{"outcome": "written",
-        "before", "after"}``; any other read-back raises
-        ``AcumaticaWriteVerificationError`` naming the item, the site
-        and the field that did not take. A non-2xx on either request
-        is handled the way the existing write paths handle it.
+        values), then the values (``ReorderPoint`` and ``MaxQty``,
+        no flags), every value wrapped as ``{"value": ...}``; it
+        then re-reads the row as ``after``. The read-back must carry
+        both requested values (same tolerance) and both override
+        flags enabled — only then does it return ``{"outcome":
+        "written", "before", "after"}``; any other read-back raises
+        ``AcumaticaWriteVerificationError`` naming the item, the
+        code and the field that did not take. A non-2xx on either
+        request is handled the way the existing write paths handle
+        it.
         """
         if not _writes_enabled():
             raise AcumaticaWritesDisabledError(
@@ -1975,6 +2025,7 @@ class AcumaticaClient:
         )
         config = self._load_config()
         with self._session(config) as client:
+            site = self._warehouse_code(client, config, site)
             row = self._fetch_item_warehouse_row(client, config, item, site)
             before = self._item_warehouse_state(row, "the Acumatica ItemWarehouse read")
             if (

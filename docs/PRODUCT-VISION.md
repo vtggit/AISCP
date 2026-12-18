@@ -512,7 +512,9 @@ item-site. It covers BOTH ERPs (operator decision): Acumatica and Odoo.
   - **Acumatica:** the `ItemWarehouse` entity, whose `ReorderPoint` is the item-warehouse
     minimum. It takes two requests: one turns on the overrides, and a second sets the values.
     Values sent in the same request as the overrides are silently ignored (proven on the test
-    tenant, on both seasonal and non-seasonal items).
+    tenant, on both seasonal and non-seasonal items). The entity knows a warehouse by its
+    code, and the feed names a site by its number, so the code is looked up first; a site the
+    ERP does not know is a failure, and nothing is written.
   - **Odoo:** the product-warehouse reorder rule (`stock.warehouse.orderpoint` min and max). AIERP
     never creates a rule, and it refuses when there are several rules for the pair.
 - **Safeguards.**

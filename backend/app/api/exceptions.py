@@ -380,13 +380,19 @@ same as without the memo and the blocks.
 
 Every row also carries its first-seen date from the
 ``exception_first_seen`` table, read once per call and never written
-by the route: ``first_seen_on`` (the date the row's key was first
-captured, or null when the key has never been captured) and ``new``
-(true only when ``first_seen_on`` equals the response's ``as_of``),
-and ``counts`` carries ``new``, the number of returned rows whose
-``new`` is true.  A failure reading the table is caught: every row
-then reads ``first_seen_on`` null and ``new`` false, and the route
-still answers 200.
+by the route: ``first_seen_on`` (the earlier of the dates stored
+under the row's key and under its pair partner's key — the same ref,
+the other kind of the pair, of the two severity pairs
+``buffer_stocked_out``/``buffer_critical`` and
+``stockout_likely``/``stockout_at_risk`` — the one that is stored
+when there is one, null when neither key has a date: a row that
+changed severity keeps the day the condition behind it was first
+seen, under either kind) and ``new`` (true only when
+``first_seen_on`` equals the response's ``as_of``), and ``counts``
+carries ``new``, the number of returned rows whose ``new`` is true.
+A failure reading the table is caught: every row then reads
+``first_seen_on`` null and ``new`` false, and the route still
+answers 200.
 
 ``capture_exception_first_seen`` (the capture job, not a route)
 builds the current exceptions list through the very same code the
@@ -397,12 +403,18 @@ already has a date is left untouched, so a capture the same day
 inserts nothing.  It returns ``{"captured_on", "inserted"}``.
 
 Every row also carries the stored acknowledgement of its key, when
-there is one: ``acknowledged`` (true) plus ``acknowledged_by_name``,
-``acknowledged_at`` and ``snooze_until`` — all null or false while
-the key is unacknowledged.  A row snoozed until a date after the
-as-of date is left out of the rows and the counts unless the request
-passes ``include_snoozed=true``, and acknowledgements whose key no
-longer appears in the list are simply ignored.
+there is one: a row of a severity pair's lower kind whose own key
+carries none carries the acknowledgement stored under the pair's
+higher kind's key, the same ref — an improvement keeps its
+acknowledgement and its snooze — while a row of a higher kind never
+carries the lower kind's, so a row that got worse is listed again
+unacknowledged.  ``acknowledged`` (true) plus
+``acknowledged_by_name``, ``acknowledged_at`` and ``snooze_until``,
+all null or false while the key is unacknowledged.  A row snoozed
+until a date after the as-of date is left out of the rows and the
+counts unless the request passes ``include_snoozed=true``, and
+acknowledgements whose key no longer appears in the list are simply
+ignored.
 
 ``GET /api/exceptions`` takes ``include_proposal``, a boolean query
 parameter, false by default.  While it is false the answer is
@@ -457,9 +469,13 @@ row, 422 for an empty key, a NUL byte, a key that would not fit the
 stored column or a ``snooze_until`` in the past (against the current
 UTC date at request time, never the response as-of date), and 404
 when the key is not in the current exceptions list.
-``DELETE /api/exceptions/ack?key=…`` (admin only) removes the stored
-acknowledgement: 204, or 404 when no acknowledgement is stored for
-the key.  A non-admin write answers 403 and no token 401.
+``DELETE /api/exceptions/ack?key=…`` (admin only) removes the
+acknowledgement stored for the key and, when the key's kind is the
+lower one of a severity pair, the one stored for the pair's higher
+kind's key too, so the row is then unacknowledged: 204 when it
+removed either and 404 when there was neither — a key with a NUL
+byte answers 404 without touching the store.  A non-admin write
+answers 403 and no token 401.
 
 Every accepted PUT also appends one row to the append-only
 ``exception_ack_events`` table (one row per stored acknowledgement,
@@ -1235,6 +1251,22 @@ def _acked_rows() -> dict[str, dict]:
     return {row["key"]: row for row in rows}
 
 
+def _row_ack(key: str, acks: dict[str, dict]) -> dict | None:
+    """The acknowledgement the list shows for the row's key.
+
+    The acknowledgement stored under the key's own key, and when the
+    key carries none the one stored under the key's higher-severity
+    pair partner's key, if any: a row of the lower kind keeps the
+    acknowledgement of its worse day, and a row of a higher kind
+    never carries the lower kind's.
+    """
+    ack = acks.get(key)
+    if ack is not None:
+        return ack
+    higher = _higher_key(key)
+    return acks.get(higher) if higher is not None else None
+
+
 def _first_seen_rows() -> dict[str, date]:
     """The stored first-seen dates by key.
 
@@ -1250,6 +1282,27 @@ def _first_seen_rows() -> dict[str, date]:
             type(exc).__name__,
         )
         return {}
+
+
+def _row_first_seen(key: str, first_seen: dict[str, date]) -> date | None:
+    """The first-seen date the list shows for the row's key.
+
+    The earlier of the dates stored under the key's own key and under
+    the key's pair partner's key, the one that is stored when there
+    is one: a row that changed severity keeps the day the condition
+    was first seen, under either kind.  None when neither key has a
+    date.
+    """
+    own = first_seen.get(key)
+    other_key = _other_severity_key(key)
+    if other_key is None:
+        return own
+    other = first_seen.get(other_key)
+    if own is None:
+        return other
+    if other is None:
+        return own
+    return min(own, other)
 
 
 # The one-line words of the decision's action, in the words of
@@ -1272,6 +1325,48 @@ _PROPOSAL_KIND_ACTIONS = {
     "expedite_after_stockout": ("expedite",),
     "expedite_late": ("expedite",),
 }
+
+
+# The two kinds of a severity pair name one condition at two
+# severities: the lower kind's higher one.
+_SEVERITY_STEPS = {
+    "buffer_critical": "buffer_stocked_out",
+    "stockout_at_risk": "stockout_likely",
+}
+
+
+def _higher_key(key: str) -> str | None:
+    """The key's pair partner's key, up the pair.
+
+    The key with the same ref — the part of the key after its first
+    ``:`` — and the pair's higher kind, when the key's kind is the
+    lower one of a pair: None for a key whose kind is the higher of
+    its pair or a kind in no pair, and for a key with no ``:``.
+    """
+    kind, sep, ref = key.partition(":")
+    if not sep:
+        return None
+    higher = _SEVERITY_STEPS.get(kind)
+    return f"{higher}:{ref}" if higher is not None else None
+
+
+def _other_severity_key(key: str) -> str | None:
+    """The key's pair partner's key, up or down the pair.
+
+    The key with the same ref — the part of the key after its first
+    ``:`` — and the pair's other kind, whichever way the pair runs:
+    None for a kind in no pair and for a key with no ``:``.
+    """
+    kind, sep, ref = key.partition(":")
+    if not sep:
+        return None
+    higher = _SEVERITY_STEPS.get(kind)
+    if higher is not None:
+        return f"{higher}:{ref}"
+    for lower, up in _SEVERITY_STEPS.items():
+        if up == kind:
+            return f"{lower}:{ref}"
+    return None
 
 
 def _current_stockout_decisions() -> list[dict] | None:
@@ -1360,8 +1455,9 @@ def _ack_proposal(row: ExceptionRow) -> dict | None:
 
     The very rule the list runs, on the row with its first-seen date
     from the store: the first-seen dates read once through
-    ``_first_seen_rows()`` and the row's ``first_seen_on`` set from
-    them, the current stockout decisions read once through
+    ``_first_seen_rows()`` and the row's ``first_seen_on`` set
+    through ``_row_first_seen`` from them, the current stockout
+    decisions read once through
     ``_current_stockout_decisions()`` and mapped by ``(item_code,
     site_code)`` exactly as ``list_exceptions`` maps them (None when
     the read answers None), and ``_row_proposal`` the very rule the
@@ -1373,7 +1469,7 @@ def _ack_proposal(row: ExceptionRow) -> dict | None:
     try:
         first_seen = _first_seen_rows()
         with_first_seen = row.model_copy(
-            update={"first_seen_on": first_seen.get(row.key)}
+            update={"first_seen_on": _row_first_seen(row.key, first_seen)}
         )
         decisions = _current_stockout_decisions()
         by_item_site = (
@@ -1494,9 +1590,13 @@ def list_exceptions(
     registry defaults, never failing it on that account).
 
     Every row carries the stored acknowledgement of its key, when
-    there is one: ``acknowledged`` (true) plus
+    there is one: a row of a severity pair's lower kind whose own
+    key carries none carries the one stored under the pair's higher
+    kind's key, the same ref — an improvement keeps its
+    acknowledgement and its snooze — and a row of a higher kind
+    never carries the lower kind's.  ``acknowledged`` (true) plus
     ``acknowledged_by_name``, ``acknowledged_at`` and
-    ``snooze_until`` — all null or false while the key is
+    ``snooze_until``, all null or false while the key is
     unacknowledged.  A row snoozed until a date after the as-of date
     is left out of the rows and the counts unless the request passes
     ``include_snoozed=true``, and acknowledgements whose key no
@@ -1506,13 +1606,17 @@ def list_exceptions(
 
     Every row also carries its first-seen date from the
     ``exception_first_seen`` table, read once per call and never
-    written: ``first_seen_on`` (the date the key was first captured,
-    or null when it has never been captured) and ``new`` (true only
-    when ``first_seen_on`` equals the response's as-of date), and
-    ``counts`` carries ``new``, the number of returned rows whose
-    ``new`` is true.  A failure reading the table is caught: every
-    row then reads ``first_seen_on`` null and ``new`` false, and the
-    route still answers 200.
+    written: ``first_seen_on`` (the earlier of the dates stored
+    under the key and under its pair partner's key — the same ref,
+    the other kind of the pair — the one that is stored when there
+    is one, null when neither key has a date: a row that changed
+    severity keeps the day the condition behind it was first seen,
+    under either kind) and ``new`` (true only when ``first_seen_on``
+    equals the response's as-of date), and ``counts`` carries
+    ``new``, the number of returned rows whose ``new`` is true.  A
+    failure reading the table is caught: every row then reads
+    ``first_seen_on`` null and ``new`` false, and the route still
+    answers 200.
 
     While ``include_proposal`` is false (the default) the answer is
     exactly that, key for key: no row carries a ``proposal`` key and
@@ -1569,7 +1673,7 @@ def list_exceptions(
         first_seen = _first_seen_rows()
         returned: list[ExceptionRow] = []
         for row in rows:
-            ack = acks.get(row.key)
+            ack = _row_ack(row.key, acks)
             snoozed = (
                 ack is not None
                 and as_of is not None
@@ -1578,7 +1682,7 @@ def list_exceptions(
             )
             if snoozed and not include_snoozed:
                 continue
-            first_seen_on = first_seen.get(row.key)
+            first_seen_on = _row_first_seen(row.key, first_seen)
             answered = row.model_copy(
                 update={
                     "acknowledged": ack is not None,
@@ -1750,12 +1854,21 @@ def remove_acknowledgement(
 
     Admin only — the same ``require_role("admin")`` the planner
     decisions use: a non-admin write answers 403 and no token 401.
-    Answers 204 when the key's acknowledgement is removed and 404
-    when no acknowledgement is stored for the key — a key that is no
-    longer in the exceptions list keeps its acknowledgement until it
-    is removed.
+    Removes the acknowledgement stored under the key and, when the
+    key's kind is the lower one of a severity pair, the one stored
+    under the pair's higher kind's key too, so the row is then
+    unacknowledged: 204 when it removed either and 404 when there
+    was neither — a key with a NUL byte answers 404 without
+    touching the store, and a key that is no longer in the
+    exceptions list keeps its acknowledgement until it is removed.
     """
-    if "\x00" in key or not _exception_acks_repo.delete(key):
+    removed = False
+    if "\x00" not in key:
+        removed = _exception_acks_repo.delete(key)
+        higher = _higher_key(key)
+        if higher is not None:
+            removed = _exception_acks_repo.delete(higher) or removed
+    if not removed:
         raise HTTPException(
             status_code=404,
             detail="no acknowledgement stored for this key",

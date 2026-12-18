@@ -169,6 +169,9 @@ code is the authority for details.
   pressed filter chip or a new session opens at the top (#2039).
 - The Buffers screen's three sections' load errors now carry the server's message and include a Retry
   button that re-sends only that section's read (#2092).
+- The Buffers view now shows the shared empty state when nothing is designated, with a sentence for
+  admins and a different one for non-admins, and no link since the places to start are on the screen
+  (#2152).
 
 **Exceptions inbox**
 - One triage list of what needs attention (`GET /api/exceptions`), from DDMRP buffers,

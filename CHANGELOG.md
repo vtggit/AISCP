@@ -224,6 +224,9 @@ code is the authority for details.
   list (#2062).
 - The Exceptions screen's Open link now appends the row's item and site codes to a queue view that does
   not already name an item, so the Work queue selects that row when opened (#2153).
+- When an exception's severity kind changes, it keeps the day the condition was first seen, its
+  acknowledgement and snooze carry over when it improves, and when it gets worse they do not so it is
+  listed again unacknowledged (#2158).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

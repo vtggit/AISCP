@@ -217,6 +217,8 @@ code is the authority for details.
   plan's buffer read answer from one plan build (#1680).
 - The Exceptions view's load error now shows the server's message and a Retry button that re-reads the
   list (#2062).
+- The Exceptions screen's Open link now appends the row's item and site codes to a queue view that does
+  not already name an item, so the Work queue selects that row when opened (#2153).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

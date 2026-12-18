@@ -102,6 +102,9 @@ code is the authority for details.
   (#2106).
 - The projected-excess multiple as a numeric system setting (default 3, range 1–24), controlling when
   the Aggregate screen flags a month as projected excess (#2154).
+- The Aggregate screen now reads the projected-excess multiple from the setting on each activation,
+  using it to flag excess months and in the legend, and falling back to the default when the read fails
+  or the value is not a usable number (#2156).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

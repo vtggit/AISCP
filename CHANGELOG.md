@@ -881,6 +881,8 @@ code is the authority for details.
   to each view's root, so one view's stylesheet no longer restyles the other's elements (#2068).
 - The aggregate projection now counts a past-due open purchase line as promised on the start date when
   it is within 90 days, and drops a line promised more than 90 days before the start (#2155).
+- Acumatica parameter write-back now resolves a numeric site to its warehouse code via INSite before
+  any ItemWarehouse request, and fails if the site is not found (#2209).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

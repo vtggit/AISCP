@@ -630,7 +630,9 @@ The sidebar says when the feed last synced, and the header the date the data run
 
 Sign-in uses an OpenID Connect provider such as Keycloak, with the authorization-code flow
 and PKCE (`app/js/auth.js`). In development mode the screen asks for a development token
-instead. The design is specified in [docs/design/planner-screen.md](docs/design/planner-screen.md).
+instead. When a user-started call is refused with 401, the page first tries to renew the
+sign-in with the refresh token and, if that succeeds, retries the call once. The design is
+specified in [docs/design/planner-screen.md](docs/design/planner-screen.md).
 
 ## API surface
 

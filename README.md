@@ -201,6 +201,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason
   (`backend/app/forecast/signals.py`).
+- The aggregate projection counts in-flight transfers between sites as on-order supply: the
+  receiving site gains the units and the sending site loses them, with no unit cost or committed
+  spend, until the ERP reads it Released, Completed or Canceled
+  (`backend/app/aggregate/projection.py`).
 - The Demand view's demand signals section shows skeleton rows, with no text, and is marked busy
   while its read is in flight (`app/js/demand-signals.js`).
 - The Demand view's current overrides section shows skeleton rows, with no text, and is marked busy
@@ -223,6 +227,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/scenario/simulate.py`, `backend/app/api/scenarios.py`).
 - Aggregate projection: monthly projected demand, supply and on-hand by site, with the
   planned orders the recommended policy would place (`backend/app/aggregate/projection.py`).
+- In-flight transfers between sites count in the aggregate projection's supply as on-order
+  lines promised on the start date: the receiving site gains the units and the sending site
+  loses them, with no unit cost or committed spend, until the ERP reads the transfer
+  Released, Completed or Canceled (`backend/app/aggregate/projection.py`).
 - Projected excess: a month is flagged when its projected or planned on-hand is at least the
   `aggregate.projected_excess_multiple` setting (default 3, read from `GET /api/settings` once per
   activation) times its projected demand; the legend shows the multiple in force

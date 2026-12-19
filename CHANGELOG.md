@@ -288,6 +288,9 @@ code is the authority for details.
 - The Expedite view now shows the shared empty state (heading, sentence and a link to Releases) when
   no open purchase line is late or due after its item runs out, and the chip's note when the list has
   lines but none under the selected chip (#2149).
+- The aggregate projection now counts in-flight transfers between sites in its supply, with the
+  receiving site gaining units and the sending site losing them at zero unit cost and no committed
+  spend (#2164).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

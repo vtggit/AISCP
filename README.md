@@ -223,6 +223,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/scenario/simulate.py`, `backend/app/api/scenarios.py`).
 - Aggregate projection: monthly projected demand, supply and on-hand by site, with the
   planned orders the recommended policy would place (`backend/app/aggregate/projection.py`).
+- In-flight transfers between sites count in the aggregate projection's supply as on-order
+  lines promised on the start date: the receiving site gains the units and the sending site
+  loses them, with no unit cost or committed spend, until the ERP reads the transfer
+  Released, Completed or Canceled (`backend/app/aggregate/projection.py`).
 - Projected excess: a month is flagged when its projected or planned on-hand is at least the
   `aggregate.projected_excess_multiple` setting (default 3, read from `GET /api/settings` once per
   activation) times its projected demand; the legend shows the multiple in force

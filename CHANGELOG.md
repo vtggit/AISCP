@@ -797,6 +797,8 @@ code is the authority for details.
   Order plan (#2145).
 - The Aggregate view now shows the shared empty state when there is nothing to project, with a link to
   the Order plan (#2147).
+- The Aggregate and Scenario pages now scroll as one page with their control bars pinned at the top,
+  and the Guidance find field keeps its focus and caret when the list re-renders (#2236).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

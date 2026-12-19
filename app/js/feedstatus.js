@@ -47,9 +47,9 @@
   var REFRESH_MS = 10 * 60 * 1000; // ten minutes
   var STALE_MS = 36 * 60 * 60 * 1000; // 36 hours
   var PARTIAL_MS = 2 * 60 * 60 * 1000; // 2 hours
-  // A timestamped answer a background 401 found more than twelve
-  // hours old reads "unavailable" — the rule applies to a
-  // timestamped answer only, "Never synced" reads on indefinitely.
+  // How long a timestamped answer is shown on after background 401s,
+  // counted from the answer's arrival at the page, not from the sync
+  // it names. "Never synced" reads on indefinitely.
   var UNAVAILABLE_AFTER_MS = 12 * 60 * 60 * 1000; // 12 hours
   var UNAVAILABLE = 'Sync status unavailable';
 
@@ -58,6 +58,7 @@
   var timer = null; // the ten-minute interval, while signed in
   var sequence = 0; // request-sequence guard
   var lastStatus = null; // the last answer the labels drew
+  var lastStatusAt = 0; // when that answer arrived (ms)
   var lastStatusShown = false; // … and still what the labels show
 
   /* ------------------------------ formatting ------------------------- */
@@ -223,6 +224,7 @@
           return;
         }
         lastStatus = status;
+        lastStatusAt = Date.now();
         lastStatusShown = true;
         render(status);
       },
@@ -242,7 +244,7 @@
         ) {
           if (
             lastStatus.syncedAt !== null &&
-            Date.now() - lastStatus.syncedAt.getTime() > UNAVAILABLE_AFTER_MS
+            Date.now() - lastStatusAt >= UNAVAILABLE_AFTER_MS
           ) {
             lastStatusShown = false;
             renderUnavailable();

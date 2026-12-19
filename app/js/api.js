@@ -111,19 +111,29 @@
     return signedOut;
   }
 
-  // One fetch under the call's watchdog: a network failure reads
-  // "could not be reached", a fired limit reads "took too long".
-  function rawFetch(path, method, headers, body, watchdog) {
-    return global
-      .fetch(path, { method: method, headers: headers, body: body, signal: watchdog.signal })
-      .catch(function (networkError) {
-        if (watchdog.timedOut()) {
-          throw timeoutError();
-        }
-        var offline = new Error('The server could not be reached. Please try again.');
-        offline.network = true;
-        throw offline;
+  // One fetch under a time limit of its own: a network failure reads
+  // "could not be reached", a fired limit reads "took too long". The
+  // watchdog comes back with the response: it covers the body too, so
+  // the caller clears it.
+  async function timedFetch(path, method, headers, body, limitMs) {
+    var watchdog = startTimeout(limitMs);
+    try {
+      var response = await global.fetch(path, {
+        method: method,
+        headers: headers,
+        body: body,
+        signal: watchdog.signal,
       });
+      return { response: response, watchdog: watchdog };
+    } catch (networkError) {
+      watchdog.clear();
+      if (watchdog.timedOut()) {
+        throw timeoutError();
+      }
+      var offline = new Error('The server could not be reached. Please try again.');
+      offline.network = true;
+      throw offline;
+    }
   }
 
   // The one way a call goes out, request and download alike: the
@@ -138,8 +148,9 @@
   // that token and renews nothing. A renewal that answers false ends
   // as a signed-out 401; a renewal whose promise rejects rejects the
   // call with that error — the token stays, the unauthorized handler
-  // does not run.
-  async function sendWithRenewal(path, method, headers, body, background, watchdog) {
+  // does not run. Each of the two sends has the whole limitMs. The
+  // answer: the response and the watchdog of its send.
+  async function sendWithRenewal(path, method, headers, body, background, limitMs) {
     var attempt = 0;
     for (;;) {
       attempt += 1;
@@ -153,10 +164,11 @@
       if (token) {
         sentHeaders['Authorization'] = 'Bearer ' + token;
       }
-      var response = await rawFetch(path, method, sentHeaders, body, watchdog);
-      if (response.status !== 401) {
-        return response;
+      var sent = await timedFetch(path, method, sentHeaders, body, limitMs);
+      if (sent.response.status !== 401) {
+        return sent;
       }
+      sent.watchdog.clear();
       if (background) {
         throw silentUnauthorizedError();
       }
@@ -324,21 +336,16 @@
         headers[key] = source[key];
       }
     }
-    var watchdog = startTimeout(REQUEST_TIMEOUT_MS);
-    var response;
-    try {
-      response = await sendWithRenewal(
-        path,
-        options.method || 'GET',
-        headers,
-        options.body,
-        options.background === true,
-        watchdog
-      );
-    } catch (sendError) {
-      watchdog.clear();
-      throw sendError;
-    }
+    var sent = await sendWithRenewal(
+      path,
+      options.method || 'GET',
+      headers,
+      options.body,
+      options.background === true,
+      REQUEST_TIMEOUT_MS
+    );
+    var response = sent.response;
+    var watchdog = sent.watchdog;
 
     var payload = null;
     try {
@@ -380,14 +387,9 @@
   // read as a Blob and saved through a temporary <a download> click,
   // which is removed and whose object URL is revoked afterwards.
   async function download(path, filename) {
-    var watchdog = startTimeout(DOWNLOAD_TIMEOUT_MS);
-    var response;
-    try {
-      response = await sendWithRenewal(path, 'GET', {}, undefined, false, watchdog);
-    } catch (sendError) {
-      watchdog.clear();
-      throw sendError;
-    }
+    var sent = await sendWithRenewal(path, 'GET', {}, undefined, false, DOWNLOAD_TIMEOUT_MS);
+    var response = sent.response;
+    var watchdog = sent.watchdog;
 
     if (!response.ok) {
       var payload = null;

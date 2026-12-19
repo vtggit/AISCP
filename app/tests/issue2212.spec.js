@@ -150,12 +150,15 @@ async function mockApi(page) {
     tokenMode: 'ok',
     idpAuthMode: 'redirect',
     idpAuthHits: 0,
+    heldIdp: [],
     appOrigin: null,
     apiHits: [],
     tokenRequests: [],
     refreshOk: 0,
     saved: [],
-    feedSyncedAt: '2026-11-30T22:03:00Z',
+    // Thirteen hours before the page reads it: the twelve hours after
+    // which the line gives up count from the answer, not from the sync.
+    feedSyncedAt: '2026-11-30T10:03:00Z',
     feedDataThrough: '2026-11-30',
     heldApi: [],
     heldToken: [],
@@ -243,17 +246,24 @@ async function mockApi(page) {
   });
 
   // The IdP's sign-in page: it carries the PKCE round-trip back to
-  // the app (redirect), or it is just the sign-in page (page).
+  // the app (redirect), or it is just the sign-in page (page), at once
+  // or on the pass's release (wait).
   await page.route(/protocol\/openid-connect\/auth/, (route) => {
     ctrl.idpAuthHits += 1;
     const stateParam = new URL(route.request().url()).searchParams.get('state') || '';
-    if (ctrl.idpAuthMode === 'page') {
-      return route.fulfill({
+    const signInPage = () =>
+      route.fulfill({
         status: 200,
         contentType: 'text/html',
         body:
           '<!doctype html><html><body><h1 id="idp-signin">IdP sign-in</h1></body></html>',
       });
+    if (ctrl.idpAuthMode === 'wait') {
+      ctrl.heldIdp.push(signInPage);
+      return;
+    }
+    if (ctrl.idpAuthMode === 'page') {
+      return signInPage();
     }
     const backToApp =
       ctrl.appOrigin + '/?code=fake-pkce-code&state=' + encodeURIComponent(stateParam);
@@ -376,7 +386,7 @@ test('issue2212 freeform', async ({ page }) => {
   expect(ctrl.tokenRequests[0].client_id).toBe('aierp-app');
   // The first feed read after the sign-in is an ordinary call: the
   // fresh status, worded for the current time.
-  await expect(feedStatus).toHaveText('Synced today 22:03 UTC');
+  await expect(feedStatus).toHaveText('Synced today 10:03 UTC');
   await expect(asOf).toHaveText('Data through 2026-11-30');
   expect(pageErrors).toEqual([]);
 
@@ -527,7 +537,7 @@ test('issue2212 freeform', async ({ page }) => {
   expect(pageErrors).toEqual([]);
 
   /* ----------------------- nobody at the screen ------------------------ */
-  await expect(feedStatus).toHaveText('Synced today 22:03 UTC');
+  await expect(feedStatus).toHaveText('Synced today 10:03 UTC');
   await expect(asOf).toHaveText('Data through 2026-11-30');
   const refreshesD0 = ctrl.refreshOk;
   const idpHitsD0 = ctrl.idpAuthHits;
@@ -535,11 +545,11 @@ test('issue2212 freeform', async ({ page }) => {
   // Ten minutes: the timer's read is refused — a background call —
   // and both labels keep the last answer, worded for the current time.
   await page.clock.fastForward(10 * 60 * 1000);
-  await expect(feedStatus).toHaveText('Synced today 22:03 UTC');
+  await expect(feedStatus).toHaveText('Synced today 10:03 UTC');
   await expect(asOf).toHaveText('Data through 2026-11-30');
   // Five hours: on the next UTC day, still the last answer.
   await page.clock.fastForward(5 * 60 * 60 * 1000);
-  await expect(feedStatus).toHaveText('Synced yesterday 22:03 UTC');
+  await expect(feedStatus).toHaveText('Synced yesterday 10:03 UTC');
   await expect(asOf).toHaveText('Data through 2026-11-30');
   // Eight more hours: from twelve hours after the answer on they
   // read "Sync status unavailable".
@@ -623,11 +633,12 @@ test('issue2212 freeform', async ({ page }) => {
   }, REFRESH_TOKEN);
   expect(leaks).toEqual([]);
   // A provider that sends no new one (it has not since the code
-  // exchange) is asked with the old one the next time — and the time
-  // after that.
+  // exchange) is asked with the old one the next time. This time it
+  // sends a new one ...
   ctrl.validToken = null; // tok-6 runs out
   ctrl.nextToken = 'tok-7';
   ctrl.validToken = 'tok-7';
+  ctrl.sendRefresh = 'a-newer-refresh-token';
   expect(
     await page.evaluate(() =>
       window.Api.get('/api/drift').then(
@@ -639,19 +650,29 @@ test('issue2212 freeform', async ({ page }) => {
   expect(ctrl.tokenRequests[ctrl.tokenRequests.length - 1].refresh_token).toBe(
     REFRESH_TOKEN,
   );
+  // ... and is asked with that one from then on. Each of the two sends
+  // has the whole limit of five minutes: 200 seconds until the refusal
+  // and 200 more until the answer are no failure.
   ctrl.validToken = null; // tok-7 runs out
   ctrl.nextToken = 'tok-8';
   ctrl.validToken = 'tok-8';
-  expect(
-    await page.evaluate(() =>
-      window.Api.get('/api/drift').then(
-        () => 'ok',
-        (error) => 'err:' + error.message,
-      ),
+  ctrl.sendRefresh = null;
+  ctrl.holdApiPaths.add('/api/drift');
+  const slow = page.evaluate(() =>
+    window.Api.get('/api/drift').then(
+      () => 'ok',
+      (error) => 'err:' + error.message,
     ),
-  ).toBe('ok');
+  );
+  for (let send = 1; send <= 2; send += 1) {
+    await expect.poll(() => ctrl.heldApi.length, 'send ' + send).toBe(1);
+    await page.clock.fastForward(200 * 1000);
+    release(ctrl.heldApi);
+  }
+  expect(await slow).toBe('ok');
+  ctrl.holdApiPaths.delete('/api/drift');
   expect(ctrl.tokenRequests[ctrl.tokenRequests.length - 1].refresh_token).toBe(
-    REFRESH_TOKEN,
+    'a-newer-refresh-token',
   );
   expect(await tokenInStorage()).toBe('tok-8');
   expect(pageErrors).toEqual([]);
@@ -737,6 +758,37 @@ test('issue2212 freeform', async ({ page }) => {
   await expect(page.locator('#idp-signin')).toBeVisible();
   expect(hits('/api/recommendations/by-key', 'GET').slice(bykeyHitsG2)).toHaveLength(1);
   expect(refreshReqCount()).toBe(refreshReqsG2); // nothing to renew with
+  expect(pageErrors).toEqual([]);
+
+  // "Sign out" while a renewal is under way: the answer that comes
+  // after it stores no token. The provider's page waits meanwhile, so
+  // the app's page is still there to take the answer.
+  ctrl.idpAuthMode = 'redirect';
+  ctrl.nextToken = 'tok-12';
+  ctrl.validToken = 'tok-12';
+  ctrl.sendRefresh = REFRESH_TOKEN;
+  await page.goto('/#/queue');
+  await expect(page.locator('#app')).toBeVisible();
+  expect(await tokenInStorage()).toBe('tok-12');
+  ctrl.idpAuthMode = 'wait';
+  const late = await page.evaluate(async () => {
+    const send = window.fetch;
+    let answer = null;
+    window.fetch = (url, init) =>
+      String(url).endsWith('/token')
+        ? new Promise((resolve) => {
+            answer = () => resolve(new Response(JSON.stringify({ access_token: 'tok-13' })));
+          })
+        : send(url, init);
+    const renewal = window.Auth.renewSession();
+    document.getElementById('signout-button').click();
+    answer();
+    return { renewed: await renewal, token: window.Api.getToken() };
+  });
+  expect(late).toEqual({ renewed: false, token: null });
+  await expect.poll(() => ctrl.heldIdp.length).toBe(1);
+  release(ctrl.heldIdp);
+  await expect(page.locator('#idp-signin')).toBeVisible();
   expect(pageErrors).toEqual([]);
 
   /* ---------------- viewer pass: NON-ADMIN, full reload ---------------- */

@@ -343,9 +343,10 @@
   // about the session — no connection, another status, an answer
   // without such a token, no answer within 30 seconds — and rejects
   // with the "could not be reached" sentence, the stored sign-in
-  // untouched.
+  // untouched. An answer that comes after "Sign out" stores nothing.
   async function renewSession() {
-    if (!refreshToken) {
+    var used = refreshToken;
+    if (!used) {
       return false;
     }
     if (!config || typeof config.issuer !== 'string' || config.issuer === '') {
@@ -358,8 +359,9 @@
     var body = new URLSearchParams();
     body.set('grant_type', 'refresh_token');
     body.set('client_id', config.clientId);
-    body.set('refresh_token', refreshToken);
+    body.set('refresh_token', used);
     var response;
+    var payload = null;
     try {
       response = await global.fetch(config.issuer + '/protocol/openid-connect/token', {
         method: 'POST',
@@ -367,22 +369,21 @@
         body: body.toString(),
         signal: controller.signal,
       });
+      payload = await response.json().catch(function () {
+        return null; // no readable body: it says nothing about the session
+      });
     } catch (networkError) {
-      global.clearTimeout(timer);
       throw new Error('The identity provider could not be reached. Please try again.');
+    } finally {
+      global.clearTimeout(timer);
     }
-    global.clearTimeout(timer);
+    if (refreshToken !== used) {
+      return false; // signed out while the provider was answering
+    }
     // The session at the provider is over: forget the refresh token.
     if (response.status === 400 || response.status === 401 || response.status === 403) {
       refreshToken = null;
       return false;
-    }
-    var payload = null;
-    try {
-      payload = await response.json();
-    } catch (parseError) {
-      // An answer without a readable body says nothing about the
-      // session: fall through to the rejection.
     }
     if (
       response.ok &&

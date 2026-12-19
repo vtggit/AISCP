@@ -60,9 +60,10 @@
 //   * the table ([data-testid="scenario-table"]) lists one row per
 //     simulated item-site — item, site, baseline reorder-point units,
 //     scenario reorder-point units and the signed unit difference, in
-//     the order the response returns them — scrolling inside its own
-//     region; the view owns the full height and the document never
-//     scrolls;
+//     the order the response returns them — as high as its rows, up
+//     to ten rows, more scrolling inside its own region while the
+//     view scrolls as one under the pinned levers; the document
+//     never scrolls;
 //   * before any run an empty prompt invites the levers to be set and
 //     the scenario run; a 422 (an out-of-range lever) shows the
 //     server's message and leaves the levers editable; any other

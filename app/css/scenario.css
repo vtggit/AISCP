@@ -2,43 +2,68 @@
    Every colour, radius and step comes from the design tokens in
    tokens.css; never raw values. */
 
-/* The scenario view owns its full height: the levers form and the
-   summary keep their natural size, the item-site rows scroll inside
-   their own region, and the document never does. */
+/* The view owns its full height and scrolls as one, the document
+   never does: the levers pin at its top and the rest — the class
+   levels, the saved control and the run's answer at the height of
+   what they hold — scrolls under them; more item-site rows than the
+   region's ten-row cap scroll inside the region. */
 #view-scenario.is-active {
   display: flex;
   flex-direction: column;
   padding: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* A control the keyboard reaches stands below the pinned levers,
+     not under them: as high as the levers carry — their own top
+     padding, the one row of labelled fields, the bottom padding
+     that covers the gap. */
+  scroll-padding-top: calc(var(--space-5) + 13px + var(--space-1) + var(--target-min) + var(--space-4));
 }
 
 #view-scenario.is-active #scenario-root {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: none;
   gap: var(--space-4);
   width: 100%;
   max-width: 980px;
   margin: 0 auto;
-  padding: var(--space-5) var(--space-6);
+  /* The top space is the levers' own: a padding here would let the
+     rows show above them while they pin. */
+  padding: 0 var(--space-6) var(--space-6);
 }
 
 /* The levers form: one row of labelled fields and the run button; it
-   wraps instead of squeezing at narrow widths. */
+   wraps instead of squeezing at narrow widths. It pins at the top
+   of the view's scroll, above the table's own head, on the surface,
+   the way the Aggregate's controls do: it carries the column's top
+   padding itself and stands edge to edge across the column, and it
+   covers the gap below itself — a negative bottom margin takes the
+   column's gap away and the bottom padding stands in for it, so no
+   row shows above the levers or right below them. */
 .sc-levers {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3) var(--space-4);
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-4));
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  background: var(--color-surface);
 }
 
 .sc-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  flex: 1 1 180px;
+  /* The row's floor: wide enough for the labels and inputs to read,
+     low enough that all three levers and the run button keep to one
+     row down to 960px — the bar's height, and the view's
+     scroll-padding with it, is that one row. */
+  flex: 1 1 150px;
   min-width: 0;
 }
 
@@ -52,6 +77,10 @@
 }
 
 .sc-label {
+  /* One line of its own height: the levers' height — and the
+     view's scroll-padding with it — is the fixed calc the
+     levers' rule carries. */
+  line-height: 1;
   font-size: 13px;
   font-weight: 500;
   color: var(--color-ink-2);
@@ -112,8 +141,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  flex: 1;
-  min-height: 0;
+  flex: none;
 }
 
 /* The empty prompt before any run. */
@@ -209,18 +237,15 @@
   color: var(--color-ink-3);
 }
 
-/* The item-site table: the rows scroll inside their own region, the
-   column header stays put, and a wide code or figure clips with an
-   ellipsis instead of pushing the page sideways. */
+/* The item-site table: as high as its rows, up to ten rows of the
+   row token; more rows scroll inside the region, the column header
+   stays put, and a wide code or figure clips with an ellipsis
+   instead of pushing the view sideways. */
 .sc-table-region {
-  flex: 1;
-  min-height: 0;
-  /* A hard cap on top of the flex sizing: whatever the chain above
-     resolves to, the region is a bounded scroll box, so a long answer
-     scrolls inside it (and the document never does). At 1440x900 the
-     flex sizing stays below the cap, so the cap is invisible there;
-     the narrow media query below keeps its tighter 8-row cap. */
-  max-height: calc(var(--row-min) * 12);
+  flex: none;
+  /* The cap: ten rows of the row token; the narrower media query
+     below keeps its tighter eight-row cap. */
+  max-height: calc(var(--row-min) * 10);
   overflow-y: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
@@ -304,22 +329,19 @@
   color: var(--color-ink-3);
 }
 
-/* Narrow: the view scrolls as a whole, like the other narrow views
-   (the document still does not); the levers stack, the summary
-   collapses to one column, the table goes compact and keeps a bounded
-   scroll region of its own — nothing may push the page sideways. */
+/* Narrow: the view still scrolls as one (the document never does);
+   the levers stack and are too high to stay, so they scroll with
+   the rest and nothing stands pinned above a control the keyboard
+   reaches; the summary collapses to one column, the table goes
+   compact on its tighter eight-row cap — nothing may push the view
+   sideways. */
 @media (max-width: 900px) {
   #view-scenario.is-active {
-    overflow-y: auto;
+    scroll-padding-top: 0;
   }
 
   #view-scenario.is-active #scenario-root {
-    flex: none;
-    padding: var(--space-4);
-  }
-
-  .sc-status {
-    flex: none;
+    padding: 0 var(--space-4) var(--space-4);
   }
 
   .sc-table-region {
@@ -327,6 +349,9 @@
   }
 
   .sc-levers {
+    position: static;
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-4) var(--space-4) var(--space-4);
     flex-direction: column;
     align-items: stretch;
   }

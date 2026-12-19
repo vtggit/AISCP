@@ -590,7 +590,9 @@
   // The body region: skeleton while a fetch is out, the inline error
   // (with its Retry) on a failure, the empty state before any load or
   // on a load that returned no groups, and the grid otherwise — all
-  // inside the same bounded scroll box, so the view owns the height.
+  // at the height of what they hold, inside the column's one bounded
+  // scroll box: the region does not scroll down by itself, the view
+  // owns the height and the document never does.
   // While it holds the state, the region also carries the class
   // is-empty: the state is Shared.emptyStateHtml's, and its
   // fill-and-centre rules (app.css) reach it only when the region is

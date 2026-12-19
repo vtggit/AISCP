@@ -2,9 +2,10 @@
    Every colour, radius and step comes from the design tokens in
    tokens.css; never raw values. */
 
-/* The view owns its full height: the controls keep their natural
-   size, the group blocks scroll inside their own region, and the
-   document never does. */
+/* The view owns its full height and the document never scrolls: the
+   column below scrolls as one — the controls pinned at its top, the
+   legend, the panels and the site blocks at the height of what they
+   hold under them. */
 #view-aggregate.is-active {
   display: flex;
   flex-direction: column;
@@ -19,17 +20,39 @@
   min-height: 0;
   gap: var(--space-4);
   width: 100%;
-  padding: var(--space-5) var(--space-6);
+  /* The top space is the controls' own: a padding here would let
+     the rows show above them while they pin. */
+  padding: 0 var(--space-6) var(--space-6);
+  /* The column's one scroll: the controls and everything under
+     them move together; the document never does. */
+  overflow-y: auto;
+  /* A control the keyboard reaches stands below the pinned
+     controls, not under them: as high as the controls carry —
+     their own top padding, the one row of labelled fields, the
+     bottom padding that covers the gap. */
+  scroll-padding-top: calc(var(--space-5) + 13px + var(--space-1) + var(--target-min) + var(--space-4));
 }
 
 /* The controls: the months window, the units/dollars toggle and the
-   plan select, all disabled while a fetch is out. */
+   plan select, all disabled while a fetch is out. They pin at the
+   top of the column's scroll, above the tables' own heads, on the
+   surface. They carry the column's top padding themselves and stand
+   edge to edge across the column, and they cover the gap below
+   themselves: a negative bottom margin takes the column's gap away
+   and the bottom padding stands in for it, so no row shows above
+   the controls or right below them. */
 .ag-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-3) var(--space-4);
   flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-4));
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  background: var(--color-surface);
 }
 
 .ag-field {
@@ -41,6 +64,10 @@
 }
 
 .ag-label {
+  /* One line of its own height: the bar's height — and the
+     column's scroll-padding with it — is the fixed calc the
+     controls' rule carries. */
+  line-height: 1;
   font-size: 13px;
   font-weight: 500;
   color: var(--color-ink-2);
@@ -57,12 +84,12 @@
 }
 
 /* The body region: the skeleton, the error, the empty state and the
-   grid all live in the same bounded scroll box, so the view owns the
-   height and the document never scrolls. */
+   grid all stand at the height of what they hold, in the column's
+   one scroll — the region does not scroll down by itself, and a
+   wide table scrolls sideways inside its own wrap, never the page. */
 .ag-grid-region {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  flex: none;
+  overflow-x: auto;
   padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-card);
@@ -623,20 +650,21 @@
   overflow-wrap: anywhere;
 }
 
-/* Narrow: the controls stack and the view's padding tightens; the
-   grid region keeps its own bounded scroll, nothing may push the page
-   sideways. The stacked controls, the spend table and the notes can
-   outrun the viewport's height, so the root itself scrolls vertically
-   inside its own region (the document — and the horizontal axis —
-   never do), and the grid region keeps a usable floor instead of
-   being squeezed away by the flex column. */
+/* Narrow: the controls stack and the column's padding tightens.
+   The stacked controls are too high to stay, so they scroll with
+   the rest of the column (which scrolls as one at every width; the
+   document — and the horizontal axis — never do), and nothing
+   stands pinned above a control the keyboard reaches. */
 @media (max-width: 900px) {
   #view-aggregate.is-active #aggregate-root {
-    padding: var(--space-4);
-    overflow-y: auto;
+    padding: 0 var(--space-4) var(--space-4);
+    scroll-padding-top: 0;
   }
 
   .ag-controls {
+    position: static;
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+    padding: var(--space-4) var(--space-4) var(--space-4);
     flex-direction: column;
     align-items: stretch;
   }
@@ -647,7 +675,6 @@
 
   .ag-grid-region {
     padding: var(--space-3);
-    min-height: calc(var(--row-min) * 3);
   }
 
   .ag-group {

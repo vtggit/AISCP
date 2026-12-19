@@ -92,7 +92,12 @@
 // sections. When the hash carries a find value in its query string,
 // as in #/guidance?find=SHOP-D-2, the screen opens with that text,
 // URL-decoded, in the find input and already applied — the hash is
-// read the way app/js/queue.js reads its own query string.
+// read the way app/js/queue.js reads its own query string. A
+// keystroke's re-render leaves the typing where it is: before it
+// draws it asks whether the input held the focus and where the caret
+// stood, and gives the new input the focus and the same caret; a
+// redraw for any other reason leaves the focus where the user left
+// it.
 //
 // When the trimmed find text is a stamp no item of the answer carries
 // exactly, the stamp lookup's block
@@ -166,8 +171,7 @@
     data: null, // the newest successful answer
     loading: false, // a fetch is out
     error: null, // the newest failed load's line
-    find: '', // the find input's text, as typed
-    findFocused: false // the find input holds the focus
+    find: '' // the find input's text, as typed
   };
 
   // The request-sequence guard: only the newest fetch's answer renders.
@@ -665,15 +669,28 @@
     if (!rootEl) {
       return;
     }
+    // A keystroke re-renders the screen and rebuilds the find input:
+    // before it draws, ask whether the input holds the focus and
+    // where its caret stands — the new input takes the focus and the
+    // same caret; every other redraw leaves the focus where the user
+    // left it.
+    var heldFocus =
+      document.activeElement && document.activeElement.id === 'guidance-find-input'
+        ? document.activeElement
+        : null;
+    var caret =
+      heldFocus && typeof heldFocus.selectionStart === 'number'
+        ? heldFocus.selectionStart
+        : null;
     rootEl.innerHTML = shellHtml();
-    // A keystroke re-rendered the screen and rebuilt the find input:
-    // put the focus and the caret back where the user is typing.
-    if (state.findFocused) {
+    if (heldFocus) {
       var input = rootEl.querySelector('#guidance-find-input');
       if (input) {
         input.focus();
-        var length = input.value.length;
-        input.setSelectionRange(length, length);
+        if (caret !== null) {
+          var position = Math.min(caret, input.value.length);
+          input.setSelectionRange(position, position);
+        }
       }
     }
   }
@@ -944,17 +961,8 @@
       return;
     }
     state.find = typeof target.value === 'string' ? target.value : '';
-    state.findFocused = true;
     findChangedPanels(); // the find text changed: a panel reacts
     render();
-  }
-
-  function onRootBlur(event) {
-    var target = event.target;
-    if (!target || target.getAttribute('data-testid') !== 'guidance-find') {
-      return;
-    }
-    state.findFocused = false;
   }
 
   /* ------------------------------ activation --------------------------- */
@@ -1010,7 +1018,6 @@
     state.loading = false;
     state.error = null;
     state.find = ''; // sign-out clears the find text
-    state.findFocused = false;
     render();
   }
 
@@ -1031,7 +1038,6 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
-    rootEl.addEventListener('blur', onRootBlur, true);
     attachPanels();
     render();
 

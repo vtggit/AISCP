@@ -292,7 +292,14 @@
       global.Auth.retrySignIn();
     });
 
-    // A 401 on any API call means signed out: back to the sign-in flow.
+    // A 401 on an API call first renews the sign-in — the refresh
+    // token the code exchange gave — and the call goes out once more
+    // with the new token; only without a refresh, with a refusal, or
+    // when the retry is refused too does it mean signed out: back to
+    // the sign-in flow.
+    global.Api.setRenewalHandler(function () {
+      return global.Auth.renewSession();
+    });
     global.Api.setUnauthorizedHandler(function (reason) {
       global.Auth.startSignIn(reason);
     });

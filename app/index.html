@@ -9,15 +9,16 @@
 <link rel="stylesheet" href="css/queue.css">
 <link rel="stylesheet" href="css/demand.css">
 <!-- Critical layout for the Scenario view, inlined so the contract
-     "the item-site rows scroll inside their own region and the
-     document never does" holds even before the external sheet applies
-     (or if it is unavailable): a hard, token-derived cap makes the
-     table region a bounded scroll box. css/scenario.css restates the
-     same cap and adds the full styling; being later, its rules win,
-     including the tighter 8-row cap at narrow widths. -->
+     "the item-site table stands as high as its rows, up to ten rows,
+     and the view scrolls as one under the pinned levers" holds even
+     before the external sheet applies (or if it is unavailable): a
+     hard, token-derived cap keeps the table region a bounded scroll
+     box. css/scenario.css restates the same cap and adds the full
+     styling; being later, its rules win, including the tighter
+     8-row cap at narrow widths. -->
 <style>
   .sc-table-region {
-    max-height: calc(var(--row-min) * 12);
+    max-height: calc(var(--row-min) * 10);
     overflow-y: auto;
   }
 </style>

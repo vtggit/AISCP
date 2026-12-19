@@ -311,7 +311,6 @@ const SNAPSHOT = () => {
           scrollTop: sp.scrollTop,
           scrollHeight: sp.scrollHeight,
           clientHeight: sp.clientHeight,
-          paddingTop: parseFloat(getComputedStyle(sp).paddingTop),
         }
       : null,
     pairs,
@@ -398,8 +397,7 @@ test('issue2224 freeform', async ({ page }) => {
     // table is under it, so the wheel scrolls the column — not a
     // table region — and brings "Save minimum" into the window,
     // uncovered, while the page header has not moved and the bar
-    // pins at the top of the column's scroll (its top padding
-    // above it included).
+    // pins at the very top of the column: no row shows above it.
     const before = await p.evaluate(SNAPSHOT);
     const pointerX = before.view.left + 2;
     const pointerY = before.view.top + before.view.height / 2;
@@ -428,11 +426,29 @@ test('issue2224 freeform', async ({ page }) => {
     expect(after, '"Save minimum" never stood whole in the window').not.toBeNull();
     expect(after.header.top).toBeCloseTo(before.header.top, 1);
     expect(after.header.left).toBeCloseTo(before.header.left, 1);
-    // The column scrolled, and the bar pinned at the top of the
-    // column's scroll — the top of its content, its top padding
-    // above it — while the page header stayed put.
+    // The column scrolled, and the bar pinned at its very top, while
+    // the page header stayed put. The bar covers the gap below the
+    // select as well.
     expect(after.sp.scrollTop).toBeGreaterThan(0);
-    expect(after.bar.top).toBeCloseTo(after.spRect.top + after.sp.paddingTop, 1);
+    expect(after.bar.top).toBeCloseTo(after.spRect.top, 1);
+    const select = await p.locator('.sp-bar select').evaluate((node) => node.getBoundingClientRect().bottom);
+    expect(after.bar.bottom - select).toBeGreaterThanOrEqual(12);
+
+    // --- the keyboard reaches a control that stands under the bar --
+    const toggle = p.locator('[data-testid="suppliers-risk-items-toggle"]').first();
+    const fromBar = () =>
+      toggle.evaluate(
+        (node) =>
+          node.getBoundingClientRect().top -
+          document.querySelector('.sp-bar').getBoundingClientRect().bottom,
+      );
+    await toggle.evaluate((node) => {
+      const column = node.closest('.sp');
+      column.scrollTop += node.getBoundingClientRect().top - column.getBoundingClientRect().top - 20;
+    });
+    expect(await fromBar()).toBeLessThan(0);
+    await toggle.focus();
+    await expect.poll(fromBar, 'the focused control stands below the bar').toBeGreaterThanOrEqual(0);
 
     // --- save a minimum: the request names the pair ----------------
     const chosen = SUPPLIERS[2];

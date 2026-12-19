@@ -32,16 +32,29 @@
   min-width: 0;
   gap: var(--space-4);
   width: 100%;
-  padding: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
   overflow-y: auto;
+  /* A control that the keyboard reaches stands below the bar, not
+     under it. */
+  scroll-padding-top: calc(var(--space-3) + var(--target-min) + var(--space-4));
+}
+
+/* What stands first, the bar or the skeleton, carries the space at
+   the top: a padding of the column would let the rows show above the
+   bar. */
+#view-suppliers.is-active #suppliers-root > .sp > :first-child {
+  padding-top: var(--space-3);
 }
 
 /* The bar: the window label and select on the left; it pins at the
-   top of the column's scroll, over the sections beneath it. */
+   top of the column's scroll, over the sections beneath it. It covers
+   the gap below itself too, so no row touches the select. */
 .sp-bar {
   position: sticky;
   top: 0;
   z-index: 2;
+  margin-bottom: calc(-1 * var(--space-4));
+  padding-bottom: var(--space-4);
   display: flex;
   align-items: center;
   gap: var(--space-3);

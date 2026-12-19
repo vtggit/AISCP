@@ -11,9 +11,13 @@
 // then every ten minutes while it stays signed in (a MutationObserver
 // on the shell's hidden attribute is the sign-in signal, so every
 // sign-in path — development token card or production PKCE — is
-// covered). A request-sequence guard keeps an old, slow answer from
-// painting over a newer one. Every value from the answer is inserted
-// as text (textContent / setAttribute), never as markup.
+// covered). The first read after the sign-in is an ordinary call; the
+// timer's reads are background calls — a 401 to one renews nothing,
+// signs no one out, and leaves the token where it is, so a page
+// nobody touches keeps its place without keeping the session at the
+// provider alive. A request-sequence guard keeps an old, slow answer
+// from painting over a newer one. Every value from the answer is
+// inserted as text (textContent / setAttribute), never as markup.
 //
 // Label rules (all instants compared in UTC):
 //   * fresh (synced_at within 36 hours) — "Synced <when> UTC" where
@@ -27,7 +31,13 @@
 //   * a stale label's title names the newest and oldest table sync
 //     times;
 //   * a failed or malformed answer — "Sync status unavailable" in
-//     both places, never a stale guess.
+//     both places, never a stale guess;
+//   * a 401 to a background read — both labels keep the last answer,
+//     worded for the current time ("Synced today 07:03 UTC" reads
+//     "Synced yesterday 07:03 UTC" on the next day): a "Never
+//     synced" answer keeps reading so indefinitely, a timestamped
+//     one until twelve hours after that answer, then "Sync status
+//     unavailable".
 // The header shows "Data through <data_through>", or "No history
 // yet" when data_through is null.
 (function (global) {
@@ -37,12 +47,18 @@
   var REFRESH_MS = 10 * 60 * 1000; // ten minutes
   var STALE_MS = 36 * 60 * 60 * 1000; // 36 hours
   var PARTIAL_MS = 2 * 60 * 60 * 1000; // 2 hours
+  // A timestamped answer a background 401 found more than twelve
+  // hours old reads "unavailable" — the rule applies to a
+  // timestamped answer only, "Never synced" reads on indefinitely.
+  var UNAVAILABLE_AFTER_MS = 12 * 60 * 60 * 1000; // 12 hours
   var UNAVAILABLE = 'Sync status unavailable';
 
   var label = null; // sidebar <p class="feed-status">
   var asOf = null; // header <p class="as-of">
   var timer = null; // the ten-minute interval, while signed in
   var sequence = 0; // request-sequence guard
+  var lastStatus = null; // the last answer the labels drew
+  var lastStatusShown = false; // … and still what the labels show
 
   /* ------------------------------ formatting ------------------------- */
 
@@ -188,35 +204,68 @@
 
   /* ------------------------------ scheduling ------------------------- */
 
-  function fetchStatus() {
+  // One read. The first read after the sign-in is an ordinary call;
+  // the timer's reads are background calls — a 401 to one rejects
+  // with `unauthorized` and renews nothing.
+  function fetchStatus(background) {
     sequence += 1;
     var mine = sequence;
-    global.Api.get(STATUS_PATH).then(
+    global.Api.get(STATUS_PATH, background ? { background: true } : undefined).then(
       function (payload) {
         if (mine !== sequence) {
           return; // a newer request owns the labels now
         }
         var status = parseStatus(payload);
         if (status === null) {
+          lastStatus = null;
+          lastStatusShown = false;
           renderUnavailable();
           return;
         }
+        lastStatus = status;
+        lastStatusShown = true;
         render(status);
       },
-      function () {
+      function (error) {
         if (mine !== sequence) {
           return;
         }
+        // A 401 to a background read keeps the last answer, worded
+        // for now: "Never synced" indefinitely, a timestamped one
+        // until twelve hours after that answer.
+        if (
+          background &&
+          error &&
+          error.unauthorized === true &&
+          lastStatusShown &&
+          lastStatus !== null
+        ) {
+          if (
+            lastStatus.syncedAt !== null &&
+            Date.now() - lastStatus.syncedAt.getTime() > UNAVAILABLE_AFTER_MS
+          ) {
+            lastStatusShown = false;
+            renderUnavailable();
+            return;
+          }
+          render(lastStatus);
+          return;
+        }
+        lastStatus = null;
+        lastStatusShown = false;
         renderUnavailable();
       }
     );
   }
 
-  // One fetch now, then every ten minutes while the shell is up.
+  // One ordinary fetch now, then a background fetch every ten
+  // minutes while the shell is up.
   function start() {
     stop();
-    fetchStatus();
-    timer = global.setInterval(fetchStatus, REFRESH_MS);
+    fetchStatus(false);
+    timer = global.setInterval(function () {
+      fetchStatus(true);
+    }, REFRESH_MS);
   }
 
   function stop() {

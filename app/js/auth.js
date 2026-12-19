@@ -13,6 +13,19 @@
 //     context. On return, a matching code + state is exchanged at
 //     /protocol/openid-connect/token and the access token stored in
 //     sessionStorage; a mismatched state is refused with a visible error.
+//     When the exchange's answer carries a refresh token, it is kept
+//     in this module's variable — no storage, cookie, URL or log line
+//     holds it — for Auth.renewSession() to renew the sign-in after a
+//     401: the refresh token is sent to the provider's token endpoint
+//     (grant_type=refresh_token, client_id, refresh_token), and an
+//     answer whose access_token is a non-empty text stores the token
+//     and gives true; 400, 401 or 403 say the session at the provider
+//     is over — the refresh token is forgotten and the promise gives
+//     false; without a refresh token it gives false at once. Anything
+//     else — no connection, another status, an answer without such a
+//     token, no answer within 30 seconds — says nothing about the
+//     session and rejects with "The identity provider could not be
+//     reached. Please try again.", the sign-in untouched.
 //
 // The URL fragment is only ever a view route (#/overview, #/queue, #/log,
 // each with an optional query string) — it is never a delivery path for a
@@ -30,11 +43,20 @@
   var ME_PATH = '/api/auth/me';
   var STATE_KEY = 'aierp_oauth_state';
   var VERIFIER_KEY = 'aierp_pkce_verifier';
+  // How long the renewal may wait for the provider's answer before it
+  // says nothing about the session and rejects.
+  var REFRESH_TIMEOUT_MS = 30000;
 
   var config = null;
   var user = null;
   var bootstrapped = false;
   var redirecting = false;
+  // The refresh token the code exchange's answer carried: this
+  // variable only — no storage, cookie, URL or log line holds it. A
+  // later answer carrying a new one takes its place; an answer with
+  // none leaves the old one. Sign out, and a refusal of the renewal
+  // (400, 401, 403), forget it.
+  var refreshToken = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -300,9 +322,84 @@
     }
 
     Api.setToken(payload.access_token);
+    // The refresh token for later renewals, when the answer carries
+    // one; an answer with none leaves whatever was held.
+    if (typeof payload.refresh_token === 'string' && payload.refresh_token !== '') {
+      refreshToken = payload.refresh_token;
+    }
     // Remove the one-time code from the address bar.
     global.history.replaceState(null, '', global.location.pathname + global.location.hash);
     return true;
+  }
+
+  /* ----------------------------- renewal ----------------------------- */
+
+  // Renew the sign-in with the refresh token: POST grant_type=
+  // refresh_token, client_id and the refresh token to the provider's
+  // token endpoint. Resolves true once the answer's access_token — a
+  // non-empty text — is stored, false when there is no refresh token
+  // to send or the provider says the session is over (400, 401, 403:
+  // the refresh token is forgotten). Any other outcome says nothing
+  // about the session — no connection, another status, an answer
+  // without such a token, no answer within 30 seconds — and rejects
+  // with the "could not be reached" sentence, the stored sign-in
+  // untouched.
+  async function renewSession() {
+    if (!refreshToken) {
+      return false;
+    }
+    if (!config || typeof config.issuer !== 'string' || config.issuer === '') {
+      throw new Error('The identity provider could not be reached. Please try again.');
+    }
+    var controller = new global.AbortController();
+    var timer = global.setTimeout(function () {
+      controller.abort();
+    }, REFRESH_TIMEOUT_MS);
+    var body = new URLSearchParams();
+    body.set('grant_type', 'refresh_token');
+    body.set('client_id', config.clientId);
+    body.set('refresh_token', refreshToken);
+    var response;
+    try {
+      response = await global.fetch(config.issuer + '/protocol/openid-connect/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+        signal: controller.signal,
+      });
+    } catch (networkError) {
+      global.clearTimeout(timer);
+      throw new Error('The identity provider could not be reached. Please try again.');
+    }
+    global.clearTimeout(timer);
+    // The session at the provider is over: forget the refresh token.
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      refreshToken = null;
+      return false;
+    }
+    var payload = null;
+    try {
+      payload = await response.json();
+    } catch (parseError) {
+      // An answer without a readable body says nothing about the
+      // session: fall through to the rejection.
+    }
+    if (
+      response.ok &&
+      payload &&
+      typeof payload === 'object' &&
+      typeof payload.access_token === 'string' &&
+      payload.access_token !== ''
+    ) {
+      Api.setToken(payload.access_token);
+      // A later answer carrying a new refresh token takes its place;
+      // an answer with none leaves the old one.
+      if (typeof payload.refresh_token === 'string' && payload.refresh_token !== '') {
+        refreshToken = payload.refresh_token;
+      }
+      return true;
+    }
+    throw new Error('The identity provider could not be reached. Please try again.');
   }
 
   /* --------------------------- signed-in check ----------------------- */
@@ -403,6 +500,7 @@
 
   function signOut() {
     user = null;
+    refreshToken = null;
     Api.setToken(null);
     startSignIn();
   }
@@ -432,6 +530,7 @@
   global.Auth = {
     bootstrap: bootstrap,
     signIn: signIn,
+    renewSession: renewSession,
     signOut: signOut,
     startSignIn: startSignIn,
     retrySignIn: retrySignIn,

@@ -1,9 +1,22 @@
 // AIERP planner screen — the single HTTP layer.
 //
-// Every /api/* call in the app goes through Api.get / Api.request:
-// the signed-in user's bearer token is attached automatically, and a
-// 401 means "signed out" — the token is cleared and the sign-in flow
-// restarts (the handler is installed by the shell, see auth.js/app.js).
+// Every /api/* call in the app goes through Api.get / Api.request /
+// Api.download, which send their calls one shared way: the signed-in
+// user's bearer token is attached automatically, and after a 401 the
+// sign-in is renewed through the renewal handler (Api.setRenewalHandler,
+// installed by the shell beside the unauthorized handler, see
+// auth.js/app.js) and the call goes out once more with the new token
+// — the same method, headers and body; no call goes out more than
+// twice, and concurrent 401s share the one in-flight renewal. A call
+// whose token another call has already replaced finds the new one
+// stored and renews nothing. Only without a handler, when the renewal
+// gives false, or when the retry is refused too does a 401 mean
+// "signed out" — the token is cleared and the sign-in flow restarts
+// (the unauthorized handler). A renewal whose promise rejects rejects
+// the call with that error: the token stays, the unauthorized handler
+// does not run. A call with background: true (a timer's read) renews
+// nothing after a 401: it rejects with `unauthorized` and does nothing
+// else — no renewal, no sign-in, and the token stays.
 // A failed answer rejects with an Error whose message is the detail
 // as text: a string as it is, a validation list as <field>:
 // <message> entries, an object's message, anything else as its JSON.
@@ -39,6 +52,131 @@
 
   function setUnauthorizedHandler(handler) {
     onUnauthorized = typeof handler === 'function' ? handler : null;
+  }
+
+  // The renewal handler: renews the sign-in and answers a promise —
+  // true once a new token is stored, false when there is none to be
+  // had. Installed by the shell (see app.js); without one a 401 means
+  // "signed out" exactly as before the renewal existed.
+  var onRenewal = null;
+
+  function setRenewalHandler(handler) {
+    onRenewal = typeof handler === 'function' ? handler : null;
+  }
+
+  // The one in-flight renewal: concurrent 401s share the call to the
+  // renewal handler, and each waits on its answer before retrying —
+  // a refusal that arrives after the renewal has settled finds the
+  // new token stored and renews nothing.
+  var refreshPromise = null;
+
+  function beginRenewal() {
+    if (refreshPromise === null) {
+      refreshPromise = Promise.resolve()
+        .then(function () {
+          return onRenewal();
+        })
+        .then(
+          function (result) {
+            refreshPromise = null;
+            return result;
+          },
+          function (error) {
+            refreshPromise = null;
+            throw error;
+          }
+        );
+    }
+    return refreshPromise;
+  }
+
+  // The "signed out" ending of a 401 that found nothing to renew
+  // with: the token is cleared, the unauthorized handler runs, and
+  // the caller rejects with the error carrying `unauthorized`.
+  function signedOutError() {
+    setToken(null);
+    if (onUnauthorized) {
+      onUnauthorized('unauthorized');
+    }
+    var signedOut = new Error('Signed out.');
+    signedOut.unauthorized = true;
+    return signedOut;
+  }
+
+  // The same ending without the sign-out: a background call's 401
+  // rejects with `unauthorized` and nothing else — the token stays.
+  function silentUnauthorizedError() {
+    var signedOut = new Error('Signed out.');
+    signedOut.unauthorized = true;
+    return signedOut;
+  }
+
+  // One fetch under the call's watchdog: a network failure reads
+  // "could not be reached", a fired limit reads "took too long".
+  function rawFetch(path, method, headers, body, watchdog) {
+    return global
+      .fetch(path, { method: method, headers: headers, body: body, signal: watchdog.signal })
+      .catch(function (networkError) {
+        if (watchdog.timedOut()) {
+          throw timeoutError();
+        }
+        var offline = new Error('The server could not be reached. Please try again.');
+        offline.network = true;
+        throw offline;
+      });
+  }
+
+  // The one way a call goes out, request and download alike: the
+  // stored bearer token is attached, and after a 401 the sign-in is
+  // renewed and the call goes out once more — the same method,
+  // headers and body, the renewed token attached. A call goes out at
+  // most twice. A background call (a timer's read) ends at its first
+  // 401 with nothing but the `unauthorized` rejection: no renewal, no
+  // sign-in, the token stays. Without a renewal handler every 401
+  // ends that way too. When the stored token is no longer the refused
+  // one, another call has renewed the sign-in already: the call uses
+  // that token and renews nothing. A renewal that answers false ends
+  // as a signed-out 401; a renewal whose promise rejects rejects the
+  // call with that error — the token stays, the unauthorized handler
+  // does not run.
+  async function sendWithRenewal(path, method, headers, body, background, watchdog) {
+    var attempt = 0;
+    for (;;) {
+      attempt += 1;
+      var sentHeaders = {};
+      for (var key in headers) {
+        if (Object.prototype.hasOwnProperty.call(headers, key)) {
+          sentHeaders[key] = headers[key];
+        }
+      }
+      var token = getToken();
+      if (token) {
+        sentHeaders['Authorization'] = 'Bearer ' + token;
+      }
+      var response = await rawFetch(path, method, sentHeaders, body, watchdog);
+      if (response.status !== 401) {
+        return response;
+      }
+      if (background) {
+        throw silentUnauthorizedError();
+      }
+      if (attempt > 1 || typeof onRenewal !== 'function') {
+        throw signedOutError();
+      }
+      var stored = getToken();
+      if (stored && stored !== token) {
+        continue; // another call renewed the sign-in: use that token
+      }
+      var renewed;
+      try {
+        renewed = await beginRenewal();
+      } catch (renewalError) {
+        throw renewalError; // the token stays, the handler does not run
+      }
+      if (renewed !== true) {
+        throw signedOutError();
+      }
+    }
   }
 
   // The request parts pydantic's loc arrays open with — never the
@@ -177,6 +315,8 @@
 
   async function request(path, options) {
     options = options || {};
+    // background: true marks a timer's read: after a 401 it rejects
+    // with `unauthorized` and renews nothing.
     var headers = {};
     var source = options.headers || {};
     for (var key in source) {
@@ -184,40 +324,20 @@
         headers[key] = source[key];
       }
     }
-    var token = getToken();
-    if (token) {
-      headers['Authorization'] = 'Bearer ' + token;
-    }
-
     var watchdog = startTimeout(REQUEST_TIMEOUT_MS);
-
     var response;
     try {
-      response = await global.fetch(path, {
-        method: options.method || 'GET',
-        headers: headers,
-        body: options.body,
-        signal: watchdog.signal,
-      });
-    } catch (networkError) {
+      response = await sendWithRenewal(
+        path,
+        options.method || 'GET',
+        headers,
+        options.body,
+        options.background === true,
+        watchdog
+      );
+    } catch (sendError) {
       watchdog.clear();
-      if (watchdog.timedOut()) {
-        throw timeoutError();
-      }
-      var offline = new Error('The server could not be reached. Please try again.');
-      offline.network = true;
-      throw offline;
-    }
-
-    if (response.status === 401) {
-      watchdog.clear();
-      setToken(null);
-      if (onUnauthorized) {
-        onUnauthorized('unauthorized');
-      }
-      var signedOut = new Error('Signed out.');
-      signedOut.unauthorized = true;
-      throw signedOut;
+      throw sendError;
     }
 
     var payload = null;
@@ -245,52 +365,28 @@
     return payload;
   }
 
-  function get(path) {
-    return request(path);
+  function get(path, options) {
+    return request(path, options);
   }
 
   // Download a file the API serves (e.g. a CSV export): the same bearer
-  // token as request, and a 401 means the same "signed out" — the token
-  // is cleared, the unauthorized handler runs, and the promise rejects
+  // token as request, sent the same shared way: after a 401 the
+  // sign-in is renewed and the call goes out once more with the new
+  // token, and only then — or without a renewal, or when the retry is
+  // refused too — does a 401 mean the same "signed out": the token is
+  // cleared, the unauthorized handler runs, and the promise rejects
   // with `unauthorized` set. Any other non-ok response rejects with an
   // Error whose `status` is the response status. On success the body is
   // read as a Blob and saved through a temporary <a download> click,
   // which is removed and whose object URL is revoked afterwards.
   async function download(path, filename) {
-    var headers = {};
-    var token = getToken();
-    if (token) {
-      headers['Authorization'] = 'Bearer ' + token;
-    }
-
     var watchdog = startTimeout(DOWNLOAD_TIMEOUT_MS);
-
     var response;
     try {
-      response = await global.fetch(path, {
-        method: 'GET',
-        headers: headers,
-        signal: watchdog.signal,
-      });
-    } catch (networkError) {
+      response = await sendWithRenewal(path, 'GET', {}, undefined, false, watchdog);
+    } catch (sendError) {
       watchdog.clear();
-      if (watchdog.timedOut()) {
-        throw timeoutError();
-      }
-      var offline = new Error('The server could not be reached. Please try again.');
-      offline.network = true;
-      throw offline;
-    }
-
-    if (response.status === 401) {
-      watchdog.clear();
-      setToken(null);
-      if (onUnauthorized) {
-        onUnauthorized('unauthorized');
-      }
-      var signedOut = new Error('Signed out.');
-      signedOut.unauthorized = true;
-      throw signedOut;
+      throw sendError;
     }
 
     if (!response.ok) {
@@ -339,6 +435,7 @@
     getToken: getToken,
     setToken: setToken,
     setUnauthorizedHandler: setUnauthorizedHandler,
+    setRenewalHandler: setRenewalHandler,
     get: get,
     request: request,
     download: download,

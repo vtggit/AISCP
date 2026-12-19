@@ -888,6 +888,12 @@ code is the authority for details.
   it is within 90 days, and drops a line promised more than 90 days before the start (#2155).
 - Acumatica parameter write-back now resolves a numeric site to its warehouse code via INSite before
   any ItemWarehouse request, and fails if the site is not found (#2209).
+- The Suppliers screen now shows all five of its sections in a single scrolling column with the window
+  select pinned at the top, and the first table's region is as high as its rows up to eight, with a
+  longer table scrolling inside it (#2224).
+- A second click from a double-click or a quick tap on a phone no longer fires a different button or
+  link than the one the first click pressed, so a confirmation is not accidentally sent by the second
+  tap (#2233).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

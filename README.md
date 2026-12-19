@@ -424,6 +424,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   suppliers list in the Order minimums form show a load-error line, with the read's own
   message when there is one and a Retry button that re-reads that data
   (`app/js/suppliers.js`, `app/js/suppliers-minimums.js`).
+- The Suppliers screen shows all five sections in one scrolling column, with the window select
+  pinned at the top and the performance table scrolling inside its region.
 
 ### Several ERPs
 

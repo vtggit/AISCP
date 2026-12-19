@@ -96,6 +96,77 @@
     return '#/' + (viewFromHash() || DEFAULT_VIEW);
   }
 
+  // A fast second tap of one double tap on a phone fires the control
+  // the first tap just brought up — the Confirm that replaced the
+  // button pressed — so one tap sends what the tap was only asking
+  // about. Browsers count a mouse repeat in event.detail, but a
+  // phone reports 1 for every tap and an older one does not say what
+  // pressed, so the second tap is recognised by time and place
+  // instead: a non-mouse click within FOLLOW_WINDOW_MS of the last
+  // counted click and no more than FOLLOW_DISTANCE_PX from it,
+  // across and down. This capture-phase listener on document, ahead
+  // of every screen's, drops a following click — a repeat the browser
+  // already counted (detail above 1) or such a close non-mouse click
+  // — unless it hit the very button or link that click pressed, or no
+  // control at all. Keyboard and script clicks (no detail) pass, and
+  // are not remembered.
+  var FOLLOW_WINDOW_MS = 500;
+  var FOLLOW_DISTANCE_PX = 40;
+
+  // The last click that did not follow another: the button or link it
+  // pressed (null: none), when it pressed (its timeStamp) and where
+  // (its client coordinates). A following click renews when, so a run
+  // of quick taps stays one run; the place and the control keep
+  // pointing at the click the run followed.
+  var lastOwnClick = null;
+
+  // The button or link the click pressed: the nearest button or a in
+  // the click's target's ancestry, or null. A button drawn anew is
+  // another element, as is one that stands where only text stood, so
+  // the rule compares elements, never their looks.
+  function pressedControlOf(event) {
+    return event.target && typeof event.target.closest === 'function'
+      ? event.target.closest('button, a')
+      : null;
+  }
+
+  // The rule, run for every click before any screen hears it: the
+  // following click is dropped unless it hit no control, or the
+  // very button or link the remembered click pressed.
+  function onFollowingClick(event) {
+    var detail = event.detail;
+    if (!detail) {
+      return; // a keyboard or script click: it passes and is not remembered
+    }
+    var pressed = pressedControlOf(event);
+    var follows = false;
+    if (lastOwnClick !== null) {
+      var elapsed = event.timeStamp - lastOwnClick.when;
+      follows =
+        detail > 1 ||
+        (event.pointerType !== 'mouse' &&
+          elapsed >= 0 &&
+          elapsed < FOLLOW_WINDOW_MS &&
+          Math.abs(event.clientX - lastOwnClick.x) < FOLLOW_DISTANCE_PX &&
+          Math.abs(event.clientY - lastOwnClick.y) < FOLLOW_DISTANCE_PX);
+    }
+    if (!follows) {
+      lastOwnClick = {
+        el: pressed,
+        when: event.timeStamp,
+        x: event.clientX,
+        y: event.clientY,
+      };
+      return;
+    }
+    lastOwnClick.when = event.timeStamp; // the run goes on from this click
+    if (pressed === null || pressed === lastOwnClick.el) {
+      return; // it hit no control, or the very one remembered
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   // The nav scrolls inside the sidebar: keep the active button in view.
   function revealCurrentButton() {
     var app = document.getElementById('app');
@@ -203,6 +274,10 @@
   }
 
   function init() {
+    // The following-click rule, before any screen's listener: it must
+    // see every click first, or the screens would hear the second tap.
+    document.addEventListener('click', onFollowingClick, true);
+
     var navButtons = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < navButtons.length; i++) {
       (function (button) {

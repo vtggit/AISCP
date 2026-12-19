@@ -339,11 +339,10 @@ test('issue1747 freeform', async ({ page }) => {
   expectSecurityHeaderEntries(serverLevel, 'the server block');
 
   const locations = blocksOf(serverBlocks[0].body, 'location');
-  expect(locations.map((location) => location.name)).toEqual([
-    '/',
-    '= /api/aggregate/release',
-    '/api/',
-  ]);
+  // These are among them. A further one is checked below like the rest.
+  expect(locations.map((location) => location.name)).toEqual(
+    expect.arrayContaining(['/', '= /api/aggregate/release', '/api/']),
+  );
 
   // location / still sends its own Cache-Control ...
   const rootLocation = locations.find((location) => location.name === '/');

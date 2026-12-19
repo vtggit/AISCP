@@ -201,10 +201,6 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   window, added on top of the forecast and counted in the reorder point and the aggregate
   projection. Signals are append-only; a withdrawal is a new row with a reason
   (`backend/app/forecast/signals.py`).
-- The aggregate projection counts in-flight transfers between sites as on-order supply: the
-  receiving site gains the units and the sending site loses them, with no unit cost or committed
-  spend, until the ERP reads it Released, Completed or Canceled
-  (`backend/app/aggregate/projection.py`).
 - The Demand view's demand signals section shows skeleton rows, with no text, and is marked busy
   while its read is in flight (`app/js/demand-signals.js`).
 - The Demand view's current overrides section shows skeleton rows, with no text, and is marked busy

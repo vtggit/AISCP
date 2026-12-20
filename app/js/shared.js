@@ -3,7 +3,8 @@
 // Shared.isFiniteNumber, Shared.wholeNumber,
 // Shared.parsedWholeNumber, Shared.moneyLabel,
 // Shared.parsedMoneyLabel, Shared.isAdmin,
-// Shared.loadErrorText and Shared.emptyStateHtml.
+// Shared.loadErrorText, Shared.emptyStateHtml,
+// Shared.erpLabel and Shared.erpSourceIndex.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -95,6 +96,26 @@
 // level, testid }, read as {} when it is missing, and every value
 // goes through Shared.esc, so markup in any of them — title, text,
 // link.href, link.label and testid — shows as text.
+//
+// Shared.erpLabel is the display name of an ERP source code: it
+// answers "Acumatica" for acumatica, "Odoo" for odoo, and
+// otherwise the code itself — the reading the ERP tags and the ERP
+// filters share, so the two known spellings live in exactly one
+// place.
+//
+// Shared.erpSourceIndex indexes the answer of GET /api/erp-sources
+// for the views that tag their rows by source: it answers
+// {sources, sourceOf}, or null when the payload is not an object —
+// an array included — or when the payload's sources name fewer
+// than two ERPs. sources holds one {code, label} for each entry of
+// the payload's sources whose source_system is a non-empty string,
+// in the payload's order, the label Shared.erpLabel of the code;
+// a malformed entry is skipped. sourceOf(itemCode, siteCode)
+// answers that item-site's source code, or null when the
+// payload's item_sites does not list it or lists it without a
+// source; a malformed item-site entry is skipped, and a call with
+// a non-string or empty argument answers null. No payload makes it
+// throw.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -217,5 +238,77 @@
         '</a>';
     }
     return html + '</div>';
+  };
+
+  global.Shared.erpLabel = function (code) {
+    if (code === 'acumatica') {
+      return 'Acumatica';
+    }
+    if (code === 'odoo') {
+      return 'Odoo';
+    }
+    return code;
+  };
+
+  global.Shared.erpSourceIndex = function (payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return null;
+    }
+    var entries = Array.isArray(payload.sources) ? payload.sources : [];
+    var sources = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        continue; // a malformed entry is skipped, never a throw
+      }
+      var code = Shared.nonEmptyString(entry.source_system);
+      if (code === null) {
+        continue; // no source named: the entry feeds nothing
+      }
+      sources.push({ code: code, label: Shared.erpLabel(code) });
+    }
+    if (sources.length < 2) {
+      return null; // one ERP or none: the view reads as without the answer
+    }
+    // The key of an item-site pair: each part first escapes its
+    // backslashes and its NULs before the two join on a raw NUL, so
+    // a code that carries either character can never run into the
+    // other part's key — two different pairs never share a key.
+    function sourceKey(item, site) {
+      function part(text) {
+        return text.replace(/\\/g, '\\\\').replace(/\u0000/g, '\\0');
+      }
+      return part(item) + '\u0000' + part(site);
+    }
+    var byItemSite = {};
+    var sites = Array.isArray(payload.item_sites) ? payload.item_sites : [];
+    for (var j = 0; j < sites.length; j++) {
+      var site = sites[j];
+      if (!site || typeof site !== 'object' || Array.isArray(site)) {
+        continue; // a malformed entry is skipped, never a throw
+      }
+      var item = Shared.nonEmptyString(site.item_code);
+      var siteCode = Shared.nonEmptyString(site.site_code);
+      if (item === null || siteCode === null) {
+        continue; // no usable pair: the entry lists nothing
+      }
+      byItemSite[sourceKey(item, siteCode)] =
+        Shared.nonEmptyString(site.source_system);
+    }
+    return {
+      sources: sources,
+      sourceOf: function (itemCode, siteCode) {
+        var item = Shared.nonEmptyString(itemCode);
+        var site = Shared.nonEmptyString(siteCode);
+        if (item === null || site === null) {
+          return null;
+        }
+        var key = sourceKey(item, site);
+        if (!Object.prototype.hasOwnProperty.call(byItemSite, key)) {
+          return null;
+        }
+        return byItemSite[key];
+      },
+    };
   };
 })(window);

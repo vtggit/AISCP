@@ -216,6 +216,10 @@ below is an instance setting with this value, not a constant buried in code.
 - **Effect.** Stock position = on hand + the counted open supply; P(stockout) and expected
   units short use the position instead of on hand alone. Each row names the counted supply
   (units and the latest promised date) instead of "open purchase orders not included".
+- **Run-out date (decided by Claude under delegation, 2026-12-18).** An order extends the
+  run-out date only when it arrives in time; a line expected later comes too late, and an
+  overdue line counts once it is received; Expedite lists a line as "after stockout"
+  against that date, so a line that earlier arrivals already cover is not chased.
 - **Evidence.** On the reference ERP's demo data all 20 open purchase lines are service lines
   or a 2015 blanket order, so the at-risk list is unchanged there (30 at risk, 10 likely). The
   rules exist for a live ERP, where open replenishment orders are routine and a list that

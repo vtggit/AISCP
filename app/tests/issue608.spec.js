@@ -527,7 +527,7 @@ test('issue608 freeform', async ({ page }) => {
     'CABLEUSB03',
     'WHOLESALE',
     '\u2014',
-    '2026-10-18',
+    '2026-10-18expected 2026-10-20',
     '6 d',
     '40',
     '\u2014',

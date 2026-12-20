@@ -228,6 +228,9 @@ code is the authority for details.
   acknowledgement and snooze carry over when it improves, and when it gets worse they do not so it is
   listed again unacknowledged (#2158).
 - A failed release, transfer or push names the later one that reached the ERP (#2169).
+- Each exception row now shows which ERP it comes from as a tag, and the toolbar carries an ERP filter
+  that shows only the rows from the chosen ERP, combining with the Signal filter and "New only"
+  (#2170).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

@@ -381,6 +381,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When a row has an Open link, it opens the row's screen; for a Work queue view without an item
   parameter, the link adds the row's percent-encoded item and site codes, when both are
   non-empty, so the queue selects the row.
+- While the newest `GET /api/erp-sources` answer names two or more ERPs, rows whose item and
+  site codes are both non-empty and whose item-site is listed with a source show the ERP's
+  label after the codes, and the toolbar's ERP filter narrows the list client-side with the
+  Signal filter and "New only"; otherwise the screen shows no tag or filter.
 - When the list read fails or answers something that is not a list of rows, the screen shows
   a load-error block in place of the table, with the couldn't-load line, the read's message
   when there is one, and a Retry button that re-reads the list.
@@ -573,8 +577,9 @@ views are:
   today's exceptions, this week's supply plan, how often forecast overrides follow the proposed
   corrections, and the decisions that need attention, largest money first.
 - **Exceptions**: the triage list across every planning signal, with the answer under each
-  row's detail when the item-site has already answered it, and acknowledge and snooze for an
-  admin.
+  row's detail when the item-site has already answered it, a row's ERP tag when its
+  item-site has a source, an ERP filter when there is more than one ERP, and acknowledge
+  and snooze for an admin.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
   downloads, and the Odoo draft purchase order action. A queue whose lists are more than

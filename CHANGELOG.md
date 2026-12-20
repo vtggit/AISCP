@@ -237,6 +237,8 @@ code is the authority for details.
 - Each exception row now shows which ERP it comes from as a tag, and the toolbar carries an ERP filter
   that shows only the rows from the chosen ERP, combining with the Signal filter and "New only"
   (#2170).
+- The Exceptions screen now keeps its scroll position and keyboard focus when it re-renders the same
+  list, starting at the top when the list changes (#2175).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

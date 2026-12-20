@@ -404,6 +404,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Overview's Exceptions today card shows for how many of those acknowledgements AISCP had
   proposed the answer, as a count and a percentage, or that none are measured yet. A failed
   read leaves that line out (`app/js/overview-exceptions.js`).
+- When the list redraws, the table keeps its scroll position while the list's filters stay the
+  same and returns keyboard focus to the control or row that had it, without scrolling, unless
+  the user has moved it elsewhere.
 
 ### Suppliers
 
@@ -582,7 +585,9 @@ views are:
 - **Exceptions**: the triage list across every planning signal, with the answer under each
   row's detail when the item-site has already answered it, a row's ERP tag when its
   item-site has a source, an ERP filter when there is more than one ERP, and acknowledge
-  and snooze for an admin.
+  and snooze for an admin. A redraw keeps the table's scroll position for the same list
+  filters, starts it at the top for another set, and restores the focused control,
+  including a text field's caret, or a row, without scrolling.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
   downloads, and the Odoo draft purchase order action. A queue whose lists are more than

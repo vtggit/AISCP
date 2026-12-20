@@ -295,6 +295,9 @@ code is the authority for details.
 - The aggregate projection now counts in-flight transfers between sites in its supply, with the
   receiving site gaining units and the sending site losing them at zero unit cost and no committed
   spend (#2164).
+- The Expedite table's Promised cell now shows the expected date from the supplier's average lead time
+  beneath the promised date when the promise is the ERP default, the date lateness is counted from
+  (#2171).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

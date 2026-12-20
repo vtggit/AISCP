@@ -415,6 +415,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The expedite screen shows an empty state with an Open Releases link when no open purchase line is
   late or due after its item runs out, and the selected chip's note when the list has lines but none
   under that chip (`app/js/expedite.js`).
+- The expedite screen's Promised cell shows an expected date beneath the promised date when the
+  promise is the ERP default and the answer carries an expected date; the note is the date lateness
+  is counted from (`app/js/expedite.js`).
 - A risk rating per supplier (High, Medium or Low) from late deliveries, variable lead times
   and sole sourcing, with the thresholds as settings
   (`backend/app/recommend/supplier_risk.py`).

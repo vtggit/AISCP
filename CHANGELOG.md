@@ -108,6 +108,9 @@ code is the authority for details.
 - The Work queue's Stockout risk remedy now reads "Expedite: approve order <order_nbr> from <supplier>
   in the ERP, <units> units." for an expedite whose order number is present but whose line number is
   missing, the order being released with no line to name (#2173).
+- The Work queue's Stockout risk remedy now names the oldest released order still waiting for approval
+  in the ERP when no open expedite line is available, showing the order's number, supplier and units,
+  and noting when more orders of the item wait at the same site (#2174).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

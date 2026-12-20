@@ -139,6 +139,28 @@
 // ([data-testid="exceptions-retry"]) that re-reads the list. Every
 // API value is inserted through the DOM APIs as text, never through
 // innerHTML. Sign-out resets the view to its first-load state.
+//
+// Every redraw of the view goes through the Shared.placeKeeper
+// helper (app/js/shared.js) bound to the view's root and its
+// .ex-scroll table region: the rebuild replaces the root's
+// contents, and the helper then puts two things back. The table
+// region's scroll height comes back while the listKey stays the
+// same and starts at the region's top with another; the listKey is
+// "Show snoozed", "New only", the Signal and the ERP filter in one
+// value, and null without an answer. The keyboard focus goes back
+// to the control that held it — found by its tag, its id, its
+// name, its data-* attributes and the data-row of the row it stands
+// in, a text field with its caret — or, when the row is still
+// drawn but no longer has that control, to the row itself, given a
+// tabindex of -1, or, when the row is gone, to the row now in its
+// place, or the last one when the list got shorter; the fallback
+// always lands on a row, never on one of its controls, so a second
+// press of Enter cannot act on it. Each table row carries the
+// exception's key in its data-row attribute. While a skeleton or
+// the load-error block stands in for the table, or while the
+// control is disabled, the height and the focus wait for the next
+// redraw that draws the list; a focus the user has moved to another
+// control in the meantime stays there.
 (function (global) {
   'use strict';
 
@@ -224,12 +246,33 @@
   var actionGen = 0;
 
   var rootEl = null;
+  var keeper = null; // Shared.placeKeeper on rootEl and .ex-scroll
 
   /* ------------------------------ helpers ------------------------------ */
 
   var isFiniteNumber = window.Shared.isFiniteNumber;
 
   var nonEmptyString = window.Shared.nonEmptyString;
+
+  // The key of what the table shows: "Show snoozed", "New only",
+  // the Signal and the ERP filter in one value, null without an
+  // answer. While it stays the same across a redraw the table
+  // region keeps its scroll height; with another it starts at its
+  // top.
+  function listKey() {
+    if (!state.answer) {
+      return null;
+    }
+    return (
+      (state.showSnoozed ? '1' : '0') +
+      '\u0000' +
+      (state.newOnly ? '1' : '0') +
+      '\u0000' +
+      state.kindFilter +
+      '\u0000' +
+      state.erpFilter
+    );
+  }
 
   function pad2(n) {
     return (n < 10 ? '0' : '') + n;
@@ -766,14 +809,22 @@
 
   /* ------------------------------ rendering ---------------------------- */
 
+  // Every redraw goes through the place keeper: it runs the rebuild
+  // of the root's contents and then puts back the .ex-scroll's
+  // scroll height and the keyboard focus, keyed by listKey.
   function render() {
-    if (!rootEl) {
+    if (!rootEl || !keeper) {
       return;
     }
-    while (rootEl.firstChild) {
-      rootEl.removeChild(rootEl.firstChild);
-    }
-    rootEl.appendChild(shell());
+    keeper(
+      function () {
+        while (rootEl.firstChild) {
+          rootEl.removeChild(rootEl.firstChild);
+        }
+        rootEl.appendChild(shell());
+      },
+      listKey()
+    );
   }
 
   function shell() {
@@ -1057,7 +1108,11 @@
   }
 
   function rowEl(row) {
-    var tr = el('tr', 'ex-row', null, { 'data-testid': 'exceptions-row' });
+    var key = nonEmptyString(row.key) || '';
+    var tr = el('tr', 'ex-row', null, {
+      'data-testid': 'exceptions-row',
+      'data-row': key,
+    });
 
     var severity =
       row.severity === null || row.severity === undefined
@@ -1127,7 +1182,6 @@
 
     if (state.isAdmin) {
       var actionsCell = el('td', 'ex-actions');
-      var key = nonEmptyString(row.key) || '';
       if (row.acknowledged !== true) {
         actionsCell.appendChild(
           el(
@@ -1219,6 +1273,7 @@
     if (!rootEl) {
       return;
     }
+    keeper = window.Shared.placeKeeper(rootEl, '.ex-scroll');
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
     render();

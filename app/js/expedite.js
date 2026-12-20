@@ -18,11 +18,12 @@
 // with the item_code beneath it in the secondary ink token; just the
 // code when there is no description), Site, Supplier (the name, with
 // the vendor code beneath it in the secondary ink token; the vendor
-// code without a name; the supplier code without either — followed by
-// "· <n>% on time" when the answer carries a supplier_on_time_rate,
-// below 80% in the risk colour tokens),
-// Promised, Late ("<n> d" when days_late is set, else
-// empty), Open units and Value (whole dollars with separators, an
+// code without a name; the supplier code without either — followed
+// by "· <n>% on time" when the answer carries a
+// supplier_on_time_rate, below 80% in the risk colour tokens),
+// Promised (the date, an em dash without one), Late ("<n> d" when
+// days_late is set, else empty), Open units and Value (whole
+// dollars with separators, an
 // em dash when the value is null), Cover ("<n> d", else an em dash),
 // Stockout on (the date, else an em dash — when "after_stockout" is
 // in the line's reasons it gets a leading ▼ marker and the risk
@@ -30,6 +31,20 @@
 // per reason). Below the table, when the answer's stale_excluded is
 // above 0, a note says how many lines promised more than 90 days ago
 // are not shown.
+//
+// The Promised cell's expected note: a line whose promise is the
+// ERP default — promise_is_default exactly true, never a truthy
+// lookalike — and whose expected_on is a non-empty string keeps
+// its promised date (an em dash without one) and gets a span after
+// it (class ex-promised-expected,
+// [data-testid="expedite-expected"]) reading "expected
+// <expected_on>": the date days_late counts from. The note sits on
+// its own line beneath the date, in the secondary ink token
+// --color-ink-2, and carries the Releases screen's tooltip — "The
+// promised date is the ERP default; expected from the supplier's
+// average lead time". A supplier's own promise, a
+// promise_is_default that is not exactly true, and a line without
+// an expected_on all keep the date alone, exactly as before.
 //
 // The supplier risk badge (issue #1071): every load of the screen
 // sends one GET /api/supplier-risk beside the GET /api/expedite
@@ -164,6 +179,13 @@
   // The thing the failed read's line names; Shared.loadErrorText
   // writes the line itself.
   var LOAD_WHAT = 'the expedite list';
+
+  // The tooltip of the Promised cell's expected note: the promise
+  // is the ERP default, so the note shows the date expected from
+  // the supplier's average lead time — the date days_late counts
+  // from. The same wording the Releases screen uses.
+  var EXPECTED_NOTE_TITLE =
+    'The promised date is the ERP default; expected from the supplier\'s average lead time';
 
   // The on-time rate below this gets the risk colour tokens.
   var RISK_RATE = 0.8;
@@ -761,6 +783,27 @@
     );
   }
 
+  // The Promised cell: the promised date (an em dash without one)
+  // on one line. When the promise is the ERP default —
+  // promise_is_default exactly true, never a truthy lookalike —
+  // and the answer carries a non-empty expected_on, a note
+  // beneath reads "expected <expected_on>", the date days_late
+  // counts from; every other combination renders the date alone,
+  // exactly as before.
+  function promisedHtml(line) {
+    var html = esc(nonEmptyString(line.promised_on) || EM_DASH);
+    var expectedOn = nonEmptyString(line.expected_on);
+    if (line.promise_is_default === true && expectedOn !== null) {
+      html +=
+        '<span class="ex-promised-expected" data-testid="expedite-expected" title="' +
+        esc(EXPECTED_NOTE_TITLE) + '">' +
+        'expected ' +
+        esc(expectedOn) +
+        '</span>';
+    }
+    return html;
+  }
+
   function lineHtml(line, id) {
     var reasons = Array.isArray(line.reasons) ? line.reasons : [];
     var badges = [];
@@ -780,7 +823,7 @@
       '<td class="ex-cell-item">' + itemHtml(line) + '</td>' +
       '<td class="ex-cell-site">' + esc(nonEmptyString(line.site_code) || EM_DASH) + '</td>' +
       '<td class="ex-cell-supplier">' + supplierHtml(line) + '</td>' +
-      '<td class="ex-cell-promised">' + esc(nonEmptyString(line.promised_on) || EM_DASH) + '</td>' +
+      '<td class="ex-cell-promised">' + promisedHtml(line) + '</td>' +
       '<td class="ex-cell-late">' + esc(lateText(line.days_late)) + '</td>' +
       '<td class="ex-cell-units">' + esc(wholeNumber(line.open_units)) + '</td>' +
       '<td class="ex-cell-value">' + esc(wholeDollars(line.open_value)) + '</td>' +

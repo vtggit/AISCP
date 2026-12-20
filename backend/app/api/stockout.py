@@ -16,6 +16,7 @@ from app.recommend.expedite import expedite_list
 from app.recommend.export import stockout_csv
 from app.recommend.reorder import recommendations_memo
 from app.recommend.stockout import stockout_ranked
+from app.recommend.waiting_orders import waiting_orders
 from app.repositories.settings_postgres_repository import SettingsPostgresRepository
 from app.repositories.stockout_decisions_postgres_repository import (
     StockoutDecisionPostgresRepository,
@@ -85,8 +86,13 @@ class StockoutRemedy(BaseModel):
     transfer suggestion's ``from_site`` (``units`` its ``quantity``);
     or the order plan line's ``order_by`` and its group's
     ``supplier_code`` and ``name`` (``units`` the line's ``quantity``).
-    Every key that does not apply to the kind is null, and ``reason``
-    is the one line of text for why the remedy fits the row.
+    An expedite remedy with an ``order_nbr`` and no ``line_nbr`` is
+    instead a released order that still waits for approval in the
+    ERP: the order's ``supplier_code``, ``supplier_name`` and
+    ``units``, with ``order_type``, ``expected_on`` and ``line_nbr``
+    null.  Every key that does not apply to the kind is null, and
+    ``reason`` is the one line of text for why the remedy fits the
+    row.
     """
 
     kind: Literal["expedite", "transfer", "raise_order"]
@@ -233,14 +239,20 @@ def _remedy_reads(page_as_of: date) -> dict[str, tuple[dict | None, bool]]:
     """The three remedy reads, each exactly once.
 
     ``expedite_list`` with no as-of, so it keeps its own default
-    (today), the way the exceptions inbox reads it; the transfer
-    suggestions and the 7-day order plan at the rows' as-of.  A read
-    that raises is recorded as failed (its payload None) so the route
-    still answers 200 with every row it returns.
+    (today), the way the exceptions inbox reads it, with the released
+    orders that still wait for approval in the ERP
+    (``waiting_orders``) under the answer's ``waiting`` key; the
+    transfer suggestions and the 7-day order plan at the rows' as-of.
+    A read that raises — the expedite list or the waiting orders —
+    is recorded as failed (its payload None) so the route still
+    answers 200 with every row it returns.
     """
     reads: dict[str, tuple[dict | None, bool]] = {}
     for kind, read in (
-        ("expedite", lambda: expedite_list()),
+        (
+            "expedite",
+            lambda: {**expedite_list(), "waiting": waiting_orders()},
+        ),
         ("transfer", lambda: build_transfer_suggestions(page_as_of)),
         ("raise_order", lambda: build_supply_plan(_PLAN_HORIZON_DAYS, page_as_of)),
     ):
@@ -254,7 +266,9 @@ def _remedy_reads(page_as_of: date) -> dict[str, tuple[dict | None, bool]]:
 def _expedite_remedy(row: dict, answer: dict) -> dict | None:
     """The row's expedite candidate: the first line of the expedite
     list, in the list's own order, of the row's item-site whose order
-    number and line number are both present."""
+    number and line number are both present — or, without one, the
+    oldest of the released orders that still wait for approval in the
+    ERP at the row's item-site."""
     for line in answer["lines"]:
         if (
             line["item_code"] != row["item_code"]
@@ -285,6 +299,31 @@ def _expedite_remedy(row: dict, answer: dict) -> dict | None:
             "supplier_name": line.get("supplier_name"),
             "order_by": None,
             "units": line["open_units"],
+            "reason": reason,
+        }
+    orders = (answer.get("waiting") or {}).get((row["item_code"], row["site_code"]))
+    if orders:
+        order = orders[0]
+        reason = (
+            f"Released {order['released_on'].isoformat()} and still "
+            "waiting for approval in the ERP, so no supplier has it yet."
+        )
+        others = len(orders) - 1
+        if others == 1:
+            reason += " 1 more released order for this item waits here too."
+        elif others > 1:
+            reason += f" {others} more released orders for this item wait here too."
+        return {
+            "kind": "expedite",
+            "order_type": None,
+            "order_nbr": order["order_nbr"],
+            "line_nbr": None,
+            "expected_on": None,
+            "from_site": None,
+            "supplier_code": order["supplier_code"],
+            "supplier_name": order["supplier_name"],
+            "order_by": None,
+            "units": order["units"],
             "reason": reason,
         }
     return None
@@ -429,11 +468,12 @@ def list_stockout(
     exactly that, key for key: no row carries a ``remedy`` key and the
     expedite list, the transfer suggestions and the order plan are not
     read.  While it is true and at least one row is on the page, the
-    expedite list (with its own default as-of) and the transfer
-    suggestions and the 7-day order plan (both at the rows' as-of) are
-    read once each, the ranking and the three reads inside one
-    ``recommendations_memo`` so the recommendations are computed at
-    most once per as-of; every returned row then carries
+    expedite list (with its own default as-of, together with the
+    released orders that still wait for approval in the ERP) and the
+    transfer suggestions and the 7-day order plan (both at the rows'
+    as-of) are read once each, the ranking and the three reads inside
+    one ``recommendations_memo`` so the recommendations are computed
+    at most once per as-of; every returned row then carries
     ``remedy``, a ``StockoutRemedy`` proposed by the first kind that
     holds a candidate for the row's item-site — the kinds tried in the
     order the effective ``decisions.remedy_order`` system setting

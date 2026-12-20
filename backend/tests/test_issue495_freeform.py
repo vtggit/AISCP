@@ -29,7 +29,7 @@ input that overflows the formula (raised as ``ValueError``, never a
 query parameters (AC-5).
 
 AC-2/AC-4 — proven below with the three reads monkeypatched (no
-database), ``as_of`` 2026-01-15, one recommendable item-site I1 at S1
+database), ``as_of`` 2026-01-01, one recommendable item-site I1 at S1
 with baseline inputs ``d`` 10, ``sd_d`` 0, ``lt`` 20, ``sd_lt`` 0,
 ``service_level`` 0.95, ``reorder_point_units`` 300, ``unit_cost``
 2.0, on-hand 250 and no open lines:
@@ -80,7 +80,7 @@ from app.aggregate.projection import aggregate_projection
 from app.scenario import simulate as scenario_simulate
 from app.scenario.simulate import simulate_reorder
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 URL = "/api/aggregate/projection"
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 

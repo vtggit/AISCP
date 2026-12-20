@@ -32,12 +32,12 @@ values through the code they already call.  With no signals stored
 every value is exactly what it is without them, field for field, with
 no floating-point difference.
 
-AC-2 — against the test database (date.today pinned to 2026-10-02 the
+AC-2 — against the test database (date.today pinned to 2026-10-01 the
 way test_issue927_freeform pins it, one item-site seeded the way that
 test seeds one: 360 days of 10.0 a day ending 2026-09-30, three
 10-day lead-time observations, unit cost 2.0, so d 10, sd_d 0, lt 10,
 sd_lt 0 and the reorder point before the signals 100 = 10 x 10), with
-the horizon as_of 2026-09-30, months 3 (2026-09, 30 days, 2026-10, 31,
+the horizon as_of 2026-09-01, months 3 (2026-09, 30 days, 2026-10, 31,
 2026-11, 30 — the third month) and the signals stored through
 ``POST /api/demand-signals``:
 
@@ -92,10 +92,10 @@ import app.sop.review as review_module
 from app.db.connection import get_connection
 from app.main import app
 
-AS_OF = date(2026, 9, 30)  # the last seeded demand day
+AS_OF = date(2026, 9, 1)
 AS_OF_STR = AS_OF.isoformat()
-FIRST_DAY = AS_OF - timedelta(days=359)  # 2025-10-03
-FIXED_TODAY = date(2026, 10, 2)
+FIRST_DAY = date(2026, 9, 30) - timedelta(days=359)  # 2025-10-03
+FIXED_TODAY = date(2026, 10, 1)
 SYNC_AS_OF = "2026-09-30T00:00:00+00:00"
 URL = "/api/aggregate/projection"
 

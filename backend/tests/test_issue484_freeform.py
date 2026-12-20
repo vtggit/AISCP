@@ -45,7 +45,7 @@ behaviour changes.
 
 AC-2 — proven below with ``recommendations_for_all``, the on-hand
 read and the open-purchase-line read monkeypatched (no database),
-using a past ``as_of`` of 2026-01-15:
+using a past ``as_of`` of 2026-01-01:
 
   * the worked example: one recommendable item-site I1 at S1 with
     ``reorder_point_units`` 300, ``d`` 10, ``lt`` 20, ``unit_cost``
@@ -97,7 +97,7 @@ from datetime import date, timedelta
 from app.aggregate import projection
 from app.aggregate.projection import aggregate_projection
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 URL = "/api/aggregate/projection"
 
 BUCKET_KEYS = {

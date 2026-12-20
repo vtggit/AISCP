@@ -37,18 +37,18 @@ pinned to 2026-10-02, service level 0.95):
     323 and the October demand ceil(10.75 x 31) = 334 — the
     fractional group sum is ceiled per bucket; the first bucket's
     on-hand starts from 40 (the summed current on-hand) and each
-    bucket rolls forward prior + supply - demand (40 + 40 - 323 =
-    -243, then -243 + 2000 - 334 = 1423, then 1423 - 323 = 1100);
-    ``projected_shortfall`` is true exactly for the two negative
-    buckets;
+    bucket rolls forward prior + supply - the demand of the days
+    still to come (40 + 40 - 11 = 69, one day of September left,
+    then 69 + 2000 - 334 = 1735, then 1735 - 323 = 1412); no bucket
+    is a shortfall;
   * S1's September supply is the 40 units line promised 2026-09-20
     and the October supply the 2000 units line promised 2026-10-15,
     while the 99 units line promised 2026-12-10 (outside the window)
     and the 12 units line of the intermittent I460-4 (a
     non-recommendable item-site) contribute to no bucket;
   * S2 (I460-5 d 1, on-hand 100): demands 30 / 31 / 30, the 12 units
-    line promised 2026-11-05 as the November supply, on-hand 70 / 39
-    / 21, no shortfall;
+    line promised 2026-11-05 as the November supply, on-hand 99 / 68
+    / 50, no shortfall;
   * the two sites come back as two groups ordered by site_code, each
     with months buckets ordered by month;
   * the dollar view sums at unit_cost (S1 September
@@ -122,8 +122,8 @@ EXPECTED = {
                 "month": "2026-09",
                 "demand": 323,  # ceil((10 + 0.5 + 0.25) x 30) = ceil(322.5)
                 "supply": 40.0,  # the line promised 2026-09-20
-                "on_hand": -243.0,  # 40 + 40 - 323
-                "shortfall": True,
+                "on_hand": 69.0,  # 40 + 40 - ceil(10.75 x 1)
+                "shortfall": False,
                 "demand_value": 765.0,  # 10x30x2.5 + 0.5x30x1.0 + 0.25x30x0
                 "supply_value": 40.0,  # 40 x 1.0
             },
@@ -131,7 +131,7 @@ EXPECTED = {
                 "month": "2026-10",
                 "demand": 334,  # ceil(10.75 x 31) = ceil(333.25)
                 "supply": 2000.0,  # the line promised 2026-10-15
-                "on_hand": 1423.0,  # -243 + 2000 - 334
+                "on_hand": 1735.0,  # 69 + 2000 - 334
                 "shortfall": False,
                 "demand_value": 790.5,  # 10x31x2.5 + 0.5x31x1.0
                 "supply_value": 5000.0,  # 2000 x 2.5
@@ -140,7 +140,7 @@ EXPECTED = {
                 "month": "2026-11",
                 "demand": 323,
                 "supply": 0.0,
-                "on_hand": 1100.0,  # 1423 - 323
+                "on_hand": 1412.0,  # 1735 - 323
                 "shortfall": False,
                 "demand_value": 765.0,
                 "supply_value": 0.0,
@@ -154,7 +154,7 @@ EXPECTED = {
                 "month": "2026-09",
                 "demand": 30,
                 "supply": 0.0,
-                "on_hand": 70.0,  # 100 - 30
+                "on_hand": 99.0,  # 100 - 1
                 "shortfall": False,
                 "demand_value": 90.0,  # 1x30x3.0
                 "supply_value": 0.0,
@@ -163,7 +163,7 @@ EXPECTED = {
                 "month": "2026-10",
                 "demand": 31,
                 "supply": 0.0,
-                "on_hand": 39.0,  # 70 - 31
+                "on_hand": 68.0,  # 99 - 31
                 "shortfall": False,
                 "demand_value": 93.0,
                 "supply_value": 0.0,
@@ -172,7 +172,7 @@ EXPECTED = {
                 "month": "2026-11",
                 "demand": 30,
                 "supply": 12.0,  # the line promised 2026-11-05
-                "on_hand": 21.0,  # 39 + 12 - 30
+                "on_hand": 50.0,  # 68 + 12 - 30
                 "shortfall": False,
                 "demand_value": 90.0,
                 "supply_value": 36.0,  # 12 x 3.0
@@ -571,8 +571,9 @@ def test_issue460_freeform(client, monkeypatch):
     # --- the roll-forward, bucket by bucket -------------------------------
     s1 = groups[0]["buckets"]
     # First bucket from the summed current on-hand (30 + 10; I2 has no
-    # on_hand row and I4 is excluded): 40 + 40 - 323 = -243.
-    assert s1[0]["projected_on_hand_units"] == pytest.approx(-243.0)
+    # on_hand row and I4 is excluded): 40 + 40 - 11 = 69, one day
+    # of September still to come.
+    assert s1[0]["projected_on_hand_units"] == pytest.approx(69.0)
     # Each subsequent bucket: prior + supply - demand.
     assert s1[1]["projected_on_hand_units"] == pytest.approx(
         s1[0]["projected_on_hand_units"]
@@ -614,7 +615,7 @@ def test_issue460_freeform(client, monkeypatch):
     # on-hand 7 is not in the start (40, not 47), its line 12 is not in
     # the October supply (2000, not 2012).
     assert s1[0]["projected_demand_units"] == 323  # ceil(10.75 x 30)
-    assert s1[0]["projected_on_hand_units"] == pytest.approx(-243.0)
+    assert s1[0]["projected_on_hand_units"] == pytest.approx(69.0)
     assert (I4, S1) not in by_key or by_key[(I4, S1)]["status"] != "ok"
 
     # --- the dollar view, as in scenario planning -------------------------
@@ -691,7 +692,7 @@ def test_issue460_freeform(client, monkeypatch):
     # I460-6 (d 1, 5 on hand, no unit cost) joins the S1 group: the
     # September demand is ceil(11.75 x 30) and the start on-hand 45.
     assert s1_more["projected_demand_units"] == 353
-    assert s1_more["projected_on_hand_units"] == pytest.approx(45.0 + 40.0 - 353.0)
+    assert s1_more["projected_on_hand_units"] == pytest.approx(45.0 + 40.0 - 12.0)
     assert rows[0]["item_sites_without_unit_cost"] == 2
 
     # --- the OpenAPI schema documents the bounds ------------------------------

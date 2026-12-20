@@ -14,7 +14,12 @@
 // ignores the parameter and answers rows without a proposal key,
 // and the screen then renders exactly as before. A request-sequence
 // guard renders only the newest answer, and a skeleton shows while
-// a fetch is out. Whether the viewer is an admin is read from
+// a fetch is out. Each activation and each Refresh also reads
+// GET /api/erp-sources once, for the rows' ERP tags and the
+// toolbar's ERP filter — the list never waits for that read, and
+// the list's own refetches (after an action, on a change of "Show
+// snoozed", on Retry) do not repeat it. Whether the viewer is an
+// admin is read from
 // GET /api/auth/me's roles, exactly as the Push to ERP view does:
 // an unknown or failed read fails closed — the Actions column and
 // its buttons render only once /api/auth/me positively says the
@@ -47,13 +52,38 @@
 // refetch keeps the choice while the answer still carries the kind
 // and returns to "All signals" otherwise.
 //
+// While the newest GET /api/erp-sources answer names two or more
+// ERPs, the toolbar carries the "ERP" filter
+// ([data-testid="exceptions-erp-filter"], a select aria-labelled
+// "ERP filter" after the Signal filter, sharing its style rule):
+// "All ERPs" first, then one option per source, each reading the
+// source's label, in the answer's order. A chosen ERP shows only
+// the rows that carry its tag — client-side, it makes no request —
+// and it combines with "New only" and the Signal filter: a row
+// shows only when it passes all three, and a combination that
+// leaves no row replaces the table with the same "No exceptions
+// match these filters." the Signal filter shows. The choice stays
+// through every later read while the newest sources answer still
+// names the ERP and returns to "All ERPs" otherwise. Only the
+// newest sources answer applies, behind its own sequence guard the
+// way the list's is, and a reset (sign-out) drops an answer still
+// on its way. A failed read, or an answer that names fewer than
+// two ERPs, shows no tag, no filter and no error: the screen reads
+// as it does without the answer.
+//
 // The table ([data-testid="exceptions-table"]) has one row per
 // exception ([data-testid="exceptions-row"]), in the answer's order:
 // Severity ("High" or "Medium", the raw value on the cell's
 // data-severity attribute), Signal (the kind's label — any other kind
 // shows its raw text — a row whose new is true shows the "New" badge
 // ([data-testid="exceptions-new"]) in the cell, after the label),
-// Item and Site ("<item> / <site>", an em dash when both are null),
+// Item and Site ("<item> / <site>", an em dash when both are null;
+// a row whose item_code and site_code are both non-empty strings
+// and whose item-site the newest sources answer gives a source
+// shows the ERP tag ([data-testid="exceptions-erp-tag"], a span
+// after the codes, one space between them, reading
+// Shared.erpLabel of the source, inserted as text) — every other
+// row's cell stays as it is),
 // Detail, Detected (detected_on), Status ("New"
 // while unacknowledged; otherwise "Acknowledged by <name>", or
 // "Acknowledged" without a name, followed by " · snoozed until
@@ -115,6 +145,7 @@
   var LIST_PATH = '/api/exceptions';
   var ACK_PATH = '/api/exceptions/ack';
   var ME_PATH = '/api/auth/me';
+  var SOURCES_PATH = '/api/erp-sources';
 
   var ROOT_ID = 'exceptions-root';
   var VIEW_ID = 'view-exceptions';
@@ -172,6 +203,8 @@
       showSnoozed: false, // the "Show snoozed" checkbox
       newOnly: false, // the "New only" client-side filter
       kindFilter: '', // the "Signal" kind filter ('' = All signals)
+      erpSources: null, // the newest applied GET /api/erp-sources index, or none
+      erpFilter: '', // the "ERP" filter's choice ('' = All ERPs)
       acting: false, // an action request is out
       actionError: null, // the newest failed action's message
     };
@@ -184,6 +217,7 @@
   // a reset) belongs to the past.
   var listSeq = 0;
   var meSeq = 0;
+  var sourcesSeq = 0;
   // The action generation: a reset (sign-out) invalidates an action
   // answer still out the door, so it can neither render into the fresh
   // session's state nor trigger a follow-up fetch.
@@ -289,6 +323,24 @@
       return false;
     }
     return String(row.kind) === state.kindFilter;
+  }
+
+  // The row's ERP source, from the newest applied answer of
+  // GET /api/erp-sources: a non-empty source code only for a row
+  // whose item_code and site_code are both non-empty strings and
+  // whose item-site the answer gives a source — null otherwise: no
+  // applied answer, a row without both codes, an item-site the
+  // answer does not list, or one it lists without a source.
+  function erpSourceOf(row) {
+    if (!state.erpSources) {
+      return null;
+    }
+    var item = nonEmptyString(row ? row.item_code : null);
+    var site = nonEmptyString(row ? row.site_code : null);
+    if (item === null || site === null) {
+      return null;
+    }
+    return nonEmptyString(state.erpSources.sourceOf(item, site));
   }
 
   function severityText(severity) {
@@ -536,9 +588,68 @@
     );
   }
 
+  // The answer of GET /api/erp-sources: only an index Shared.
+  // erpSourceIndex accepts — an object answer naming two or more
+  // ERPs — is applied; anything else, and a failed read, clears it,
+  // so the screen reads exactly as it does without the answer: no
+  // tag, no filter, no error.
+  function applyErpSources(payload) {
+    var index = global.Shared.erpSourceIndex(payload);
+    if (!index) {
+      clearErpSources();
+      return;
+    }
+    state.erpSources = index;
+    // The ERP choice stays only while this answer still names the
+    // chosen source; otherwise it returns to "All ERPs".
+    if (state.erpFilter !== '') {
+      var named = false;
+      for (var i = 0; i < index.sources.length; i++) {
+        if (index.sources[i].code === state.erpFilter) {
+          named = true;
+          break;
+        }
+      }
+      if (!named) {
+        state.erpFilter = '';
+      }
+    }
+  }
+
+  function clearErpSources() {
+    state.erpSources = null;
+    state.erpFilter = '';
+  }
+
+  // The sources read, out with the list on every activation and
+  // Refresh but never awaited by it: its own sequence guard renders
+  // only the newest answer, and a reset (sign-out) drops an answer
+  // still on its way.
+  function loadSources() {
+    sourcesSeq += 1;
+    var mySeq = sourcesSeq;
+    global.Api.get(SOURCES_PATH).then(
+      function (payload) {
+        if (mySeq !== sourcesSeq) {
+          return; // a newer read is out: this answer is stale
+        }
+        applyErpSources(payload);
+        render();
+      },
+      function () {
+        if (mySeq !== sourcesSeq) {
+          return;
+        }
+        clearErpSources();
+        render();
+      }
+    );
+  }
+
   function loadAll() {
     loadMe();
     loadList();
+    loadSources();
   }
 
   /* ------------------------------ actions ------------------------------ */
@@ -642,6 +753,13 @@
       // the table without any request, and a refetch keeps the choice
       // while the answer still carries the kind.
       state.kindFilter = typeof target.value === 'string' ? target.value : '';
+      render();
+    }
+    if (target.getAttribute('data-testid') === 'exceptions-erp-filter') {
+      // A client-side filter over the current answer: it re-renders
+      // the table without any request, and a later sources read keeps
+      // the choice while it still names the ERP.
+      state.erpFilter = typeof target.value === 'string' ? target.value : '';
       render();
     }
   }
@@ -750,6 +868,26 @@
     }
     kindFilter.value = state.kindFilter;
     bar.appendChild(kindFilter);
+    // The "ERP" filter: shown while the newest sources answer names
+    // two or more ERPs — "All ERPs" first, then each source's label
+    // in the answer's order. A choice filters the table
+    // client-side; it never makes a request. It shares the Signal
+    // filter's style rule.
+    if (state.erpSources) {
+      var erpFilterSelect = el('select', 'ex-kind-filter', null, {
+        'data-testid': 'exceptions-erp-filter',
+        'aria-label': 'ERP filter',
+      });
+      erpFilterSelect.appendChild(el('option', null, 'All ERPs', { value: '' }));
+      var sourceList = state.erpSources.sources;
+      for (var s = 0; s < sourceList.length; s++) {
+        erpFilterSelect.appendChild(
+          el('option', null, sourceList[s].label, { value: sourceList[s].code })
+        );
+      }
+      erpFilterSelect.value = state.erpFilter;
+      bar.appendChild(erpFilterSelect);
+    }
     var refresh = el(
       'button',
       'btn btn-secondary ex-refresh',
@@ -835,66 +973,57 @@
       // Never loaded yet (pre-sign-in activation, or right after a
       // reset): the first-load state is the skeleton.
       region.appendChild(skeleton());
-    } else if (state.kindFilter !== '') {
-      // The "Signal" filter over the current answer: only the rows
-      // of the chosen kind, combined with "New only" — a row shows
-      // only when it passes both. No request is involved; when the
-      // combination leaves no row the table is replaced by the
-      // filter's own empty note.
-      var kindRows = [];
+    } else if (state.kindFilter === '' && state.erpFilter === '' && !state.newOnly) {
+      // No filter in force: the whole answer, and the screen's
+      // generic empty note when it carries no rows at all.
+      if (answer.rows.length === 0) {
+        region.appendChild(
+          el('p', 'ex-empty', EMPTY, { 'data-testid': 'exceptions-empty' })
+        );
+      } else {
+        region.appendChild(table(answer.rows));
+      }
+    } else {
+      // The client-side filters over the current answer: the Signal
+      // filter, "New only" and the ERP filter combine — a row shows
+      // only when it passes every one that is in force. No request
+      // is involved; when the combination leaves no row the table
+      // is replaced by the empty note — "Nothing new today." for
+      // "New only" alone, the filters' note otherwise.
+      var visible = [];
       for (var i = 0; i < answer.rows.length; i++) {
         var row = answer.rows[i];
         if (!row || typeof row !== 'object') {
           continue; // a malformed row never breaks the table
         }
-        if (row.kind === null || row.kind === undefined) {
-          continue;
-        }
-        if (!kindMatches(row)) {
+        if (state.kindFilter !== '' && !kindMatches(row)) {
           continue;
         }
         if (state.newOnly && row.new !== true) {
           continue;
         }
-        kindRows.push(row);
-      }
-      if (kindRows.length === 0) {
-        region.appendChild(
-          el('p', 'ex-empty', FILTER_EMPTY, {
-            'data-testid': 'exceptions-filter-empty',
-          })
-        );
-      } else {
-        region.appendChild(table(kindRows));
-      }
-    } else if (state.newOnly) {
-      // The "New only" filter over the current answer: only the rows
-      // whose new is true, no request involved. It is honoured even
-      // over an answer that carries no rows at all — with nothing
-      // new the table is replaced by the filter's own empty note,
-      // not the screen's generic one.
-      var freshRows = [];
-      for (var i = 0; i < answer.rows.length; i++) {
-        var row = answer.rows[i];
-        if (row && typeof row === 'object' && row.new === true) {
-          freshRows.push(row);
+        if (state.erpFilter !== '' && erpSourceOf(row) !== state.erpFilter) {
+          continue;
         }
+        visible.push(row);
       }
-      if (freshRows.length === 0) {
+      var newOnlyAlone = state.kindFilter === '' && state.erpFilter === '';
+      if (visible.length === 0) {
         region.appendChild(
-          el('p', 'ex-empty', NEW_ONLY_EMPTY, {
-            'data-testid': 'exceptions-new-only-empty',
-          })
+          el(
+            'p',
+            'ex-empty',
+            newOnlyAlone ? NEW_ONLY_EMPTY : FILTER_EMPTY,
+            {
+              'data-testid': newOnlyAlone
+                ? 'exceptions-new-only-empty'
+                : 'exceptions-filter-empty',
+            }
+          )
         );
       } else {
-        region.appendChild(table(freshRows));
+        region.appendChild(table(visible));
       }
-    } else if (answer.rows.length === 0) {
-      region.appendChild(
-        el('p', 'ex-empty', EMPTY, { 'data-testid': 'exceptions-empty' })
-      );
-    } else {
-      region.appendChild(table(answer.rows));
     }
     return region;
   }
@@ -950,7 +1079,23 @@
       );
     }
     tr.appendChild(signalCell);
-    tr.appendChild(el('td', 'ex-pair', itemSiteText(row)));
+    // The Item and Site cell: the codes, and — for a row whose
+    // item_code and site_code are both non-empty strings and whose
+    // item-site the newest sources answer gives a source — the ERP
+    // tag after them, one space apart, reading Shared.erpLabel of
+    // the source, inserted as text. Every other row's cell stays
+    // the plain codes.
+    var pairCell = el('td', 'ex-pair', itemSiteText(row));
+    var erpSource = erpSourceOf(row);
+    if (erpSource) {
+      pairCell.appendChild(document.createTextNode(' '));
+      pairCell.appendChild(
+        el('span', 'ex-erp-tag', global.Shared.erpLabel(erpSource), {
+          'data-testid': 'exceptions-erp-tag',
+        })
+      );
+    }
+    tr.appendChild(pairCell);
     // The Detail cell keeps the detail (or its em dash) as its
     // first child, a text node; a row with an answering proposal
     // gains the proposal line after it, the cell's only element.
@@ -1063,6 +1208,7 @@
   function reset() {
     listSeq += 1; // any answer still out the door belongs to a past session
     meSeq += 1;
+    sourcesSeq += 1;
     actionGen += 1;
     state = freshState();
     render();

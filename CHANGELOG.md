@@ -105,6 +105,9 @@ code is the authority for details.
 - The Aggregate screen now reads the projected-excess multiple from the setting on each activation,
   using it to flag excess months and in the legend, and falling back to the default when the read fails
   or the value is not a usable number (#2156).
+- The Work queue's Stockout risk remedy now reads "Expedite: approve order <order_nbr> from <supplier>
+  in the ERP, <units> units." for an expedite whose order number is present but whose line number is
+  missing, the order being released with no line to name (#2173).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

@@ -23,12 +23,18 @@
 // from the row's own data, no request. The proposal line starts with
 // the label of the matching action button: "Expedite: order
 // <order_nbr> line <line_nbr> from <supplier>, <units> units expected
-// <expected_on>.", "Transfer: <units> units from site <from_site>."
-// or "Raise order: <units> units from <supplier>, order by
-// <order_by>.": <supplier> the supplier_name, else the supplier_code
-// (the " from <supplier>" part left out when both are missing),
-// <units> whole units with thousands separators the way the queue
-// writes units elsewhere; the reason line shows the remedy's reason.
+// <expected_on>." for an expedite with a line, "Expedite: approve
+// order <order_nbr> from <supplier> in the ERP, <units> units." for
+// an expedite whose order_nbr is present but whose line_nbr is null
+// or missing — the order is released, there is no line to expedite —
+// "Transfer: <units> units from site <from_site>." or "Raise order:
+// <units> units from <supplier>, order by <order_by>.": <supplier>
+// the supplier_name, else the supplier_code (the " from <supplier>"
+// part left out when both are missing), <units> whole units with
+// thousands separators the way the queue writes units elsewhere; an
+// expedite whose order_nbr is missing or an empty string keeps the
+// open-line reading, its order an em dash; the reason line shows the
+// remedy's reason.
 // A remedy that is null, not an object, or of any other kind shows
 // the section with the single line "No remedy proposed."; a row
 // without the key (an older server) shows no section, and the
@@ -66,11 +72,13 @@
   var kind;
   var actionButtonLabel;
 
-  // A remedy's text value, or an em dash when it is missing: a
-  // missing code or date reads as an em dash, the way the queue
-  // writes every other missing figure.
+  // A remedy's text value, or an em dash when it is missing — null,
+  // undefined or the empty string, the file's
+  // empty-string-as-missing convention: a missing code or date reads
+  // as an em dash, the way the queue writes every other missing
+  // figure.
   function remedyValue(value) {
-    if (value == null) {
+    if (value == null || value === '') {
       return '\u2014';
     }
     return String(value);
@@ -92,16 +100,33 @@
     return null;
   }
 
+  // The expedite of a released order: its order_nbr is present —
+  // anything but null, undefined and the empty string, which reads
+  // as missing — and its line_nbr is null or missing, so the line
+  // reads as approving the order in the ERP.
+  function remedyReleasedOrder(remedy) {
+    var order = remedy.order_nbr;
+    if (order == null || order === '') {
+      return false;
+    }
+    return remedy.line_nbr == null;
+  }
+
   // The proposal line's text (issue #1315): it starts with the label
   // of the matching action button — "Expedite: order <order_nbr> line
   // <line_nbr> from <supplier>, <units> units expected
-  // <expected_on>.", "Transfer: <units> units from site
-  // <from_site>." or "Raise order: <units> units from <supplier>,
-  // order by <order_by>.". <supplier> is the supplier_name, else the
-  // supplier_code (the " from <supplier>" part left out when both are
-  // missing); <units> is whole units with thousands separators, the
-  // way the queue writes units elsewhere. null for a remedy of any
-  // other kind — the section then shows "No remedy proposed.".
+  // <expected_on>.", "Expedite: approve order <order_nbr> from
+  // <supplier> in the ERP, <units> units." for an expedite whose
+  // order_nbr is present but whose line_nbr is null or missing (the
+  // order is released; there is no line to name), "Transfer: <units>
+  // units from site <from_site>." or "Raise order: <units> units from
+  // <supplier>, order by <order_by>.". <supplier> is the
+  // supplier_name, else the supplier_code (the " from <supplier>"
+  // part left out when both are missing); <units> is whole units with
+  // thousands separators, the way the queue writes units elsewhere.
+  // An expedite whose order_nbr is missing or an empty string keeps
+  // the open-line reading, its order an em dash. null for a remedy of
+  // any other kind — the section then shows "No remedy proposed.".
   function remedyProposalText(remedy) {
     var label = actionButtonLabel(remedy.kind);
     if (label === '') {
@@ -110,6 +135,17 @@
     var supplier = remedySupplier(remedy);
     var fromSupplier = supplier === null ? '' : ' from ' + supplier;
     if (remedy.kind === 'expedite') {
+      if (remedyReleasedOrder(remedy)) {
+        return (
+          label +
+          ': approve order ' +
+          remedyValue(remedy.order_nbr) +
+          fromSupplier +
+          ' in the ERP, ' +
+          unitCount(remedy.units) +
+          ' units.'
+        );
+      }
       return (
         label +
         ': order ' +

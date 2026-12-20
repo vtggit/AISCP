@@ -4,7 +4,8 @@
 // Shared.parsedWholeNumber, Shared.moneyLabel,
 // Shared.parsedMoneyLabel, Shared.isAdmin,
 // Shared.loadErrorText, Shared.emptyStateHtml,
-// Shared.erpLabel and Shared.erpSourceIndex.
+// Shared.erpLabel, Shared.erpSourceIndex and
+// Shared.placeKeeper.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -116,6 +117,37 @@
 // source; a malformed item-site entry is skipped, and a call with
 // a non-string or empty argument answers null. No payload makes it
 // throw.
+//
+// Shared.placeKeeper is the scroll-and-focus keeper the list views
+// share across their rebuilds: placeKeeper(root, scroller) takes
+// the view's root element and a CSS selector and answers a
+// redraw(rebuild, listKey) function. redraw runs rebuild() — the
+// caller's rebuild of root's contents — and then puts two things
+// back.
+//
+// The scroller's height. The scroller is the element inside root
+// that the selector finds. While the listKey stays the same it goes
+// back to the scrollTop it had before the rebuild; with another
+// listKey it starts at its top.
+//
+// The keyboard focus. The control inside root that held it gets it
+// back, without scrolling (preventScroll). It is known by its tag,
+// its id, its name attribute, its data-* attributes and the
+// data-row of the row it stands in, so two rows whose controls look
+// alike keep their own focus apart. A text field also gets its
+// caret back, its selectionStart and selectionEnd, when they still
+// fit its value. When the row is still drawn but no longer has that
+// control, the row itself takes the focus, given a tabindex of -1;
+// when the row is gone, the row now in its place takes it, or the
+// last row when the list got shorter. Those fallbacks always land
+// on a row and never on one of its controls, so a second press of
+// Enter cannot act on it.
+//
+// While a placeholder stands in for the list (nothing inside root
+// has a data-row) or while the control is disabled, the height and
+// the focus wait for a later redraw: they are kept and placed at
+// the next redraw that draws the list again. A focus the user has
+// moved to another control in the meantime stays there.
 //
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
@@ -309,6 +341,276 @@
         }
         return byItemSite[key];
       },
+    };
+  };
+
+  global.Shared.placeKeeper = function (root, scroller) {
+    var lastKey = null; // the listKey of the last list drawn
+    var held = null; // {top, key, focus} waiting for the list to be drawn again
+
+    // An element's data-* attributes, as a plain object.
+    function dataMap(node) {
+      var data = {};
+      if (node && node.attributes) {
+        for (var i = 0; i < node.attributes.length; i++) {
+          var attr = node.attributes[i];
+          if (attr && attr.name.indexOf('data-') === 0) {
+            data[attr.name] = attr.value;
+          }
+        }
+      }
+      return data;
+    }
+
+    function sameData(a, b) {
+      var name;
+      for (name in a) {
+        if (
+          Object.prototype.hasOwnProperty.call(a, name) &&
+          (!Object.prototype.hasOwnProperty.call(b, name) || a[name] !== b[name])
+        ) {
+          return false;
+        }
+      }
+      for (name in b) {
+        if (
+          Object.prototype.hasOwnProperty.call(b, name) &&
+          !Object.prototype.hasOwnProperty.call(a, name)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    // The row an element stands in: the nearest ancestor within root
+    // (itself included) with a data-row attribute, or null.
+    function rowOf(node) {
+      var current = node;
+      while (current && current !== root) {
+        if (current.hasAttribute && current.hasAttribute('data-row')) {
+          return current;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    }
+
+    // The rows root draws, in document order.
+    function drawnRows() {
+      return root.querySelectorAll('[data-row]');
+    }
+
+    // The control holding the keyboard focus inside root, by the
+    // name that survives a rebuild: its tag, id, name and data-*
+    // attributes, the data-row of the row it stands in and that
+    // row's place among the drawn rows. Null when the focus is on
+    // the document or on a control root does not hold.
+    function captureFocus() {
+      var active = document.activeElement;
+      if (!active || !root.contains(active) || !active.tagName) {
+        return null;
+      }
+      var identity = {
+        tag: active.tagName,
+        id: active.id || null,
+        name: active.hasAttribute('name') ? active.getAttribute('name') : null,
+        data: dataMap(active),
+        row: null,
+        rowIndex: null,
+        selStart: null,
+        selEnd: null,
+      };
+      var row = rowOf(active);
+      if (row) {
+        identity.row = row.getAttribute('data-row');
+        var rows = drawnRows();
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i] === row) {
+            identity.rowIndex = i;
+            break;
+          }
+        }
+      }
+      if (
+        typeof active.selectionStart === 'number' &&
+        typeof active.selectionEnd === 'number'
+      ) {
+        identity.selStart = active.selectionStart;
+        identity.selEnd = active.selectionEnd;
+      }
+      return identity;
+    }
+
+    function sameIdentity(a, b) {
+      if (!a || !b) {
+        return false;
+      }
+      return (
+        a.tag === b.tag &&
+        a.id === b.id &&
+        a.name === b.name &&
+        a.row === b.row &&
+        a.rowIndex === b.rowIndex &&
+        sameData(a.data, b.data)
+      );
+    }
+
+    function matches(candidate, identity) {
+      if (candidate.tagName !== identity.tag) {
+        return false;
+      }
+      if ((candidate.id || null) !== identity.id) {
+        return false;
+      }
+      if (
+        (candidate.hasAttribute('name') ? candidate.getAttribute('name') : null) !==
+        identity.name
+      ) {
+        return false;
+      }
+      if (!sameData(dataMap(candidate), identity.data)) {
+        return false;
+      }
+      var row = rowOf(candidate);
+      return (row ? row.getAttribute('data-row') : null) === identity.row;
+    }
+
+    // The drawn row with a data-row, or null.
+    function findRow(value) {
+      var rows = drawnRows();
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-row') === value) {
+          return rows[i];
+        }
+      }
+      return null;
+    }
+
+    // The rebuilt control an identity names, or null when it is
+    // gone — a control that stood in a row can only come back in
+    // the row with the same data-row.
+    function findControl(identity) {
+      var row = null;
+      if (identity.row !== null) {
+        row = findRow(identity.row);
+        if (!row) {
+          return null; // the row is gone, so is the control
+        }
+      }
+      var candidates = (row || root).querySelectorAll(identity.tag);
+      for (var i = 0; i < candidates.length; i++) {
+        if (matches(candidates[i], identity)) {
+          return candidates[i];
+        }
+      }
+      // The focus may have stood on the row itself.
+      if (row && row.tagName === identity.tag && matches(row, identity)) {
+        return row;
+      }
+      return null;
+    }
+
+    // Focus a rebuilt node without scrolling. A row that takes the
+    // focus gets its tabindex of -1 back with it — a rebuilt row
+    // without one is not focusable, and the focus would land
+    // nowhere. A text field also gets its caret back when it still
+    // fits its value.
+    function placeFocus(node, identity) {
+      if (node.hasAttribute && node.hasAttribute('data-row')) {
+        node.setAttribute('tabindex', '-1');
+      }
+      node.focus({ preventScroll: true });
+      if (
+        identity.selStart !== null &&
+        identity.selEnd !== null &&
+        node.setSelectionRange &&
+        typeof node.value === 'string' &&
+        identity.selStart >= 0 &&
+        identity.selEnd >= identity.selStart &&
+        identity.selStart <= node.value.length &&
+        identity.selEnd <= node.value.length
+      ) {
+        node.setSelectionRange(identity.selStart, identity.selEnd);
+      }
+    }
+
+    // The row that takes a focus its control no longer can: the row
+    // itself when it is still drawn, the row now in its place when
+    // it is gone, or the last row when the list got shorter. The
+    // focus always lands on a row, never on one of its controls, so
+    // a second press of Enter cannot act on it.
+    function placeFocusOnRow(identity) {
+      var rows = drawnRows();
+      var target = null;
+      if (identity.row !== null) {
+        target = findRow(identity.row);
+      }
+      if (!target && identity.rowIndex !== null && identity.rowIndex < rows.length) {
+        target = rows[identity.rowIndex];
+      }
+      if (!target && rows.length > 0) {
+        target = rows[rows.length - 1];
+      }
+      if (target) {
+        target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      }
+    }
+
+    return function redraw(rebuild, listKey) {
+      // What the rebuild is about to take away: the scroller's
+      // height and the keyboard focus.
+      var oldScroller = root.querySelector(scroller);
+      var top = oldScroller ? oldScroller.scrollTop : 0;
+      var focus = captureFocus();
+
+      rebuild();
+
+      if (drawnRows().length === 0) {
+        // A placeholder stands in for the list: the height and the
+        // focus wait for a later redraw. A focus the user has moved
+        // on to meanwhile takes its place in the waiting; a focus
+        // the rebuild dropped on the document leaves it as it is.
+        if (!held) {
+          held = { top: top, key: listKey, focus: focus };
+        } else if (focus && !sameIdentity(focus, held.focus)) {
+          held.focus = focus;
+        }
+        return;
+      }
+
+      var waitTop = held ? held.top : top;
+      var waitKey = held ? held.key : lastKey;
+      var wanted = held ? held.focus : focus;
+      if (focus && (!wanted || !sameIdentity(focus, wanted))) {
+        // The user moved the focus to another control in the
+        // meantime: it stays there.
+        wanted = focus;
+      }
+
+      var node = wanted ? findControl(wanted) : null;
+      if (node && node.disabled === true) {
+        // The control is disabled: the height and the focus wait
+        // for a later redraw.
+        held = { top: waitTop, key: listKey, focus: wanted };
+        lastKey = listKey;
+        return;
+      }
+
+      var fresh = root.querySelector(scroller);
+      if (fresh) {
+        fresh.scrollTop = waitKey === listKey ? waitTop : 0;
+      }
+      if (wanted) {
+        if (node) {
+          placeFocus(node, wanted);
+        } else if (wanted.row !== null) {
+          placeFocusOnRow(wanted);
+        }
+      }
+      held = null;
+      lastKey = listKey;
     };
   };
 })(window);

@@ -420,28 +420,43 @@ ignored.
 parameter, false by default.  While it is false the answer is
 exactly that, key for key: no row carries a ``proposal`` key and the
 stockout decisions are not read.  While it is true and at least one
-row is returned, the route reads every current stockout decision
-once — the latest of each item-site by ``decided_at``, ``id``
-breaking ties, the decision the Work queue shows on
-``GET /api/stockout`` — through
+row is returned, every returned row carries ``proposal``, an
+``ExceptionProposal``, or null when nothing answers the row.  A row
+the source already answered comes first, before the decisions are
+looked at, and a failed read of the decisions does not lose it: a
+failed release, transfer or push row carries the proposal its source
+built for the first later row of the same audit that reached the ERP
+and answers the failure — ``record_kind`` ``plan_release`` (the
+later row matching the failed one's site and supplier),
+``transfer_release`` (matching its two sites) or
+``parameter_writeback`` (the same item and site in the same source
+system), a release or a transfer also holding every item of the
+failed order by the item_code of its stored lines — with the later
+row's id as text in ``record_id``, its outcome in ``decision``, a
+null ``action``, its time in ``recorded_at``, its
+``written_by_name`` or ``actor_name`` in ``recorded_by_name`` (a
+release's record holds only an account, so its name is null) and its
+one-line ``reason``.  The other rows' answer is the stockout
+decision: the route reads every current stockout decision once — the
+latest of each item-site by ``decided_at``, ``id`` breaking ties, the
+decision the Work queue shows on ``GET /api/stockout`` — through
 ``_stockout_decisions_repo.current_all()`` (the read is never a
 source: it adds no row and is never listed in
-``sources_failed``), and every returned row carries ``proposal``, an
-``ExceptionProposal`` — ``record_kind`` ``stockout_decision``, the
-only record kind of this slice, ``record_id`` the decision's id,
-``decision`` and ``action`` the decision's own, ``recorded_at`` its
-``decided_at`` in UTC, ``recorded_by_name`` its ``decided_by_name``
-(null when it has none) and ``reason`` the one line of text for why
-the decision answers the row — or null when nothing answers the
-row.  The rule runs on each returned row, after the snoozed rows are
-left out and each row's acknowledgement and ``first_seen_on`` are
-attached: a row of kind ``stockout_likely``, ``stockout_at_risk``,
-``buffer_stocked_out`` or ``buffer_critical`` is answered when its
-item-site's current decision is ``accepted`` with an action of
-``expedite``, ``raise_order`` or ``transfer``, a row of kind
-``expedite_late`` or ``expedite_after_stockout`` only when the
-decision is ``accepted`` with the action ``expedite``, and the
-decision must be recorded on or after the day the row was first
+``sources_failed``), and a row the source did not answer carries
+``record_kind`` ``stockout_decision``, ``record_id`` the decision's
+id, ``decision`` and ``action`` the decision's own, ``recorded_at``
+its ``decided_at`` in UTC, ``recorded_by_name`` its
+``decided_by_name`` (null when it has none) and ``reason`` the one
+line of text for why the decision answers the row.  The decision
+rule runs on each returned row the source did not answer, after the
+snoozed rows are left out and each row's acknowledgement and
+``first_seen_on`` are attached: a row of kind ``stockout_likely``,
+``stockout_at_risk``, ``buffer_stocked_out`` or ``buffer_critical``
+is answered when its item-site's current decision is ``accepted``
+with an action of ``expedite``, ``raise_order`` or ``transfer``, a
+row of kind ``expedite_late`` or ``expedite_after_stockout`` only
+when the decision is ``accepted`` with the action ``expedite``, and
+the decision must be recorded on or after the day the row was first
 seen — the UTC date of its ``decided_at`` (read through the module's
 ``_aware_utc``, a value with no time zone taken as UTC) on or after
 the row's ``first_seen_on``.  A row with a null ``item_code`` or
@@ -449,13 +464,14 @@ the row's ``first_seen_on``.  A row with a null ``item_code`` or
 item-site with no current decision, a dismissed or snoozed decision,
 an action that does not answer the row's kind or is none of the
 three, a decision recorded before the first-seen day, or a decision
-whose ``decided_at`` carries no time has no proposal, and the row's
-own acknowledgement is looked at not at all: an acknowledged row
-carries its proposal like any other row.  With no row returned the
-decisions are not read, and a read that raises is caught: every
-row's ``proposal`` is then null and the route still answers 200 with
-the rows, the counts and the ``sources_failed`` it answers without
-the parameter.  Nothing is written and no ERP client is called.
+whose ``decided_at`` carries no time has no decision answer, and the
+row's own acknowledgement is looked at not at all: an acknowledged
+row carries its proposal like any other row.  With no row returned
+the decisions are not read, and a read that raises is caught: every
+row the source did not answer has its ``proposal`` null then, and
+the route still answers 200 with the rows, the counts and the
+``sources_failed`` it answers without the parameter.  Nothing is
+written and no ERP client is called.
 
 ``PUT /api/exceptions/ack`` (admin only — the same
 ``require_role("admin")`` the planner decisions use) takes
@@ -1394,26 +1410,36 @@ def _current_stockout_decisions() -> list[dict] | None:
 def _row_proposal(
     row: ExceptionRow, by_item_site: dict[tuple, dict] | None
 ) -> ExceptionProposal | None:
-    """The row's proposal: its item-site's current stockout decision
-    when the decision already chose the remedy the row points at.
+    """The row's proposal: its own, when the source set one, else its
+    item-site's current stockout decision when the decision already
+    chose the remedy the row points at.
+
+    A row the source already answered — a failed release, transfer or
+    push row whose ``proposal`` is the first later success of the
+    same audit — carries it as it stands, before the decisions are
+    looked at, so a failed read of the decisions does not lose it.
 
     ``by_item_site`` maps ``(item_code, site_code)`` to the
     item-site's current decision; it is None when the read raised, in
-    which case no row has a proposal.  Answered only when the row's
-    kind is one the decision answers (``_PROPOSAL_KIND_ACTIONS``),
-    the decision is ``accepted`` with an action that answers the
-    kind, and the decision was recorded on or after the day the row
-    was first seen — the UTC date of its ``decided_at``, read through
-    the module's ``_aware_utc`` (a value with no time zone taken as
-    UTC), on or after the row's ``first_seen_on``.  A row with a null
+    which case no row has a decision answer.  The decision rule
+    answers a row only when the row's kind is one the decision
+    answers (``_PROPOSAL_KIND_ACTIONS``), the decision is
+    ``accepted`` with an action that answers the kind, and the
+    decision was recorded on or after the day the row was first seen
+    — the UTC date of its ``decided_at``, read through the module's
+    ``_aware_utc`` (a value with no time zone taken as UTC), on or
+    after the row's ``first_seen_on``.  A row with a null
     ``item_code`` or ``site_code``, a null ``first_seen_on``, a kind
     no rule answers, an item-site with no current decision, a
     dismissed or snoozed decision, an action that does not answer the
     row's kind or is none of the three, a decision recorded before
     the first-seen day, or a decision whose ``decided_at`` carries no
-    time has none.  The row's own acknowledgement is looked at not at
-    all: an acknowledged row carries its proposal like any other row.
+    time has no decision answer.  The row's own acknowledgement is
+    looked at not at all: an acknowledged row carries its proposal
+    like any other row.
     """
+    if row.proposal is not None:
+        return row.proposal
     if by_item_site is None:
         return None
     if row.item_code is None or row.site_code is None:
@@ -1621,24 +1647,40 @@ def list_exceptions(
     While ``include_proposal`` is false (the default) the answer is
     exactly that, key for key: no row carries a ``proposal`` key and
     the stockout decisions are not read.  While it is true and at
-    least one row is returned, every current stockout decision is
-    read once — the latest of each item-site by ``decided_at``,
-    ``id`` breaking ties, the decision the Work queue shows on
-    ``GET /api/stockout`` — through
-    ``_stockout_decisions_repo.current_all()``, and every returned
-    row carries ``proposal``, an ``ExceptionProposal`` (
-    ``record_kind`` ``stockout_decision``, the only record kind of
-    this slice, ``record_id`` the decision's id, ``decision`` and
-    ``action`` the decision's own, ``recorded_at`` its ``decided_at``
-    in UTC, ``recorded_by_name`` its ``decided_by_name`` and the
-    one-line ``reason``) or null when nothing answers the row.  The
-    rule runs on each returned row, after the snoozed rows are left
-    out and each row's acknowledgement and ``first_seen_on`` are
-    attached: a row of kind ``stockout_likely``,
-    ``stockout_at_risk``, ``buffer_stocked_out`` or
-    ``buffer_critical`` is answered when its item-site's current
-    decision is ``accepted`` with an action of ``expedite``,
-    ``raise_order`` or ``transfer``, a row of kind
+    least one row is returned, every returned row carries
+    ``proposal``, an ``ExceptionProposal``, or null when nothing
+    answers the row.  A row the source already answered comes first,
+    before the decisions are looked at, and a failed read of the
+    decisions does not lose it: a failed release, transfer or push
+    row carries the proposal its source built for the first later
+    row of the same audit that reached the ERP and answers the
+    failure — ``record_kind`` ``plan_release`` (the later row
+    matching the failed one's site and supplier),
+    ``transfer_release`` (matching its two sites) or
+    ``parameter_writeback`` (the same item and site in the same
+    source system), a release or a transfer also holding every item
+    of the failed order by the item_code of its stored lines — with
+    the later row's id as text in ``record_id``, its outcome in
+    ``decision``, a null ``action``, its time in ``recorded_at``,
+    its ``written_by_name`` or ``actor_name`` in
+    ``recorded_by_name`` (a release's record holds only an account,
+    so its name is null) and its one-line ``reason``.  The other
+    rows' answer is the stockout decision: every current stockout
+    decision is read once — the latest of each item-site by
+    ``decided_at``, ``id`` breaking ties, the decision the Work
+    queue shows on ``GET /api/stockout`` — through
+    ``_stockout_decisions_repo.current_all()``, and a row the source
+    did not answer carries ``record_kind`` ``stockout_decision``,
+    ``record_id`` the decision's id, ``decision`` and ``action`` the
+    decision's own, ``recorded_at`` its ``decided_at`` in UTC,
+    ``recorded_by_name`` its ``decided_by_name`` and the one-line
+    ``reason``.  The decision rule runs on each returned row the
+    source did not answer, after the snoozed rows are left out and
+    each row's acknowledgement and ``first_seen_on`` are attached: a
+    row of kind ``stockout_likely``, ``stockout_at_risk``,
+    ``buffer_stocked_out`` or ``buffer_critical`` is answered when
+    its item-site's current decision is ``accepted`` with an action
+    of ``expedite``, ``raise_order`` or ``transfer``, a row of kind
     ``expedite_late`` or ``expedite_after_stockout`` only when the
     decision is ``accepted`` with the action ``expedite``, and the
     decision must be recorded on or after the day the row was first
@@ -1650,14 +1692,15 @@ def list_exceptions(
     dismissed or snoozed decision, an action that does not answer
     the row's kind or is none of the three, a decision recorded
     before the first-seen day, or a decision whose ``decided_at``
-    carries no time has no proposal, and the row's own
+    carries no time has no decision answer, and the row's own
     acknowledgement is looked at not at all: an acknowledged row
     carries its proposal like any other row.  The read is never a
     source (it adds no row and is never listed in
     ``sources_failed``); with no row returned it is not called, and
-    a read that raises is caught — every row's ``proposal`` is then
-    null and the route still answers 200 with the rows, the counts
-    and the ``sources_failed`` it answers without the parameter.
+    a read that raises is caught — every row the source did not
+    answer has its ``proposal`` null then, and the route still
+    answers 200 with the rows, the counts and the
+    ``sources_failed`` it answers without the parameter.
     Nothing is written and no ERP client is called.
     """
     with one_connection():

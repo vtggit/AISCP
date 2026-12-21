@@ -7,8 +7,9 @@ decision, or, for a failed release, transfer or push, the first
 later success of the same audit), and the two date readings the
 sources apply: ``as_date`` (a source as-of value as a date, else
 None) and ``aware_utc`` (a row timestamp as an aware UTC datetime,
-else None).  ``app.api.exceptions`` gathers the rows and answers
-them.
+else None), and ``money`` (an amount the row details write: dollars
+and cents, thousands separated).  ``app.api.exceptions`` gathers
+the rows and answers them.
 """
 
 from datetime import UTC, date, datetime
@@ -29,7 +30,8 @@ from pydantic import BaseModel, PrivateAttr, model_serializer, model_validator
 # short directly after the supplier risk high, the order
 # below minimum directly after the sole source short, the
 # standing grant run directly after the order below minimum
-# and the demand basis switch the last kind).
+# and the demand basis switch the last kind.  The month over
+# budget stands last among them).
 KIND_ORDER = {
     "buffer_stocked_out": 0,
     "buffer_critical": 1,
@@ -52,6 +54,7 @@ KIND_ORDER = {
     "order_below_minimum": 18,
     "standing_grant_run": 19,
     "demand_basis_switch": 20,
+    "month_over_budget": 21,
 }
 
 
@@ -77,6 +80,7 @@ TITLES = {
     "order_below_minimum": "Order below supplier minimum",
     "standing_grant_run": "Standing grant run needs attention",
     "demand_basis_switch": "Demand basis to review",
+    "month_over_budget": "Month over budget",
 }
 
 
@@ -200,3 +204,9 @@ def aware_utc(value: object) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
+
+
+def money(value: float) -> str:
+    """An amount as dollars and cents, thousands separated:
+    ``$1,800.00``."""
+    return f"${value:,.2f}"

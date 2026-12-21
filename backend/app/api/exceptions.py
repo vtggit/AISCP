@@ -2,7 +2,7 @@
 
 ``GET /api/exceptions`` (any signed-in user; the router is mounted
 behind the app's authentication gate) gathers one row per exception
-from sixteen sources, each read once per call (the releases
+from seventeen sources, each read once per call (the releases
 source reads its ``plan_releases`` rows and the newest open-purchase
 snapshot, once each, the transfers source its newest
 ``transfer_releases`` rows and its in-flight rows, once each, and
@@ -301,6 +301,32 @@ percentage part only when the plan reports one);
   ``setting_value`` and never stored by the route; while the
   settings read itself failed the source runs off the registry
   defaults, never failing on that account).
+* the month over budget — the stored budgets read once per call,
+  and the spend of the six months the Aggregate screen shows (the
+  horizon ``GET /api/aggregate/spend`` defaults to, the buckets
+  ``projection._bucket_months`` gives from the current server date)
+  projected once, through
+  ``app.aggregate.spend.spend_against_budget``, only when one of
+  those months carries a stored budget (without one the list costs
+  no more than today): one row per month of the spend answer whose
+  ``over_budget`` is true and whose overrun — the total spend minus
+  the budget — counts at least one cent (an overrun that rounds to
+  no cent raises no row), kind "month_over_budget" (medium), the
+  key "month_over_budget:<YYYY-MM>", ``item_code`` and
+  ``site_code`` null, title "Month over budget", the detail
+  "Projected purchases for <month> come to <total>, <over> over the
+  budget of <budget>." (the amounts dollars and cents with
+  thousands separators) going on with "<planned> of that is planned
+  orders, which can still be deferred." while the committed spend,
+  counted in cents, is within the budget and "The orders already
+  placed come to
+  <committed>, so deferring planned ones is not enough." while it is
+  not, view "#/aggregate" and ``detected_on`` the current server
+  date (the rows' detected_on only, never the response's
+  ``as_of``; a month whose fields are not what the spend answer
+  reports contributes nothing — nothing here can raise on a hostile
+  month, never a 500).  A failure of the budgets read or of the
+  projection fails the source, listed "budgets".
 
 The 14-day window is a UTC timestamp cutoff: a failure row is
 included when its timestamp is at least the current UTC time minus
@@ -321,7 +347,8 @@ whose day is the setting, the code clash's the date of its
 ``as_of``, the supplier risk high's the rating's ``as_of``, the
 standing grant run's the run's UTC date and the idle row's the
 grant's time plus 26 hours, the demand basis switch's the
-measure's ``as_of``).
+measure's ``as_of`` and the month over budget's the current
+server date).
   The rows are ordered high before
 medium, then kind order (buffer_stocked_out, buffer_critical,
 stockout_likely, stockout_at_risk, expedite_after_stockout,
@@ -331,7 +358,8 @@ erp_push_failed, sop_signoff_due, erp_code_clash,
 erp_currency_mismatch, cross_erp_opportunity,
 supplier_risk_high, sole_source_short,
 order_below_minimum, standing_grant_run,
-demand_basis_switch), then item_code
+demand_basis_switch,
+month_over_budget), then item_code
 then key.
 
 The response is ``{"as_of", "counts": {"high", "medium",
@@ -342,14 +370,15 @@ expedite lines' as-ofs (the forecast bias, the three failure
 kinds, the two awaiting kinds, the S&OP sign-off due, the code
 clash, the currency mismatch, the cross-ERP opportunity,
 the supplier risk high, the sole source short,
-the order below minimum and the demand basis switch report none,
+the order below minimum, the demand basis switch and the month over
+budget report none,
 their dates are the rows'
 ``detected_on``),
 and a source that raises is caught — its name ("ddmrp",
 "stockout", "expedite", "releases", "transfers", "pushes",
 "forecast", "sop", "clashes", "currencies", "supplier_risk",
 "second_sources", "order_minimums",
-"standing_grants", "basis" or "across") is listed
+"standing_grants", "basis", "across" or "budgets") is listed
 in ``sources_failed`` and the other sources still answer, with
 status 200.  The counts cover only the rows returned.  Nothing is
 written and no ERP client is called.
@@ -540,14 +569,18 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.aggregate import projection
+from app.aggregate.spend import spend_against_budget
 from app.api.supply_plan import build_supply_plan
 from app.auth.authorization import require_role
 from app.auth.models import AuthUser
 from app.db.connection import get_cursor, one_connection
-from app.db.read_cache import read_once
+from app.db.read_cache import cached_read_method, read_once
 from app.ddmrp.zone_rows import ddmrp_plan_as_of
 from app.ddmrp.zones import setting_value
 from app.forecast.accuracy import basis_accuracy, realised_accuracy
+from app.inbox.budget import (
+    month_over_budget_rows as _month_over_budget_rows,
+)
 from app.inbox.erp import (
     cross_erp_opportunity_rows as _cross_erp_opportunity_rows,
 )
@@ -672,6 +705,9 @@ from app.repositories.parameter_writebacks_postgres_repository import (
 from app.repositories.plan_releases_postgres_repository import (
     PlanReleasePostgresRepository,
 )
+from app.repositories.purchase_budgets_postgres_repository import (
+    PurchaseBudgetPostgresRepository,
+)
 from app.repositories.settings_postgres_repository import (
     stored_system_settings as _stored_system_settings,
 )
@@ -716,6 +752,7 @@ _plan_releases_repo = PlanReleasePostgresRepository()
 _open_purchase_lines_repo = OpenPurchaseLinePostgresRepository()
 _parameter_writebacks_repo = ParameterWritebacksPostgresRepository()
 _transfer_releases_repo = TransferReleasePostgresRepository()
+_purchase_budget_repo = PurchaseBudgetPostgresRepository()
 _supplier_order_minimum_repo = SupplierOrderMinimumPostgresRepository()
 _sop_signoffs_repo = SopSignoffsPostgresRepository()
 _exception_acks_repo = ExceptionAcksPostgresRepository()
@@ -727,6 +764,14 @@ _standing_grants_repo = ErpStandingGrantPostgresRepository()
 _standing_grant_runs_repo = StandingGrantRunPostgresRepository()
 _erp_code_mappings_repo = ErpCodeMappingPostgresRepository()
 _erp_source_currencies_repo = ErpSourceCurrencyPostgresRepository()
+
+# The stored budgets' one read per call: the budgets source reads
+# them once for its guard, and the spend view it then runs reads
+# them again — through the read cache, which answers the second
+# read from the first, so the projection re-reads nothing.
+PurchaseBudgetPostgresRepository.list = cached_read_method(
+    PurchaseBudgetPostgresRepository.list
+)
 
 # The String(255) length of the stored key and actor columns:
 # hostile values that would not fit answer 422 instead of a
@@ -879,7 +924,7 @@ def _sort_key(row: ExceptionRow) -> tuple:
 
 
 def _collect() -> tuple[date | None, list[ExceptionRow], list[str]]:
-    """The current exceptions list: the sixteen sources, each read once.
+    """The current exceptions list: the seventeen sources, each read once.
 
     Returns the latest as-of date reported by any successful source
     (null when none reports one), the rows — ordered high before
@@ -915,7 +960,7 @@ def _collect() -> tuple[date | None, list[ExceptionRow], list[str]]:
 
 
 def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
-    """The sixteen sources of the exceptions list, each read once,
+    """The seventeen sources of the exceptions list, each read once,
     under ``_collect``'s one ``recommendations_memo``, the one
     ``app.db.read_cache.read_once`` block and the one
     ``app.db.connection.one_connection()`` block it carries.
@@ -1246,6 +1291,37 @@ def _gather_sources() -> tuple[date | None, list[ExceptionRow], list[str]]:
         sources_failed.append("basis")
         logger.warning("exceptions: source %s failed: %s", "basis", type(exc).__name__)
 
+    try:
+        # The one read of the stored budgets per call: the spend of
+        # the six months the Aggregate screen shows (the buckets
+        # projection._bucket_months gives from the current server
+        # date) is projected — once, through spend_against_budget,
+        # whose one recommendations computation the gather's memo
+        # answers like every other source's — only when one of
+        # those months carries a stored budget, so without one the
+        # list costs no more than today.  A failure of the budgets
+        # read or of the projection fails the source, listed
+        # "budgets".  The rows' detected_on is the current server
+        # date — the rows' detected_on only, never the response's
+        # as_of.
+        today = date.today()
+        stored_budgets = _purchase_budget_repo.list()
+        horizon_months = {
+            label for _year, _month, label in projection._bucket_months(today, 6)
+        }
+        if any(
+            isinstance(row, dict) and row.get("month") in horizon_months
+            for row in stored_budgets
+        ):
+            rows.extend(
+                _month_over_budget_rows(spend_against_budget(months=6), today=today)
+            )
+    except Exception as exc:
+        sources_failed.append("budgets")
+        logger.warning(
+            "exceptions: source %s failed: %s", "budgets", type(exc).__name__
+        )
+
     rows.sort(key=_sort_key)
     as_of = max(reported_as_ofs) if reported_as_ofs else None
     return as_of, rows, sources_failed
@@ -1523,7 +1599,7 @@ def _ack_proposal(row: ExceptionRow) -> dict | None:
 def list_exceptions(
     include_snoozed: bool = False, include_proposal: bool = False
 ) -> dict:
-    """The exceptions triage list of the sixteen sources.
+    """The exceptions triage list of the seventeen sources.
 
     Open to any signed-in user (the router is mounted behind the
     app's authentication gate).  Each source is read once per call;
@@ -1614,6 +1690,33 @@ def list_exceptions(
     margin proposes ``history``, a null ``value_added`` proposes
     neither (a settings read failure runs the source off the
     registry defaults, never failing it on that account).
+
+    The budgets source reads the stored budgets once per call and,
+    only when one of the six months the Aggregate screen shows (the
+    horizon ``GET /api/aggregate/spend`` defaults to, the buckets
+    ``projection._bucket_months`` gives from the current server
+    date) carries a stored budget, projects the spend of those six
+    months once, through
+    ``spend_against_budget(months=6)`` — so without a budget of any
+    of them the list costs no more than it did before the source:
+    one row per month of the spend answer whose ``over_budget`` is
+    true and whose overrun — the total spend minus the budget —
+    counts at least one cent (an overrun that rounds to no cent
+    raises no row), kind "month_over_budget" (medium), the key
+    "month_over_budget:<YYYY-MM>", ``item_code`` and ``site_code``
+    null, title "Month over budget", the detail "Projected
+    purchases for <month> come to <total>, <over> over the budget of
+    <budget>." (the amounts dollars and cents with thousands
+    separators) going on with "<planned> of that is planned orders,
+    which can still be deferred." while the committed spend,
+    counted in cents, is within the budget and "The orders already
+    placed come to
+    <committed>, so deferring planned ones is not enough." while it
+    is not, view "#/aggregate" and ``detected_on`` the current
+    server date (the rows' detected_on only, never the response's
+    ``as_of``) — a month whose fields are not what the spend answer
+    reports contributes nothing, and a failure of the budgets read
+    or of the projection fails the source, listed "budgets".
 
     Every row carries the stored acknowledgement of its key, when
     there is one: a row of a severity pair's lower kind whose own

@@ -551,7 +551,7 @@ another (`backend/app/sync/clashes.py`).
 - **Odoo.** A direct connector reads item-sites with their reorder rules, on hand, demand,
   receipts and open purchase and sales lines, and, where Odoo allows it, supplier terms,
   product names and company currencies (`backend/app/feed/odoo_client.py`,
-  `backend/app/sync/odoo.py`).
+  `backend/app/sync/odoo.py`). The sync reads Odoo 18, 19 and 20.
 - **Acumatica, directly.** Releases, release tracking, transfer orders and their status, the
   parameter write-back and the ledger currencies talk to Acumatica's own entity and OData
   APIs (`backend/app/feed/acumatica_client.py`, `backend/app/sync/currencies.py`).

@@ -239,6 +239,9 @@ code is the authority for details.
   (#2170).
 - The Exceptions screen now keeps its scroll position and keyboard focus when it re-renders the same
   list, starting at the top when the list changes (#2175).
+- The Exceptions screen's Signal column and Signal filter now show a kind's title when the kind is not
+  named in the kind map, falling back to the raw kind only when the title is missing or holds no text
+  (#2188).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

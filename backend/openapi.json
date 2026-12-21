@@ -14743,7 +14743,7 @@
           "adjustment_factor"
         ],
         "title": "DdmrpPlanRowWithAdjustment",
-        "description": "A plan row that keeps the fields the zones route added to\nthe shared zone row: ``adu_base`` (the unadjusted ADU) and\n``adjustment_factor`` (the active factor applied to it), so the\nplan route returns them without omission.  The zones route's own\nfields \u2014 its ``moq`` included \u2014 pass through with the shared\nzone rows the plan row is built from; the ``moq`` field carries\nno JSON schema of its own, so the plan route's documented answer\nshape stays the one of its declared fields."
+        "description": "A plan row that keeps the fields the zones route added to\nthe shared zone row: ``adu_base`` (the unadjusted ADU) and\n``adjustment_factor`` (the planned factor of the row's own lead\ntime, the average of the factors of the days of the coming lead\ntime, as the zones route computes it), so the\nplan route returns them without omission.  The zones route's own\nfields \u2014 its ``moq`` included \u2014 pass through with the shared\nzone rows the plan row is built from; the ``moq`` field carries\nno JSON schema of its own, so the plan route's documented answer\nshape stays the one of its declared fields."
       },
       "DdmrpPlanSummary": {
         "properties": {
@@ -15067,7 +15067,7 @@
           "arithmetic"
         ],
         "title": "DdmrpZoneRow",
-        "description": "One designated item-site's DDMRP buffer zones.\n\nThe zone fields (those of ``app.ddmrp.zones.buffer_zones``) are\nnull for a row whose status is not \"ok\".  ``adu_base`` is the\nunadjusted ADU and ``adjustment_factor`` the active adjustment\nfactor on the as-of date (1.0 when no adjustment window covers\nit); ``adu`` is ``adu_base`` times that factor, and the zone\nfields are the ``buffer_zones`` of the adjusted ADU, with ``moq``\nthe value they took as their minimum order quantity (0.0 when\nnone applied, null with the other zone fields for a row whose\nzones are not computed)."
+        "description": "One designated item-site's DDMRP buffer zones.\n\nThe zone fields (those of ``app.ddmrp.zones.buffer_zones``) are\nnull for a row whose status is not \"ok\".  ``adu_base`` is the\nunadjusted ADU and ``adjustment_factor`` the planned factor of\nthe row's own lead time: the average of the factors of the days\nof the coming lead time (the day after the as-of date first, one\nday per lead-time day, a part of a day counted as a day, at\nleast one; a day's factor the pair's own item-site adjustment\ncovering it, else the all-buffer adjustment covering it, else\n1.0); ``adu`` is ``adu_base`` times that factor, and the zone\nfields are the ``buffer_zones`` of the adjusted ADU, with ``moq``\nthe value they took as their minimum order quantity (0.0 when\nnone applied, null with the other zone fields for a row whose\nzones are not computed)."
       },
       "DecisionAcceptance": {
         "properties": {

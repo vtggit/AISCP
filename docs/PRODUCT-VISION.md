@@ -588,8 +588,13 @@ for the item-sites a planner chooses to buffer.
   works first.
 - **Recalculation and ERP fit.**
   - **Dynamic buffers:** zones recompute on every read from the rolling ADU, so they follow
-    demand after each daily sync. Planned adjustment factors (seasonal or promotional ramps) are a
-    later slice.
+    demand after each daily sync.
+  - **Planned adjustment factors:** a stored adjustment (a seasonal or promotional ramp) lifts
+    the days of the buffer's coming lead time it covers, and the factor the buffer's ADU is
+    scaled by is the average of that window: the day after the as-of date first, one day per
+    lead-time day, a part of a day counting as a day, at least one — no lead time, one day —
+    each day the item-site's own adjustment covering it, else the all-buffer one, else the
+    ADU standing unchanged.
   - **ERP fit:** a min/max ERP cannot hold the zones directly. The documented approximation is
     top of yellow as the reorder point and top of green as the max. That is pushed through the
     parameter write-back, which is a later slice, and only for designated item-sites.

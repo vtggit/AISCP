@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from app.db.connection import get_cursor
 from app.db.read_cache import cached_read
 from app.ddmrp.plan import plan_ddmrp
+from app.ddmrp.planned_factor import adjustments_by_scope, planned_factor
 from app.ddmrp.zones import (
     ADU_WINDOW_KEY,
     ZONE_FIELDS,
@@ -71,7 +72,12 @@ def ddmrp_stat_context(as_of: date | None = None, pairs: tuple | None = None) ->
     with get_cursor() as cur:
         as_of = as_of if as_of is not None else default_as_of(cur)
 
-    window_start = as_of - timedelta(days=window_days - 1)
+    try:
+        window_start = as_of - timedelta(days=window_days - 1)
+    except OverflowError:
+        # An as-of date at the edge of the calendar: the window
+        # simply starts on the first calendar day.
+        window_start = date.min
     with get_cursor() as cur:
         cur.execute(
             "SELECT item_code, site_code, SUM(quantity) AS total "
@@ -174,10 +180,14 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
     exists and "ok" otherwise; only the "ok" rows carry the zone
     fields of ``app.ddmrp.zones.buffer_zones``, the others carry null
     zone fields.  Every row carries ``adu_base`` (the unadjusted ADU)
-    and ``adjustment_factor`` (the pair's own item-site adjustment
-    whose window contains the as-of date, else the all-buffer
-    adjustment whose window contains it, else 1.0), and its ``adu``
-    is ``adu_base`` times that factor — the zones are the
+    and ``adjustment_factor`` (``app.ddmrp.planned_factor.
+    planned_factor`` over the stored adjustments and the row's own
+    lead time: the average of the factors of the days of the coming
+    lead time — the day after the as-of date first, one day per
+    lead-time day, a part of a day counted as a day, at least one —
+    a day's factor the pair's own item-site adjustment covering it,
+    else the all-buffer adjustment covering it, else 1.0), and its
+    ``adu`` is ``adu_base`` times that factor — the zones are the
     ``buffer_zones`` of the adjusted ADU, so with no adjustment
     stored every number is the unadjusted one.  Each row's ``moq`` —
     passed to ``buffer_zones`` as its ``moq`` — is the ``min_order_qty``
@@ -192,8 +202,11 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
     ``ddmrp_item_site_stats`` computation
     ``GET /api/ddmrp/candidates`` uses, and the plan rows
     ``app.ddmrp.snapshots.capture_ddmrp_snapshot`` stores.  Every
-    statistic is read once per call, whatever the number of rows, and
-    nothing is written.  Returns the as-of date and the rows.
+    statistic is read once per call — the stored adjustments among
+    them, in the single ``list_ending_after`` read of the rows whose
+    window ends after the as-of date, the only rows that can cover a
+    day of a coming lead-time window — whatever the number of rows,
+    and nothing is written.  Returns the as-of date and the rows.
 
     The stored designations are read first, and the demand
     statistics' read is then asked for the designated pairs only —
@@ -208,17 +221,14 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
     context = ddmrp_stat_context(as_of, pairs=pairs)
     stored = context["stored"]
 
-    # The active adjustment factor per scope, in one read: a stored
+    # The stored adjustments grouped by scope, in one read: a stored
     # window of one scope never overlaps a stored window of the same
-    # scope (the API answers 409), so each key holds at most one
-    # factor.  The all-buffer rows key on (None, None), their stored
-    # codes being null; an empty-string code, should one ever be
-    # stored straight in the database, keys on ("", "") and never
-    # collides with the all-buffer scope.
-    factors: dict[tuple[str | None, str | None], float] = {}
-    for adjustment in _adjustments_repo.list_active_on(context["as_of"]):
-        key = (adjustment["item_code"], adjustment["site_code"])
-        factors.setdefault(key, float(adjustment["factor"]))
+    # scope (the API answers 409), so a scope covers a day with at
+    # most one row.  The all-buffer rows key on (None, None), their
+    # stored codes being null; an empty-string code, should one ever
+    # be stored straight in the database, keys on its own scope and
+    # never collides with the all-buffer one.
+    scopes = adjustments_by_scope(_adjustments_repo.list_ending_after(context["as_of"]))
 
     rows = []
     for buffer in designations:
@@ -228,9 +238,11 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
 
         stats = ddmrp_item_site_stats(context, item_code, site_code)
         adu_base = stats["adu"]
-        factor = factors.get((item_code, site_code), factors.get((None, None), 1.0))
-        adu = adu_base * factor
         dlt_days = stats["dlt_days"]
+        factor = planned_factor(
+            scopes, item_code, site_code, context["as_of"], dlt_days
+        )
+        adu = adu_base * factor
         demand = context["demand_by_pair"].get(key)
 
         if adu_base == 0.0 or demand is None:

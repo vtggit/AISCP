@@ -2,18 +2,21 @@
 
 The module holds one seeder per table a proof seeds —
 ``item_sites``, ``planner_decisions``, ``demand_events``,
-``lead_time_observations``, ``on_hand``, ``open_purchase_lines``,
-``suppliers``, ``plan_releases`` and ``transfer_releases`` — and
-``delete_seeded`` / ``delete_release_rows``, which remove a proof's
-rows again.  Each seeder writes through the caller's open cursor, its
-first argument, and does not commit: the caller owns the transaction
-and commits when its seeding is done.
+``ddmrp_buffers``, ``lead_time_observations``, ``on_hand``,
+``open_purchase_lines``, ``suppliers``, ``plan_releases`` and
+``transfer_releases`` — and ``delete_seeded`` /
+``delete_release_rows``, which remove a proof's rows again.  Each
+seeder writes through the caller's open cursor, its first argument,
+and does not commit: the caller owns the transaction and commits when
+its seeding is done.
 
 Every seeder takes the proof's ``tag`` keyword-only, with no default,
 and stamps it into each row's id — and into the row's ``business_key``
-where the table has one.  The tag is how a proof keeps its rows apart
-from every other test's: it locates them, and ``delete_seeded`` deletes
-exactly the rows carrying it, from all seven tables.
+where the table has one — and, for the one table that has neither
+(``ddmrp_buffers``), into the row's ``designated_by``.  The tag is how
+a proof keeps its rows apart from every other test's: it locates them,
+and ``delete_seeded`` deletes exactly the rows carrying it, from all
+eight tables.
 The release seeders take the proof's ``origin`` keyword-only the same
 way and stamp it into the row's origin column — the release tables'
 ids are identity columns a seeder cannot stamp — and
@@ -30,15 +33,18 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
 # The tables the seeders write, and the id prefix each seeder stamps
-# into its rows, in the order ``delete_seeded`` works through them.
+# into its rows (the column it stamps, ``id`` except for
+# ``ddmrp_buffers``, whose rows have no id), in the order
+# ``delete_seeded`` works through them.
 _SEEDER_TABLES = (
-    ("item_sites", "id-is-"),
-    ("planner_decisions", "id-pd-"),
-    ("demand_events", "id-de-"),
-    ("lead_time_observations", "id-lt-"),
-    ("on_hand", "id-oh-"),
-    ("open_purchase_lines", "id-ol-"),
-    ("suppliers", "id-sup-"),
+    ("item_sites", "id-is-", "id"),
+    ("planner_decisions", "id-pd-", "id"),
+    ("demand_events", "id-de-", "id"),
+    ("ddmrp_buffers", "id-buf-", "designated_by"),
+    ("lead_time_observations", "id-lt-", "id"),
+    ("on_hand", "id-oh-", "id"),
+    ("open_purchase_lines", "id-ol-", "id"),
+    ("suppliers", "id-sup-", "id"),
 )
 
 
@@ -144,6 +150,37 @@ def insert_planner_decision(
         values,
     )
     return row_id
+
+
+def insert_ddmrp_buffer(
+    cur,
+    item_code: str,
+    site_code: str,
+    *,
+    tag: str,
+    designated_by: str | None = None,
+    designated_by_name: str | None = None,
+    note: str | None = None,
+) -> tuple[str, str]:
+    """Store one ddmrp_buffers designation stamped with the tag and
+    return its (item_code, site_code) key.
+
+    The table keys on the pair and has no id or business_key to
+    stamp, so the tag goes into ``designated_by`` (a seeder subject,
+    never a token) — ``delete_seeded`` removes the row by it.
+    """
+    cur.execute(
+        "INSERT INTO ddmrp_buffers (item_code, site_code, designated_by, "
+        "designated_by_name, note) VALUES (%s, %s, %s, %s, %s)",
+        (
+            item_code,
+            site_code,
+            designated_by or f"id-buf-{tag}",
+            designated_by_name,
+            note,
+        ),
+    )
+    return item_code, site_code
 
 
 def insert_demand_events(
@@ -311,12 +348,12 @@ def insert_supplier(
 
 def delete_seeded(cur, *, tag: str) -> int:
     """Delete the rows the seeders stamped with ``tag`` — from all
-    seven tables — and return the number of rows deleted."""
+    eight tables — and return the number of rows deleted."""
     escaped = tag.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     deleted = 0
-    for table, prefix in _SEEDER_TABLES:
+    for table, prefix, column in _SEEDER_TABLES:
         cur.execute(
-            "DELETE FROM " + table + " WHERE id LIKE %s ESCAPE '\\'",
+            "DELETE FROM " + table + " WHERE " + column + " LIKE %s ESCAPE '\\'",
             (f"{prefix}{escaped}-%",),
         )
         deleted += cur.rowcount

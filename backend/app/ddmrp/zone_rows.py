@@ -4,8 +4,10 @@
 ``GET /api/ddmrp/zones`` and ``GET /api/ddmrp/plan`` — the
 buffer-zone rows of every designated item-site — and
 ``ddmrp_plan_as_of`` answers the DDMRP plan of one date over the
-zone rows of that date.  ``ddmrp_stat_context`` holds the one read
-of every statistic a DDMRP row is built from, and
+zone rows of that date; ``buffer_managed_pairs`` answers the
+designated item-sites the buffers manage — the pairs whose zone row
+of ``ddmrp_zone_rows`` has the status "ok".  ``ddmrp_stat_context``
+holds the one read of every statistic a DDMRP row is built from, and
 ``ddmrp_item_site_stats`` the ADU, DLT and demand-class computation
 of one item-site from that read.
 """
@@ -292,6 +294,26 @@ def ddmrp_zone_rows(as_of: date | None = None) -> tuple[date, list[dict]]:
         rows.append(row)
 
     return context["as_of"], rows
+
+
+def buffer_managed_pairs(as_of: date | None = None) -> set[tuple[str, str]]:
+    """The (item_code, site_code) pairs the buffers manage.
+
+    The pairs whose zone row of ``ddmrp_zone_rows(as_of)`` has the
+    status "ok" — the designated item-sites the DDMRP buffer writes:
+    the reorder-point list has no row for one, nobody is asked for
+    its reorder point, and an earlier decision on it counts in no
+    decision summary.  With no stored designation it answers the
+    empty set and computes no zones.
+    """
+    if not _repo.list_all():
+        return set()
+    _, zone_rows = ddmrp_zone_rows(as_of)
+    return {
+        (row["item_code"], row["site_code"])
+        for row in zone_rows
+        if row["status"] == "ok"
+    }
 
 
 @cached_read

@@ -1,4 +1,12 @@
-"""Read-only API for reorder point drift per item and site."""
+"""Read-only API for reorder point drift per item and site.
+
+The item-sites the buffers manage — the designated item-sites whose
+DDMRP zone row (``app.ddmrp.zone_rows.ddmrp_zone_rows``) has the
+status "ok" — have no row in this API: the list, the CSV export and
+``GET /api/drift/by-key`` have none for them (by-key answers 404),
+and ``POST /api/drift/decisions`` answers 404 for them, all because
+``drift_ranked`` has no row for them.
+"""
 
 from datetime import date
 from typing import Literal

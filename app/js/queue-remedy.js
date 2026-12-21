@@ -23,7 +23,10 @@
 // from the row's own data, no request. The proposal line starts with
 // the label of the matching action button: "Expedite: order
 // <order_nbr> line <line_nbr> from <supplier>, <units> units expected
-// <expected_on>." for an expedite with a line, "Expedite: approve
+// <expected_on>." for an expedite with a line, "Expedite: order
+// <order_nbr> from <supplier>, <units> units expected
+// <expected_on>." for an expedite whose order_type is exactly
+// "purchase" (without a line), "Expedite: approve
 // order <order_nbr> from <supplier> in the ERP, <units> units." for
 // an expedite whose order_nbr is present but whose line_nbr is null
 // or missing — the order is released, there is no line to expedite —
@@ -115,7 +118,11 @@
   // The proposal line's text (issue #1315): it starts with the label
   // of the matching action button — "Expedite: order <order_nbr> line
   // <line_nbr> from <supplier>, <units> units expected
-  // <expected_on>.", "Expedite: approve order <order_nbr> from
+  // <expected_on>.", "Expedite: order <order_nbr> from
+  // <supplier>, <units> units expected <expected_on>." for an
+  // expedite whose order_type is exactly "purchase", checked before
+  // the released-order reading, without a line, "Expedite: approve
+  // order <order_nbr> from
   // <supplier> in the ERP, <units> units." for an expedite whose
   // order_nbr is present but whose line_nbr is null or missing (the
   // order is released; there is no line to name), "Transfer: <units>
@@ -135,6 +142,19 @@
     var supplier = remedySupplier(remedy);
     var fromSupplier = supplier === null ? '' : ' from ' + supplier;
     if (remedy.kind === 'expedite') {
+      if (remedy.order_type === 'purchase') {
+        return (
+          label +
+          ': order ' +
+          remedyValue(remedy.order_nbr) +
+          fromSupplier +
+          ', ' +
+          unitCount(remedy.units) +
+          ' units expected ' +
+          remedyValue(remedy.expected_on) +
+          '.'
+        );
+      }
       if (remedyReleasedOrder(remedy)) {
         return (
           label +

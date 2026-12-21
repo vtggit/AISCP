@@ -817,6 +817,9 @@ code is the authority for details.
   the Order plan (#2147).
 - The Aggregate and Scenario pages now scroll as one page with their control bars pinned at the top,
   and the Guidance find field keeps its focus and caret when the list re-renders (#2236).
+- The Work queue's rows now show whole codes and figures, wrapping within their columns rather than
+  truncating them, and its history names the person who made each decision instead of showing a raw
+  identifier (#2183).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -93,6 +93,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
   decision reloads history only while the decided row is still selected (`app/js/queue-history.js`,
   `app/js/queue.js`).
+- The Work queue's history lines name the decider's name, falling back to the id when the name is absent,
+  empty or only blanks, and omit the by clause when neither is present (`app/js/queue-history.js`).
 - The Work queue re-reads its lists when it is shown again at least five minutes after its last successful
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
@@ -387,7 +389,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   non-empty, so the queue selects the row.
 - While the newest `GET /api/erp-sources` answer names two or more ERPs, rows whose item and
   site codes are both non-empty and whose item-site is listed with a source show the ERP's
-  label after the codes, and the toolbar's ERP filter narrows the list client-side with the
+  label on the row's CODE · SITE line, beside the codes while both fit and beneath them
+  otherwise, and the toolbar's ERP filter narrows the list client-side with the
   Signal filter and "New only"; otherwise the screen shows no tag or filter.
 - When the list read fails or answers something that is not a list of rows, the screen shows
   a load-error block in place of the table, with the couldn't-load line, the read's message
@@ -594,7 +597,8 @@ views are:
   including a text field's caret, or a row, without scrolling.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
-  downloads, and the Odoo draft purchase order action. A queue whose lists are more than
+  downloads, and the Odoo draft purchase order action. The rows show whole codes and
+  figures, and the history names the decider. A queue whose lists are more than
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
   open is dropped. A re-render keeps the list and detail pane scroll positions when the

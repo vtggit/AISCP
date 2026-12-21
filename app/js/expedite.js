@@ -14,7 +14,8 @@
 // re-applied to the new lines.
 //
 // The table ([data-testid="expedite-table"]) scrolls within its own
-// region: Order (order_nbr " / " line_nbr), Item (item_description,
+// region: Order (order_nbr " / " line_nbr, or order_nbr alone for
+// a line whose order_type is exactly "purchase"), Item (item_description,
 // with the item_code beneath it in the secondary ink token; just the
 // code when there is no description), Site, Supplier (the name, with
 // the vendor code beneath it in the secondary ink token; the vendor
@@ -76,13 +77,17 @@
 // after Why. Each row's cell (.ex-cell-request, never wrapping)
 // holds one button ([data-testid="expedite-draft-open"]) reading
 // "Draft request", its accessible name "Draft request for
-// <order>", <order> the row's Order cell text. Every signed-in
+// <order>", <order> the row's Order cell text — for a purchase
+// line, the order with ", <item_code>" added (the trimmed code
+// alone, omitted when it is missing, blank or not a string), so
+// two lines of one purchase order are told apart. Every signed-in
 // user gets it; the screen has no admin-only control, and
 // drafting changes nothing. The button opens that row's draft in
 // a panel ([data-testid="expedite-draft"]), the first child of
 // .ex-body, above the table's scrolling region and outside it, so
 // it stays in view however far the table scrolls sideways: a
-// heading (h2, "Expedite request for <order>"), a note ("As of
+// heading (h2, "Expedite request for <order>", with the same
+// ", <item_code>" addition for a purchase line), a note ("As of
 // <as_of>. Nothing is sent from here: copy the text into your own
 // email or chat.", <as_of> the answer's as_of, an em dash when
 // missing), a read-only text box (a readonly textarea, labelled
@@ -95,7 +100,10 @@
 // non-empty string, else "Hello,"), an empty line, "Please
 // expedite this order line:", the order ("Order: <order_nbr>,
 // line <line_nbr>", each part as the Order cell shows it, an em
-// dash when missing; an Odoo line — order_type containing a ".",
+// dash when missing; a purchase line — order_type exactly
+// "purchase" — reads "Order: <order_nbr>" alone, an em dash when
+// the number is missing, blank or not a string; an Odoo line —
+// order_type containing a ".", other than "purchase" —
 // the Odoo model name, whose order_nbr and line_nbr are the
 // database name and record id — reads "Order: [add the order
 // reference]" instead, they mean nothing to a supplier), the item
@@ -254,10 +262,50 @@
 
   var nonEmptyString = window.Shared.nonEmptyString;
 
+  // A trimmed string, or null when the value is not a string or
+  // trims to nothing.
+  function trimmedString(value) {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    var trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  }
+
+  // A purchase line: order_type exactly "purchase", checked
+  // before any dotted order_type handling.
+  function isPurchaseLine(line) {
+    return !!line && typeof line === 'object' && line.order_type === 'purchase';
+  }
+
+  // The Order cell's text for a purchase line: the order_nbr
+  // alone, trimmed, an em dash when it is missing, blank or not
+  // a string.
+  function purchaseOrderText(line) {
+    return trimmedString(line.order_nbr) || EM_DASH;
+  }
+
+  // The name of a purchase line's Draft request button and draft
+  // heading: the order, with ", <item_code>" added when the
+  // trimmed code is present — the code alone, never the
+  // description. Without a usable code the name is the order
+  // alone, with no placeholder.
+  function purchaseNameText(line) {
+    var order = purchaseOrderText(line);
+    var item = trimmedString(line.item_code);
+    return item ? order + ', ' + item : order;
+  }
+
   // The Order cell's text: order_nbr " / " line_nbr, an em dash for
-  // a missing part. The Order cell, the draft button's accessible
-  // name and the draft's heading all read it the same way.
+  // a missing part; a purchase line shows the order number alone.
+  // The Order cell reads it, and the draft button's accessible
+  // name and the draft's heading read it too — with the item
+  // added for a purchase line, where the bare order is not enough
+  // to tell two lines of one order apart.
   function orderCellText(line) {
+    if (isPurchaseLine(line)) {
+      return purchaseOrderText(line);
+    }
     return (
       (nonEmptyString(line.order_nbr) || EM_DASH) +
       ' / ' +
@@ -605,10 +653,17 @@
 
   // The draft's order line: "Order: <order_nbr>, line <line_nbr>",
   // each part as the Order cell shows it, an em dash when a part is
-  // missing. An Odoo line — an order_type containing a ".", the
-  // Odoo model name (#815) — carries the database name and record
-  // id, which mean nothing to a supplier: a placeholder instead.
+  // missing. A purchase line — order_type exactly "purchase",
+  // checked before the dotted handling — reads "Order:
+  // <order_nbr>" alone, an em dash when the number is missing,
+  // blank or not a string. An Odoo line — an order_type containing
+  // a ".", the Odoo model name (#815) — carries the database name
+  // and record id, which mean nothing to a supplier: a
+  // placeholder instead.
   function draftOrderLine(line) {
+    if (isPurchaseLine(line)) {
+      return 'Order: ' + purchaseOrderText(line);
+    }
     var orderType = typeof line.order_type === 'string' ? line.order_type : '';
     if (orderType.indexOf('.') !== -1) {
       return 'Order: [add the order reference]';
@@ -711,7 +766,7 @@
       return '';
     }
     var asOf = nonEmptyString(state.data.as_of) || EM_DASH;
-    var order = orderCellText(line);
+    var order = isPurchaseLine(line) ? purchaseNameText(line) : orderCellText(line);
     return (
       '<div class="ex-draft" data-testid="expedite-draft">' +
       '<h2 class="ex-draft-title" data-testid="expedite-draft-title">Expedite request for ' +
@@ -833,7 +888,8 @@
       '<td class="ex-cell-request">' +
         '<button type="button" class="btn btn-secondary ex-draft-open" ' +
         'data-testid="expedite-draft-open" ' +
-        'aria-label="Draft request for ' + esc(orderCellText(line)) + '">' +
+        'aria-label="Draft request for ' +
+          esc(isPurchaseLine(line) ? purchaseNameText(line) : orderCellText(line)) + '">' +
         'Draft request</button>' +
       '</td>' +
       '</tr>'

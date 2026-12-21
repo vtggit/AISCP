@@ -425,6 +425,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The expedite list: open purchase lines that are late or due after the item runs out, ranked
   by urgency (`backend/app/recommend/expedite.py`).
 - The expedite screen has a Request column with a Draft request button that opens a read-only panel holding a plain-text request and a Copy button; the draft sends no request (`app/js/expedite.js`).
+- On the expedite screen, a line whose `order_type` is exactly `purchase` shows its order number
+  alone in the Order cell and as `Order: <order_nbr>` in the draft, with the item code added to the
+  Draft request button's accessible name and the draft heading to tell lines of one order apart
+  (`app/js/expedite.js`).
 - The expedite screen shows an empty state with an Open Releases link when no open purchase line is
   late or due after its item runs out, and the selected chip's note when the list has lines but none
   under that chip (`app/js/expedite.js`).

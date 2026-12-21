@@ -823,6 +823,8 @@ code is the authority for details.
 - The Work queue's rows now show whole codes and figures, wrapping within their columns rather than
   truncating them, and its history names the person who made each decision instead of showing a raw
   identifier (#2183).
+- Purchase orders now show only their order number on the Expedite screen and in Work queue remedies,
+  with the item code added to draft names to tell lines of the same order apart (#2198).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

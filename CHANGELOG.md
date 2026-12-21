@@ -397,6 +397,9 @@ code is the authority for details.
   while its read is in flight (#2046, #2099).
 - The Demand view's Current overrides section now shows skeleton rows and is marked busy while its read
   is in flight, instead of a loading line (#2101).
+- The Demand view's list columns now have fixed minimums so no column's width depends on its content,
+  the Method column is hidden between 901 and 1365 px (named in the detail pane instead), and period
+  dates never break across lines (#2182).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

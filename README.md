@@ -179,6 +179,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - On a screen 900 pixels wide or less, the Demand view scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
   full height (`app/css/demand.css`).
+- The Demand view keeps list and period values whole at laptop widths: item and site codes wrap
+  instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
+  the detail pane names the method of the chosen row; period dates stand in spans that never break
+  (`app/css/demand.css`, `app/js/demand.js`).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).

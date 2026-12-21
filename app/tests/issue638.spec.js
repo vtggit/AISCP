@@ -445,15 +445,15 @@ test('issue638 freeform', async ({ page }) => {
     // ... and the description sits on its own line beneath it.
     await expect(paper.locator('.q-item-desc')).toHaveText(DESC);
 
-    // The description is a sibling of .q-item-site inside the same
-    // item/site cell; the cell is a flex column (the row's grid keeps
-    // its five tracks — no new grid column); the colour is the
-    // secondary ink token.
+    // The description is the cell's second line, beneath the
+    // "CODE · SITE" line inside the same item/site cell; the cell is
+    // a flex column (the row's grid keeps its five tracks — no new
+    // grid column); the colour is the secondary ink token.
     await expect(async () => {
       expect(
         await paper.evaluate((rowEl) => {
           const site = rowEl.querySelector('.q-item-site');
-          const cell = site.parentElement;
+          const cell = site.closest('.q-item-cell');
           const desc = cell.querySelector('.q-item-desc');
           return {
             cellClass: cell.getAttribute('class'),

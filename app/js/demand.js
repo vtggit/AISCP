@@ -16,7 +16,9 @@
 //   * a list pane (left): a sticky column header (item, site, class,
 //     method, the 12-bucket forecast total, the backtest error as a
 //     percentage — an em dash when there is no backtest) above the
-//     rows, which scroll under it; the list read is limited to
+//     rows, which scroll under it; between 901 and 1365 px the
+//     Method column is hidden, head and cells — the detail pane
+//     names the method of the chosen row; the list read is limited to
 //     1,000 entries, so when the answer arrives as an array of
 //     exactly 1,000 the pane says so — above the rows and the
 //     column header, one line
@@ -1004,6 +1006,18 @@
     return days + ' days overridden';
   }
 
+  // The period cell of the two period tables — the forecast
+  // periods' and the proposed correction's: each date stands in its
+  // own span that never breaks, the dash at the end of the first,
+  // so a wrap lands after the dash and a date is never split; the
+  // dates go in as text.
+  function periodDatesHtml(start, end) {
+    return (
+      '<span class="d-p-date">' + esc(String(start)) + ' \u2013</span> ' +
+      '<span class="d-p-date">' + esc(String(end)) + '</span>'
+    );
+  }
+
   // The "Forecast periods" section: one row per forecast bucket with
   // the period's dates, the statistical quantity — always shown — and
   // the effective quantity beside it.
@@ -1024,9 +1038,7 @@
         esc(String(bucket.bucket_start)) +
         '">' +
           '<td class="d-p-dates">' +
-            esc(String(bucket.bucket_start)) +
-            ' \u2013 ' +
-            esc(String(bucket.bucket_end)) +
+            periodDatesHtml(bucket.bucket_start, bucket.bucket_end) +
           '</td>' +
           '<td class="d-p-stat">' + esc(quantityText(bucket.quantity)) + '</td>' +
           '<td class="d-p-eff">' +
@@ -1155,9 +1167,7 @@
         esc(entry.period_start) +
         '">' +
           '<td class="d-p-dates">' +
-            esc(entry.period_start) +
-            ' \u2013 ' +
-            esc(entry.period_end) +
+            periodDatesHtml(entry.period_start, entry.period_end) +
           '</td>' +
           '<td class="d-p-stat">' + esc(quantityText(entry.quantity)) + '</td>' +
           '<td class="d-p-eff">' + esc(quantityText(entry.proposed_quantity)) + '</td>' +

@@ -113,24 +113,28 @@
   overflow-y: auto;
 }
 
-/* Sticky column header and rows (at least 52px tall, each a button) */
+/* Sticky column header and rows (at least 52px tall, each a button).
+   The head and each row are grids of their own over the same
+   template, so a column's width never depends on what stands in a
+   row: the first four keep their minimums and share the rest as
+   1.6, 0.7, 1 and 1.1, the total and the two errors are fixed. */
 
 .d-row-head,
 .d-row {
   display: grid;
   grid-template-columns:
-    minmax(0, 1.5fr)
-    minmax(0, 1fr)
-    minmax(0, 1.1fr)
-    minmax(0, 1fr)
-    minmax(110px, max-content)
-    minmax(110px, max-content)
-    minmax(110px, max-content);
+    minmax(6.5rem, 1.6fr)
+    minmax(2.5rem, 0.7fr)
+    minmax(5.5rem, 1fr)
+    minmax(6.25rem, 1.1fr)
+    6.5rem
+    5rem
+    5rem;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   min-height: var(--row-min);
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-4);
 }
 
 .d-row-head {
@@ -175,12 +179,12 @@
   min-width: 0;
 }
 
+/* A longer item or site code takes a second line — it is never
+   cut. */
 .d-item,
 .d-site {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .d-item {
@@ -258,7 +262,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-6);
+  padding: var(--space-6) var(--space-4);
 }
 
 .d-detail-empty {
@@ -420,16 +424,33 @@
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: normal;
   color: var(--color-ink-3);
   text-align: left;
 }
 
 .d-periods td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1);
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink-2);
   vertical-align: top;
+}
+
+/* The first cell of a row starts the row and the last ends it —
+   the override form's row keeps the padding it has of its own. */
+.d-periods tr:not(.d-ovr-form-row) > td:first-child {
+  padding-left: 0;
+}
+
+.d-periods tr:not(.d-ovr-form-row) > td:last-child {
+  padding-right: 0;
+}
+
+/* The period's dates: each stands in a span that never breaks, the
+   dash at the end of the first, so a wrap lands after the dash and
+   a date is never split. */
+.d-p-date {
+  white-space: nowrap;
 }
 
 .d-periods th:not(:first-child),
@@ -898,6 +919,30 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* 901-1365 px: the Method column drops, head and cells                */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 901px) and (max-width: 1365px) {
+  .d-row-head,
+  .d-row {
+    grid-template-columns:
+      minmax(6.5rem, 1.6fr)
+      minmax(2.5rem, 0.7fr)
+      minmax(5.5rem, 1fr)
+      6.5rem
+      5rem
+      5rem;
+  }
+
+  /* The method stays readable in the detail pane, which names the
+     method of the chosen row. */
+  .d-method,
+  .d-h-method {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Narrow: the list and detail panes stack to one column               */
 /* ------------------------------------------------------------------ */
 
@@ -920,13 +965,15 @@
     flex: 1 1 45%;
   }
 
+  /* The item and site columns keep today's share of the width; the
+     total and the backtest error keep their fixed widths. */
   .d-row-head,
   .d-row {
     grid-template-columns:
       minmax(0, 1.4fr)
       minmax(0, 1fr)
-      minmax(90px, max-content)
-      minmax(90px, max-content);
+      6.5rem
+      5rem;
   }
 
   /* The column header does not pin on narrow screens: with the panes

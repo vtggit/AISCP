@@ -23,14 +23,15 @@ answers the sorted distinct uppercase currency codes of
 ``res.company``, and
 ``create_draft_purchase_order()`` creates one DRAFT ``purchase.order``
 for an item/site/supplier
-triple, idempotent on an origin tag — a draft already carrying the
-tag is reused only when its single line matches the confirm's
-product, vendor and quantity (within 0.005), otherwise an
-``OdooDraftConflictError`` names the draft and nothing is created —
-and gated by the
+triple, idempotent on an origin tag — an order already carrying the
+tag in ``draft``, ``sent`` or ``to approve`` state, alone or merged
+with other tags, is reused only when it has exactly one line of the
+item whose vendor and quantity match the confirm (within 0.005),
+otherwise an ``OdooDraftConflictError`` names the order and its
+state and nothing is created — and gated by the
 ``ODOO_ALLOW_WRITES`` write switch, and
 ``preview_draft_purchase_order()`` read-only previews that same
-resolution and existing-draft lookup: only ``search_read`` reads,
+resolution and existing-order lookup: only ``search_read`` reads,
 never a create, and it does not consult the write switch.
 ``write_reorder_rule()`` writes the ``product_min_qty`` and
 ``product_max_qty`` of the one active ``stock.warehouse.orderpoint``
@@ -155,17 +156,19 @@ class OdooWritesDisabledError(OdooError):
 
 
 class OdooDraftConflictError(OdooError):
-    """An existing draft purchase order does not match the confirm.
+    """An existing purchase order does not match the confirm.
 
-    Raised by ``create_draft_purchase_order`` when exactly one draft
-    ``purchase.order`` carries the origin tag but its lines do not
-    match the confirm — it must have exactly one line whose
-    ``product_id`` is the resolved product, whose ``partner_id`` is
-    the resolved vendor, and whose ``product_qty`` equals the
-    confirm's quantity within 0.005 — and nothing is created,
-    written, or cancelled. The message names the draft's ``name``
-    and tells the operator to change or cancel it in Odoo, then
-    confirm again.
+    Raised by ``create_draft_purchase_order`` when exactly one
+    ``purchase.order`` in ``draft``, ``sent`` or ``to approve`` state
+    carries the origin tag but its lines do not match the confirm —
+    it must have exactly one line of the resolved product, whose
+    ``partner_id`` is the resolved vendor, and whose ``product_qty``
+    equals the confirm's quantity within 0.005 — and nothing is
+    created, written, or cancelled. The message names the order's
+    ``name`` and state and tells the operator to change or cancel it
+    in Odoo, then confirm again. Raised by both the create and the
+    preview when several such orders carry the tag, naming their
+    names sorted.
     """
 
 
@@ -363,6 +366,54 @@ def _draft_po_line_matches(
         and line_partner == partner_id
         and line_quantity is not None
         and abs(line_quantity - quantity) <= _DRAFT_LINE_QTY_TOLERANCE
+    )
+
+
+_DRAFT_PO_OPEN_STATES = ("draft", "sent", "to approve")
+
+
+def _draft_po_record_matches_tag(record: dict, tag: str) -> bool:
+    """Whether a search result counts as carrying the origin tag.
+
+    The ``ilike`` search is case-insensitive and treats ``%`` and
+    ``_`` in the tag as wildcards, so it can also return orders for
+    other items or sites. A record counts only in an open state and
+    when its ``origin`` is the tag or has the tag as one of the parts
+    it separates on ``", "`` (a merged order).
+    """
+    state = record.get("state")
+    origin = record.get("origin")
+    return (
+        isinstance(state, str)
+        and state in _DRAFT_PO_OPEN_STATES
+        and isinstance(origin, str)
+        and (origin == tag or tag in origin.split(", "))
+    )
+
+
+def _draft_po_conflict_message(name: str, state: str) -> str:
+    """Return the conflict message naming one existing order and state."""
+    if state == "draft":
+        prefix = f"Draft purchase order {name}"
+    elif state == "sent":
+        prefix = f"Purchase order {name} (sent to the supplier)"
+    elif state == "to approve":
+        prefix = f"Purchase order {name} (waiting for approval)"
+    else:
+        prefix = f"Purchase order {name} ({state})"
+    return (
+        f"{prefix} already exists for this item-site with a different "
+        "supplier, item or quantity. Change or cancel it in Odoo, "
+        "then confirm again."
+    )
+
+
+def _draft_po_several_message(names: list[str]) -> str:
+    """Return the conflict message naming several existing orders."""
+    return (
+        "Several purchase orders already exist for this item-site: "
+        f"{', '.join(sorted(names))}. Cancel all but one in Odoo, "
+        "then try again."
     )
 
 
@@ -2000,23 +2051,28 @@ class OdooClient:
         quote(item_code, safe="") + ":" + quote(site_code, safe="")``
         (each code percent-encoded, so two different
         ``(item_code, site_code)`` pairs never share a tag even when a
-        code contains a colon); the tag is used only as an opaque
-        exact-match key and is never parsed back into fields. Before
-        creating, one ``search_read`` looks for a ``purchase.order``
-        whose ``origin`` equals the tag and whose ``state`` is
-        ``"draft"`` (the fields ``id``, ``name`` and ``state``);
-        multiple such orders fail closed. When exactly one exists, its
-        lines are read with one ``search_read`` of
-        ``purchase.order.line`` (domain ``[["order_id", "=", <the
-        draft's id>]]``, the fields ``product_id``, ``product_qty``
-        and ``partner_id``) and the draft is returned as-is with
-        ``already_existed`` True and no create is issued only when it
-        has exactly one line whose ``product_id`` is the resolved
-        product, whose ``partner_id`` is the resolved vendor, and
-        whose ``product_qty`` equals the confirm's quantity within
-        0.005; any other existing draft raises
-        ``OdooDraftConflictError`` naming the draft's ``name`` and
-        creates nothing. Otherwise one ``purchase.order``
+        code contains a colon); the tag is never parsed back into
+        fields. Before creating, one ``search_read`` looks for a
+        ``purchase.order`` whose ``origin`` matches the tag with
+        ``ilike`` and whose ``state`` is in ``["draft", "sent",
+        "to approve"]`` (the fields ``id``, ``name``, ``state`` and
+        ``origin``); results count only when the origin is the tag
+        or has the tag as a ``", "``-separated part, so merged
+        orders count and wildcard or case matches for other items
+        or sites do not. Several such orders raise
+        ``OdooDraftConflictError`` naming their names sorted and
+        create nothing. When exactly one exists, its lines are read
+        with one ``search_read`` of ``purchase.order.line`` (domain
+        ``[["order_id", "=", <the order's id>]]``, the fields
+        ``product_id``, ``product_qty`` and ``partner_id``) and the
+        order is returned as-is with ``already_existed`` True and
+        no create is issued only when it has exactly one line of
+        the resolved product, whose ``partner_id`` is the resolved
+        vendor, and whose ``product_qty`` equals the confirm's
+        quantity within 0.005; lines of other items do not matter.
+        Any other existing order raises ``OdooDraftConflictError``
+        naming the order's ``name`` and state and creates nothing.
+        Otherwise one ``purchase.order``
         ``create`` posts ``{partner_id, picking_type_id, origin,
         order_line: [(0, 0, {product_id, product_qty, price_unit,
         uom_id})]}`` — the ``uom_id`` is the product's base unit id
@@ -2067,13 +2123,7 @@ class OdooClient:
         partner_id = self._resolve_draft_po_partner(supplier_code)
         picking_type_id = self._resolve_draft_po_picking_type(site_code)
 
-        existing = self.search_read(
-            "purchase.order",
-            [["origin", "=", origin], ["state", "=", "draft"]],
-            ["id", "name", "state"],
-        )
-        if len(existing) > 1:
-            raise OdooError(f"multiple draft purchase orders carry origin '{origin}'")
+        existing = self._find_existing_purchase_orders(origin)
         if existing:
             result = self._draft_po_result(existing[0], already_existed=True)
             lines = self.search_read(
@@ -2081,14 +2131,14 @@ class OdooClient:
                 [["order_id", "=", result["odoo_id"]]],
                 ["product_id", "product_qty", "partner_id"],
             )
-            if len(lines) != 1 or not _draft_po_line_matches(
-                lines[0], product_id, partner_id, quantity_value
+            item_lines = [
+                line for line in lines if _ref_id(line.get("product_id")) == product_id
+            ]
+            if len(item_lines) != 1 or not _draft_po_line_matches(
+                item_lines[0], product_id, partner_id, quantity_value
             ):
                 raise OdooDraftConflictError(
-                    f"Draft purchase order {result['name']} already "
-                    "exists for this item-site with a different "
-                    "supplier, item or quantity. Change or cancel it "
-                    "in Odoo, then confirm again."
+                    _draft_po_conflict_message(result["name"], result["state"])
                 )
             return result
 
@@ -2170,9 +2220,13 @@ class OdooClient:
         ``"AIERP:replenishment:" + quote(item_code, safe="") + ":" +
         quote(site_code, safe="")`` (each code percent-encoded). One
         ``search_read`` then looks for a ``purchase.order`` whose
-        ``origin`` equals the tag and whose ``state`` is ``"draft"``;
-        multiple such orders fail closed with ``OdooError``, and a
-        single one is returned under ``existing``. The result is
+        ``origin`` matches the tag with ``ilike`` and whose ``state``
+        is in ``["draft", "sent", "to approve"]`` (the fields ``id``,
+        ``name``, ``state`` and ``origin``); results count only when
+        the origin is the tag or has the tag as a ``", "``-separated
+        part. Several such orders raise ``OdooDraftConflictError``
+        naming their names sorted, and a single one is returned
+        under ``existing`` without checking its lines. The result is
         ``{"resolved": {"product_id": int, "partner_id": int,
         "picking_type_id": int}, "origin": str, "existing":
         {"odoo_id": int, "name": str, "state": str} | None}``.
@@ -2199,13 +2253,7 @@ class OdooClient:
         partner_id = self._resolve_draft_po_partner(supplier_code)
         picking_type_id = self._resolve_draft_po_picking_type(site_code)
 
-        existing = self.search_read(
-            "purchase.order",
-            [["origin", "=", origin], ["state", "=", "draft"]],
-            ["id", "name", "state"],
-        )
-        if len(existing) > 1:
-            raise OdooError(f"multiple draft purchase orders carry origin '{origin}'")
+        existing = self._find_existing_purchase_orders(origin)
         return {
             "resolved": {
                 "product_id": product_id,
@@ -2492,6 +2540,39 @@ class OdooClient:
             )
         return picking_type_id
 
+    def _find_existing_purchase_orders(self, origin: str) -> list[dict]:
+        """Return the open orders carrying the origin tag.
+
+        One ``search_read`` of ``purchase.order`` with an ``ilike``
+        origin match and ``state`` in ``draft``, ``sent`` or
+        ``to approve``, requesting ``id``, ``name``, ``state`` and
+        ``origin``. Results are kept only when
+        :func:`_draft_po_record_matches_tag` accepts them, so
+        wildcard, case and substring matches for other items or
+        sites do not count. Several matches raise
+        ``OdooDraftConflictError`` naming their names sorted.
+        """
+        records = self.search_read(
+            "purchase.order",
+            [
+                ["origin", "ilike", origin],
+                ["state", "in", list(_DRAFT_PO_OPEN_STATES)],
+            ],
+            ["id", "name", "state", "origin"],
+        )
+        matches = [
+            record for record in records if _draft_po_record_matches_tag(record, origin)
+        ]
+        if len(matches) > 1:
+            names = []
+            for record in matches:
+                name = record.get("name")
+                if not isinstance(name, str):
+                    raise OdooError("the draft purchase order read back is malformed")
+                names.append(name)
+            raise OdooDraftConflictError(_draft_po_several_message(names))
+        return matches
+
     @staticmethod
     def _draft_po_result(record: dict, *, already_existed: bool) -> dict:
         """Shape a read-back ``purchase.order`` row into the result dict.
@@ -2514,7 +2595,7 @@ class OdooClient:
 
     @staticmethod
     def _draft_po_existing(record: dict) -> dict:
-        """Shape a draft ``purchase.order`` row into the preview's
+        """Shape a ``purchase.order`` row into the preview's
         ``existing`` dict.
 
         The row must carry a usable id plus ``name`` and ``state``

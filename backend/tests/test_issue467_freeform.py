@@ -254,7 +254,7 @@ class _OdooStub:
 
     def _search(self, model, domain):
         key, op, value = domain[0]
-        assert op == "=", f"unexpected operator {op!r}"
+        assert op in ("=", "ilike"), f"unexpected operator {op!r}"
         if model == "product.product":
             assert key == "default_code"
             records = self.products
@@ -268,12 +268,17 @@ class _OdooStub:
             pool = self.draft_orders + self.created
             if key == "id":
                 return [record for record in pool if record.get("id") == value]
-            assert key == "origin"
-            assert len(domain) == 2 and domain[1] == ["state", "=", "draft"]
+            assert key == "origin" and op == "ilike"
+            assert len(domain) == 2 and domain[1] == [
+                "state",
+                "in",
+                ["draft", "sent", "to approve"],
+            ]
             return [
                 record
                 for record in pool
-                if record.get("origin") == value and record.get("state") == "draft"
+                if record.get("origin") == value
+                and record.get("state") in ("draft", "sent", "to approve")
             ]
         elif model == "purchase.order.line":
             assert key == "order_id"

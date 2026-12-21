@@ -81,10 +81,11 @@
 // the three lists, and the lists never wait for it — adds two things,
 // only when its `sources` holds two or more entries: an ERP tag,
 // reading "Acumatica" for acumatica, "Odoo" for odoo and otherwise
-// the source code itself as text, in the list pane's item and site
-// cell and, beside the site, in the detail pane, for every row whose
-// item-site the answer lists (a row whose item-site is not in the
-// answer shows no tag); and a select in the tab bar — "All ERPs"
+// the source code itself as text, on the item and site cell's
+// "CODE · SITE" line — beside the codes while both fit, beneath them
+// otherwise — and, beside the site, in the detail pane, for every row
+// whose item-site the answer lists (a row whose item-site is not in
+// the answer shows no tag); and a select in the tab bar — "All ERPs"
 // first, then one option per source — that starts on "All ERPs" and
 // narrows the list pane and the tab counts the same way the filter
 // chips do, a row without a source showing only under "All ERPs".
@@ -914,8 +915,14 @@
         rankLabel(state.kind, row) +
         '</span>' +
         '<span class="q-item-cell">' +
-          '<span class="q-item-site">' + esc(row.item_code) + ' \u00b7 ' + esc(row.site_code) + '</span>' +
-          erpTagHtml(erpSourceOf(row)) +
+          '<span class="q-item-line">' +
+            '<span class="q-item-site">' +
+            esc(row.item_code) +
+            ' \u00b7 ' +
+            esc(row.site_code) +
+            '</span>' +
+            erpTagHtml(erpSourceOf(row)) +
+          '</span>' +
           (description ? '<span class="q-item-desc">' + esc(description) + '</span>' : '') +
         '</span>' +
         '<span class="q-figure">' + esc(figureText(state.kind, row)) + '</span>' +

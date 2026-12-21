@@ -26,11 +26,13 @@
 // The section: the row's decisions newest first, one line each — the
 // entry's date as "YYYY-MM-DD HH:MM UTC" (the raw text when it names
 // no such date, nothing when it names no date), the decision's label
-// with the decider named — Accepted with its action's button label
-// when the entry names an action (the raw action text when the
-// selected kind's action buttons name no such label), Dismissed with
-// its reason in parentheses, Snoozed with its until date in
-// parentheses — and every string from the API escaped.
+// with the decider named — the entry's decided_by_name, falling back
+// to its decided_by id when the name is absent, empty or only blanks,
+// and no " by …" clause at all with neither — Accepted with its
+// action's button label when the entry names an action (the raw
+// action text when the selected kind's action buttons name no such
+// label), Dismissed with its reason in parentheses, Snoozed with its
+// until date in parentheses — and every string from the API escaped.
 //
 // The read: the row's history on the selected kind's decisions path,
 // GET …/decisions?item_code=&site_code=. A read for a row, site or
@@ -109,10 +111,22 @@
     return text;
   }
 
+  // The decider the line names, the Decision log's rule: the
+  // entry's decided_by_name when it is present and not only blanks,
+  // else its decided_by id, else nothing — with nothing the line
+  // carries no " by …" clause at all.
+  function deciderName(entry) {
+    var name = entry.decided_by_name == null ? '' : String(entry.decided_by_name);
+    if (name.trim() !== '') {
+      return name;
+    }
+    return entry.decided_by == null ? '' : String(entry.decided_by);
+  }
+
   // One entry's line: the date, the decision's label — Accepted with
-  // its action's label when the entry names one — the decider named,
-  // and the entry's extras in parentheses, its reason and its snooze
-  // until.
+  // its action's label when the entry names one — the decider's name
+  // (its id when the entry names no name), and the entry's extras in
+  // parentheses, its reason and its snooze until.
   function historyItemHtml(entry) {
     var label = 'Undecided';
     if (entry.decision === 'accepted') {
@@ -128,7 +142,8 @@
     } else {
       label = String(entry.decision);
     }
-    var by = entry.decided_by ? ' by ' + esc(entry.decided_by) : '';
+    var decider = deciderName(entry);
+    var by = decider ? ' by ' + esc(decider) : '';
     var extras = [];
     if (entry.reason) {
       extras.push('reason: ' + esc(entry.reason));

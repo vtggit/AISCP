@@ -1884,7 +1884,7 @@
           "aggregate"
         ],
         "summary": "Release Tracking View",
-        "description": "Where the released plan POs stand in Acumatica, as of today.\n\nOpen to any signed-in user behind the mount-time gate, like the\nrelease preview (the admin-only audit route stays admin only).\nThe newest ``plan_releases`` row per released order number \u2014\noutcomes ``created`` and ``exists`` with an order number \u2014 is\nread from Acumatica in one session and classified as of today:\nthe orders come back sorted by state priority (``late`` first,\nthen ``awaiting_approval``, ``partially_received``, ``open``,\n``received``, ``cancelled``, ``missing``) then oldest release\nfirst, with the fixed counts keys ``awaiting_approval``,\n``late``, ``partly_received`` and ``received``.  With nothing\nreleased the answer is 200 with no orders and zero counts \u2014 and\nno Acumatica call \u2014 taking precedence over the 503; incomplete\nAcumatica configuration otherwise gets 503 and an Acumatica auth\nor transport failure 502, with no partial results of a failed\nread ever merged into the answer.  Nothing is written.\n\nEvery order line in the response carries ``item_description`` \u2014\nnull when the item is missing from the inventory items read\nmodel, which is every item when the read model is empty \u2014 so the\n``exclude_unset`` response never drops the field from the body.\nEvery order also carries ``expected_on`` and\n``promise_is_default`` \u2014 judged from the supplier performance\nread once per call, like Expedite, and null together when the\norder has no line that is active, not completed and short of\nreceipt \u2014 so the ``exclude_unset`` response never drops them,\nexcept when the performance read is refused \u2014 an as_of after\nthe server's today, which this route never answers.",
+        "description": "Where the released plan POs stand in Acumatica, as of today.\n\nOpen to any signed-in user behind the mount-time gate, like the\nrelease preview (the admin-only audit route stays admin only).\nThe newest ``plan_releases`` row per released order number \u2014\noutcomes ``created`` and ``exists`` with an order number \u2014 is\nread from Acumatica in one session and classified as of today:\nthe orders come back sorted by state priority (``late`` first,\nthen ``awaiting_approval``, ``partially_received``, ``open``,\n``received``, ``cancelled``, ``missing``) then oldest release\nfirst, with the fixed counts keys ``awaiting_approval``,\n``late``, ``partly_received`` and ``received``.  With nothing\nreleased the answer is 200 with no orders and zero counts \u2014 and\nno Acumatica call \u2014 even when the Acumatica configuration is\nincomplete.  A successful read is stored as the read-back stores\nit (every answered order's status and lines, exactly as\nreturned) and the answer carries no trace of a stored state.\nWhen the read fails \u2014 a configuration error, an auth or\ntransport error, or a ``ValueError`` \u2014 nothing of the failed\nread is used and nothing is stored: the answer comes from what\nthe release rows hold (read back before: the stored status and\nlines, on hold when the status is \"On Hold\", promised on the\nearliest date of the lines that are not cancelled; not read back\nyet: the order as it was sent, on hold, without a status, with\nthe released lines, nothing received and no promised date;\neither way the order's date is the day of its release), with\n``erp_error`` \u2014 the reason, \"Acumatica configuration is\nincomplete\" for a configuration error, the client's own message\notherwise \u2014 and ``checked_at`` the time of the newest read-back,\nevery order carrying its own, null when it was never read back.\nThe route no longer answers 503 or 502 for a failed read.\n\nEvery order line in the response carries ``item_description`` \u2014\nnull when the item is missing from the inventory items read\nmodel, which is every item when the read model is empty \u2014 so the\n``exclude_unset`` response never drops the field from the body.\nEvery order also carries ``expected_on`` and\n``promise_is_default`` \u2014 judged from the supplier performance\nread once per call, like Expedite, and null together when the\norder has no line that is active, not completed and short of\nreceipt \u2014 so the ``exclude_unset`` response never drops them,\nexcept when the performance read is refused \u2014 an as_of after\nthe server's today, which this route never answers.",
         "operationId": "release_tracking_view_api_aggregate_releases_get",
         "security": [
           {
@@ -22129,6 +22129,17 @@
               }
             ],
             "title": "Promise Is Default"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
           }
         },
         "type": "object",
@@ -22151,7 +22162,7 @@
           "lines"
         ],
         "title": "ReleaseTrackingOrder",
-        "description": "One released order with its tracking state as of today.\n\n``state`` is one of ``late``, ``awaiting_approval``,\n``partially_received``, ``open``, ``received``, ``cancelled``,\n``missing``, in that priority order.  ``days_waiting`` is the\nwhole days since the order's ERP date while it is on hold \u2014 null\nwhen it is not on hold \u2014 and ``days_late`` is today minus the\nearliest late line's expected date \u2014 null unless the state is\n``late``.  ``expected_on`` is the earliest expected date of the\nlines that are active, not completed and short of receipt, as an\nISO date, null when there is no such line, and\n``promise_is_default`` is true when that earliest line's promise\nis the ERP default, false when it is the supplier's own date \u2014\nboth null together with ``expected_on``, judged from the\nsupplier performance read like Expedite (absent from the\norder, and from the body, only when that read is refused \u2014 an\nas_of after the server's today, which the route never asks\nfor).  ``value`` is the\nrelease row's exact decimal, rendered as a decimal string in the\nJSON body."
+        "description": "One released order with its tracking state as of today.\n\n``state`` is one of ``late``, ``awaiting_approval``,\n``partially_received``, ``open``, ``received``, ``cancelled``,\n``missing``, in that priority order.  ``days_waiting`` is the\nwhole days since the order's ERP date while it is on hold \u2014 null\nwhen it is not on hold \u2014 and ``days_late`` is today minus the\nearliest late line's expected date \u2014 null unless the state is\n``late``.  ``expected_on`` is the earliest expected date of the\nlines that are active, not completed and short of receipt, as an\nISO date, null when there is no such line, and\n``promise_is_default`` is true when that earliest line's promise\nis the ERP default, false when it is the supplier's own date \u2014\nboth null together with ``expected_on``, judged from the\nsupplier performance read like Expedite (absent from the\norder, and from the body, only when that read is refused \u2014 an\nas_of after the server's today, which the route never asks\nfor).  ``checked_at`` is the instant the order was last read\nback from the ERP, as an ISO-8601 datetime, null when it was\nnever read back \u2014 set only in the answer from the stored state,\nafter a failed read, where every order is classified from what\nits release row holds; a live answer carries the field not at\nall.  ``value`` is the release row's exact decimal, rendered as\na decimal string in the JSON body."
       },
       "ReleaseTrackingView": {
         "properties": {
@@ -22168,6 +22179,28 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ReleaseTrackingCounts"
+          },
+          "erp_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp Error"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
           }
         },
         "type": "object",
@@ -22177,7 +22210,7 @@
           "counts"
         ],
         "title": "ReleaseTrackingView",
-        "description": "The tracking view of every released order as of ``as_of``."
+        "description": "The tracking view of every released order as of ``as_of``.\n\nWhen the answer comes from the stored state \u2014 a failed read of\nAcumatica \u2014 it also carries ``erp_error``, the reason\n(\"Acumatica configuration is incomplete\", or the client's own\nmessage), and ``checked_at``, the time of the newest read-back\nover all released orders, as an ISO-8601 datetime, null when no\norder was ever read back; every order then carries its own\n``checked_at``, null when that order was never read back.  A\nlive answer carries none of these fields."
       },
       "ScenarioCreate": {
         "properties": {

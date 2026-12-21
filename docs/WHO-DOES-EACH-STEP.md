@@ -82,7 +82,7 @@ Raising an order or moving stock uses the release steps of the order plan and of
 
 The top-up suggestions also say, for each short supplier group, whether to wait, order anyway, or add the top-ups, with a reason. After a confirmed order-plan release, AIERP records each short supplier the release went out for, with its top-up suggestion and the choice it made (`add_top_ups` or `order_anyway`) in `short_order_releases`.
 
-The Releases screen tracks the Acumatica releases. Odoo draft orders are not on it. The Released cell reads an order released under a standing grant as "by standing grant #<id>". AIERP keeps the released Acumatica purchase orders' current status and lines by reading them back.
+The Releases screen tracks the Acumatica releases. Odoo draft orders are not on it. The Released cell reads an order released under a standing grant as "by standing grant #<id>". AIERP keeps the released Acumatica purchase orders' current status and lines by reading them back; when that read fails, the screen answers from the order's last stored read-back — or the order as it was sent, when it was never read back — and says so, with the reason and the time of the newest read-back.
 
 ## Transfers
 <!-- docs-follow areas: execution-release-and-tracking, several-erps-one-planner -->

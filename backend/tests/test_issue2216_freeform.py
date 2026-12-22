@@ -450,7 +450,7 @@ def test_issue2216_freeform(client, monkeypatch):
         for row in response.json()["rows"]
         if row["kind"] == "forecast_bias"
     }
-    assert bias_rows[("COMEBACK", SITE)]["detail"] == measure["COMEBACK"]["detail"]
+    assert ("COMEBACK", SITE) not in bias_rows
     assert bias_rows[("OVERRIDDEN", SITE)]["detail"] == measure["OVERRIDDEN"]["detail"]
     assert bias_rows[("EFF0", SITE)]["detail"] == measure["EFF0"]["detail"]
     assert ("CALM", SITE) not in bias_rows

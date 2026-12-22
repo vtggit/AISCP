@@ -13,6 +13,13 @@ shorter than its 24 buckets) is excluded for that prefix — and so from
 selection — rather than raising. Fewer than 12 buckets of history gets
 ``mean`` with no backtest; ``no_demand`` gets no forecast (None).
 
+For ``intermittent`` and ``lumpy`` item-sites the forecast of
+whichever method is used (``mean`` or ``sba``) is halved once for
+every empty bucket after the last non-zero bucket beyond the longest
+gap between successive non-zero buckets, in the final forecast and
+in every backtest forecast alike, and with fewer than 12 buckets of
+history too; a history with no non-zero bucket keeps its zeros.
+
 The result is a dict with exactly the keys method, params, forecast
 (the ``horizon`` quantities), history_buckets, arithmetic (a string
 writing out the winning method's formula with its values) and backtest
@@ -25,6 +32,11 @@ from __future__ import annotations
 from app.forecast import methods
 
 DEMAND_CLASSES = ("no_demand", "smooth", "erratic", "intermittent", "lumpy")
+FADE_DEMAND_CLASSES = ("intermittent", "lumpy")
+FADE_CLAUSE = (
+    "halved once for every empty bucket after the last non-zero quantity "
+    "beyond the longest gap between two non-zero quantities"
+)
 MEAN_MIN_BUCKETS = 12
 SEASONAL_MIN_BUCKETS = 24
 BACKTEST_BUCKETS = 6
@@ -43,7 +55,51 @@ _MIN_PREFIX_BUCKETS = {
 }
 
 
-def _run(method: str, params: dict, values: list[float], horizon: int) -> dict:
+def _fade_stats(values: list[float]) -> tuple[int | None, int | None]:
+    """The longest non-zero gap and trailing empty buckets of ``values``.
+
+    Both are None when there is no non-zero bucket. The longest gap
+    counts empty buckets between successive non-zero buckets (0 with a
+    single non-zero bucket); empty buckets before the first non-zero
+    bucket are not a gap.
+    """
+    non_zero = [index for index, quantity in enumerate(values) if quantity != 0]
+    if not non_zero:
+        return None, None
+    longest_gap = max(
+        (later - earlier - 1 for earlier, later in zip(non_zero, non_zero[1:])),
+        default=0,
+    )
+    return longest_gap, len(values) - 1 - non_zero[-1]
+
+
+def _apply_fade(rep: dict, values: list[float]) -> dict:
+    """Halve ``rep``'s result for a trailing silence beyond the longest gap.
+
+    Every bucket is halved alike, once for each trailing empty bucket
+    beyond the longest gap between successive non-zero buckets. The
+    arithmetic gains the rule's words after the formula and the two
+    numbers after the method's own intermediates.
+    """
+    longest_gap, empty_buckets = _fade_stats(values)
+    if longest_gap is not None and empty_buckets is not None:
+        excess = max(0, empty_buckets - longest_gap)
+        if excess:
+            factor = 0.5**excess
+            rep["result"] = [value * factor for value in rep["result"]]
+    rep["formula"] = f"{rep['formula']}; {FADE_CLAUSE}"
+    rep["intermediates"]["longest_gap"] = longest_gap
+    rep["intermediates"]["empty_buckets"] = empty_buckets
+    return rep
+
+
+def _run(
+    method: str,
+    params: dict,
+    values: list[float],
+    horizon: int,
+    demand_class: str | None = None,
+) -> dict:
     """The arithmetic representation for one method on one history.
 
     Only ever called with ``choose_forecast``'s validated history (or a
@@ -53,16 +109,20 @@ def _run(method: str, params: dict, values: list[float], horizon: int) -> dict:
     SBA alpha 0.1.
     """
     if method == "mean":
-        return methods._explain_mean(values, horizon)
-    if method == "ses":
-        return methods._explain_ses(values, horizon, float(params["alpha"]))
-    if method == "damped_trend":
-        return methods._explain_damped_trend(
+        rep = methods._explain_mean(values, horizon)
+    elif method == "ses":
+        rep = methods._explain_ses(values, horizon, float(params["alpha"]))
+    elif method == "damped_trend":
+        rep = methods._explain_damped_trend(
             values, horizon, float(params["alpha"]), float(params["beta"]), 0.9
         )
-    if method == "seasonal":
-        return methods._explain_seasonal(values, horizon, methods.SEASON)
-    return methods._explain_sba(values, horizon, 0.1)
+    elif method == "seasonal":
+        rep = methods._explain_seasonal(values, horizon, methods.SEASON)
+    else:
+        rep = methods._explain_sba(values, horizon, 0.1)
+    if demand_class in FADE_DEMAND_CLASSES and method in ("mean", "sba"):
+        return _apply_fade(rep, values)
+    return rep
 
 
 def _candidates(demand_class: str, n_buckets: int) -> list[tuple[str, dict]]:
@@ -85,7 +145,7 @@ def _candidates(demand_class: str, n_buckets: int) -> list[tuple[str, dict]]:
 
 
 def _backtest_forecasts(
-    method: str, params: dict, history: list[float]
+    method: str, params: dict, history: list[float], demand_class: str | None = None
 ) -> list[float] | None:
     """The candidate's one-bucket-ahead forecasts over the last 6 buckets.
 
@@ -98,7 +158,7 @@ def _backtest_forecasts(
         prefix = history[:index]
         if len(prefix) < _MIN_PREFIX_BUCKETS[method]:
             return None
-        forecasts.append(_run(method, params, prefix, 1)["result"][0])
+        forecasts.append(_run(method, params, prefix, 1, demand_class)["result"][0])
     return forecasts
 
 
@@ -159,12 +219,14 @@ def choose_forecast(history, demand_class: str, horizon: int = 12) -> dict | Non
     n = len(values)
     if n < MEAN_MIN_BUCKETS:
         rep = methods._explain_mean(values, horizon)
+        if demand_class in FADE_DEMAND_CLASSES:
+            rep = _apply_fade(rep, values)
         return _result("mean", {}, rep, n, None)
 
     actuals = values[n - BACKTEST_BUCKETS :]
     scored: list[tuple[str, dict, float, list[float], list[float]]] = []
     for method, params in _candidates(demand_class, n):
-        forecasts = _backtest_forecasts(method, params, values)
+        forecasts = _backtest_forecasts(method, params, values, demand_class)
         if forecasts is None:
             continue
         errors = [abs(f - a) for f, a in zip(forecasts, actuals)]
@@ -193,5 +255,5 @@ def choose_forecast(history, demand_class: str, horizon: int = 12) -> dict | Non
             (sum(forecasts) - total_actual) / total_actual if total_actual else None
         ),
     }
-    rep = _run(method, params, values, horizon)
+    rep = _run(method, params, values, horizon, demand_class)
     return _result(method, params, rep, n, backtest)

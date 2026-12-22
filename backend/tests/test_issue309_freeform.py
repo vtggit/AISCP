@@ -414,10 +414,18 @@ def test_issue309_freeform(client, user_token, admin_headers):
         l_row["history_buckets"],
     ) == ("lumpy", "mean", {}, 12)
     assert l_row["total_forecast"] == 24.0
-    assert l_row["backtest"]["mae"] == approx(153977 / 41580)
-    assert l_row["backtest"]["baseline_mae"] == approx(153977 / 41580)
-    assert l_row["backtest"]["wape"] == approx(153977 / 138600)
-    assert l_row["backtest"]["bias"] == approx(-118183 / 138600)
+    assert l_row["backtest"]["mae"] == approx(
+        (1 / 6 + 1 / 14 + 1 / 32 + 1 / 72 + 1 / 160 + 20 - 1 / 352) / 6
+    )
+    assert l_row["backtest"]["baseline_mae"] == approx(
+        (1 / 6 + 1 / 14 + 1 / 32 + 1 / 72 + 1 / 160 + 20 - 1 / 352) / 6
+    )
+    assert l_row["backtest"]["wape"] == approx(
+        (1 / 6 + 1 / 14 + 1 / 32 + 1 / 72 + 1 / 160 + 20 - 1 / 352) / 20
+    )
+    assert l_row["backtest"]["bias"] == approx(
+        (1 / 6 + 1 / 14 + 1 / 32 + 1 / 72 + 1 / 160 + 1 / 352 - 20) / 20
+    )
 
     # ------------------------------------------------------------------
     # AC-2: paging and the demand_class filter.

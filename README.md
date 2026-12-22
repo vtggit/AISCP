@@ -154,8 +154,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/forecast/accuracy.py`, `snapshots.py`).
 - With `include_correction=true`, the forecast list and by-key reads give a row a correction
   where the forecast bias exception finds its bias persists: a proposed quantity for each forecast
-  period without an override or a demand signal, the forecast scaled by the measured actual over
-  forecast, with the figures it rests on and a one-line reason (`backend/app/api/forecast.py`).
+  period without an override or a demand signal that lies outside what the item-site sold in its
+  latest 30-day periods (3 by default, the system setting `exceptions.forecast_bias_min_periods`)
+  is proposed at the nearer end of that range, with the figures it rests on and a one-line reason
+  (`backend/app/api/forecast.py`).
 - Each live forecast snapshot also keeps the correction proposed for every period that had one,
   so that the corrections can be measured against what sold once their periods complete; a
   backfill keeps none (`backend/app/forecast/snapshots.py`).

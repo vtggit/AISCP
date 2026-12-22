@@ -6924,7 +6924,7 @@
           "forecast"
         ],
         "summary": "List Forecasts",
-        "description": "List one row per item-site that has a forecast, for any signed-in user.\n\nOrdered by ``total_forecast`` descending, then ``item_code`` and\n``site_code``; item-sites whose demand class is ``no_demand`` are\nleft out. ``demand_class`` filters the list, ``as_of`` sets the date\n(the shared ``app.stats.demand`` default when absent), and\n``limit`` / ``offset`` page it.\n\nWhile ``include_correction`` is false (the default) the answer\nis exactly that, key for key: no row carries a ``correction``\nkey and neither the stored system settings nor the bias\nexception's measure is read.  While it is true and at least one\nrow is answered, those two reads run once each, before any\ncorrection is worked out: the stored system settings (the one\nread the exceptions list makes) and, on them, the bias\nexception's measure (the very read the exceptions list makes for\nits forecast bias rows, over the window its setting names, with\nno as-of of its own).  The two bounds come from the stored\nsettings through ``setting_value`` (a missing or out-of-range\nstored value the registry default), and the item-sites whose\nbias persists are the ones the exceptions list's own\nforecast-bias rule answers a row for.  Every answered row then\ncarries ``correction``, a ``ForecastCorrection`` or null:\n``measured_on`` the exception's detected date,\n``compared_buckets``, ``effective_total``, ``actual_total`` and\n``effective_bias`` the measure's item-site entry's own,\n``factor`` the entry's actual total over its effective total\n(unrounded), ``periods`` one ``ForecastCorrectionPeriod`` per\nforecast bucket without an override day and without a demand\nsignal, in order, its proposed quantity ``max(0, round(quantity\nx factor, 2))``, and ``reason`` the exception's own detail,\nfirst letter upper-cased, and the percent of its forecast each\nsuch period is proposed at.  Null covers an item-site whose\nbias does not persist, one the measure has no entry or no\nfinite totals above 0 for, and one with no such bucket left.\nA read that raises never fails the list: every answered row's\n``correction`` is then null and the route still answers 200\nwith the rows it answers without the parameter; the rule reads\nno acknowledgement or snooze of the exception, and nothing is\nwritten.",
+        "description": "List one row per item-site that has a forecast, for any signed-in user.\n\nOrdered by ``total_forecast`` descending, then ``item_code`` and\n``site_code``; item-sites whose demand class is ``no_demand`` are\nleft out. ``demand_class`` filters the list, ``as_of`` sets the date\n(the shared ``app.stats.demand`` default when absent), and\n``limit`` / ``offset`` page it.\n\nWhile ``include_correction`` is false (the default) the answer\nis exactly that, key for key: no row carries a ``correction``\nkey and neither the stored system settings nor the bias\nexception's measure is read.  While it is true and at least one\nrow is answered, those two reads run once each, before any\ncorrection is worked out: the stored system settings (the one\nread the exceptions list makes) and, on them, the bias\nexception's measure (the very read the exceptions list makes for\nits forecast bias rows, over the window its setting names, with\nno as-of of its own).  The two bounds come from the stored\nsettings through ``setting_value`` (a missing or out-of-range\nstored value the registry default), and the item-sites whose\nbias persists are the ones the exceptions list's own\nforecast-bias rule answers a row for.  Every answered row then\ncarries ``correction``, a ``ForecastCorrection`` or null:\n``measured_on`` the exception's detected date,\n``compared_buckets``, ``effective_total``, ``actual_total`` and\n``effective_bias`` the measure's item-site entry's own,\n``recent_periods`` the number of latest 30-day periods the\nrange covers (``min_periods``, a fraction rounded up),\n``recent_low`` and ``recent_high`` the lowest and highest\nquantities sold in them, rounded to 2 decimals, ``periods``\none ``ForecastCorrectionPeriod`` per forecast bucket without\nan override day and without a demand signal whose forecast\nlies outside that range, in order, its proposed quantity the\nnearer end of the range, and ``reason`` the exception's own\ndetail, first letter upper-cased, and what the item-site sold\nin those periods.  Null covers an item-site whose bias does\nnot persist, one the measure has no entry or no finite totals\nfor, one with fewer periods of history than the range covers,\nand one with no such bucket left.\nA read that raises never fails the list: every answered row's\n``correction`` is then null and the route still answers 200\nwith the rows it answers without the parameter; the rule reads\nno acknowledgement or snooze of the exception, and nothing is\nwritten.",
         "operationId": "list_forecasts_api_forecast_get",
         "security": [
           {
@@ -7057,7 +7057,7 @@
           "forecast"
         ],
         "summary": "Get Forecast By Key",
-        "description": "One item-site's forecast row plus the ``history`` it was built from.\n\nAnswers 404 when the item-site has no demand events, or when its\ndemand class is ``no_demand`` \u2014 before either correction read\nruns.\n\n``include_correction`` (false by default) carries the list's\n``correction`` over to this row.  While it is false the answer\nis exactly today's, key for key: no ``correction`` key and\nneither the stored system settings nor the bias exception's\nmeasure is read.  While it is true, those two reads run once\neach, before the correction is worked out, and the row carries\n``correction``, a ``ForecastCorrection`` (the row's item-site's\nmeasured bias \u2014 the exception's detected date, the measure's\ncompared buckets, totals and bias and the factor the measured\nactual total over the effective one \u2014 and one\n``ForecastCorrectionPeriod`` per forecast bucket without an\noverride day and without a demand signal, its proposed quantity\n``max(0, round(quantity x factor, 2))``) or null exactly as the\nlist decides it; a read that raises never fails the answer \u2014\nthe route still answers 200 with the row, ``correction`` null.\nNothing is written.",
+        "description": "One item-site's forecast row plus the ``history`` it was built from.\n\nAnswers 404 when the item-site has no demand events, or when its\ndemand class is ``no_demand`` \u2014 before either correction read\nruns.\n\n``include_correction`` (false by default) carries the list's\n``correction`` over to this row.  While it is false the answer\nis exactly today's, key for key: no ``correction`` key and\nneither the stored system settings nor the bias exception's\nmeasure is read.  While it is true, those two reads run once\neach, before the correction is worked out, and the row carries\n``correction``, a ``ForecastCorrection`` (the row's item-site's\nmeasured bias \u2014 the exception's detected date, the measure's\ncompared buckets, totals and bias \u2014 and the range of\nquantities it sold in its latest 30-day periods, one\n``history_for_all`` read at the row's as-of date, and one\n``ForecastCorrectionPeriod`` per forecast bucket without an\noverride day and without a demand signal whose forecast lies\noutside that range, its proposed quantity the nearer end of\nthe range) or null exactly as the list decides it; a read that\nraises never fails the answer \u2014 the route still answers 200\nwith the row, ``correction`` null.\nNothing is written.",
         "operationId": "get_forecast_by_key_api_forecast_by_key_get",
         "security": [
           {
@@ -18245,9 +18245,17 @@
             "type": "number",
             "title": "Effective Bias"
           },
-          "factor": {
+          "recent_periods": {
+            "type": "integer",
+            "title": "Recent Periods"
+          },
+          "recent_low": {
             "type": "number",
-            "title": "Factor"
+            "title": "Recent Low"
+          },
+          "recent_high": {
+            "type": "number",
+            "title": "Recent High"
           },
           "periods": {
             "items": {
@@ -18268,12 +18276,14 @@
           "effective_total",
           "actual_total",
           "effective_bias",
-          "factor",
+          "recent_periods",
+          "recent_low",
+          "recent_high",
           "periods",
           "reason"
         ],
         "title": "ForecastCorrection",
-        "description": "The correction proposed for one forecast row.\n\n``measured_on`` is the forecast-bias exception's detected date\n(the measure's as-of), ``compared_buckets`` how many of the\nitem-site's latest forecast periods the measure compared,\n``effective_total`` and ``actual_total`` the measure's totals\nover them, ``effective_bias`` the measure's bias over them and\n``factor`` the actual total over the effective total,\nunrounded \u2014 the factor every period is proposed at.  ``periods``\ncarries one ``ForecastCorrectionPeriod`` per forecast bucket\nwithout an override day and without a demand signal, in the\nforecast's order, and ``reason`` the one line of text for the\nproposal."
+        "description": "The correction proposed for one forecast row.\n\n``measured_on`` is the forecast-bias exception's detected date\n(the measure's as-of), ``compared_buckets`` how many of the\nitem-site's latest forecast periods the measure compared,\n``effective_total`` and ``actual_total`` the measure's totals\nover them, ``effective_bias`` the measure's bias over them and\n``recent_periods`` how many of the item-site's latest 30-day\nperiods the proposal's range covers, ``recent_low`` and\n``recent_high`` the lowest and highest quantities sold in those\nperiods, each rounded to 2 decimals.  ``periods`` carries one\n``ForecastCorrectionPeriod`` per forecast bucket without an\noverride day and without a demand signal whose forecast lies\noutside that range, in the forecast's order, its\n``proposed_quantity`` the nearer end of the range, and ``reason``\nthe one line of text for the proposal."
       },
       "ForecastCorrectionPeriod": {
         "properties": {
@@ -18304,7 +18314,7 @@
           "proposed_quantity"
         ],
         "title": "ForecastCorrectionPeriod",
-        "description": "One forecast bucket the correction proposes a quantity for.\n\n``period_start`` and ``period_end`` are the bucket's own\nboundaries, ``quantity`` its statistical forecast and\n``proposed_quantity`` the correction's proposal for it \u2014\n``max(0, round(quantity x factor, 2))``, the factor of its\nrow's ``ForecastCorrection``."
+        "description": "One forecast bucket the correction proposes a quantity for.\n\n``period_start`` and ``period_end`` are the bucket's own\nboundaries, ``quantity`` its statistical forecast and\n``proposed_quantity`` the correction's proposal for it \u2014 the\nnearest end of its row's ``ForecastCorrection`` recent range,\nrounded to 2 decimals."
       },
       "ForecastOverrideProposalCounts": {
         "properties": {

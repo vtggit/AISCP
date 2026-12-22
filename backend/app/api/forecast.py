@@ -112,16 +112,19 @@ list makes for its forecast bias rows, over the window its setting
 names, with no as-of of its own).  Every answered row then carries
 ``correction``, a ``ForecastCorrection`` or null: the item-site's
 measured bias (the exception's detected date, the measure's
-compared buckets, totals and bias, and the factor the measured
-actual total over the effective one) and one
-``ForecastCorrectionPeriod`` — a proposed quantity — per forecast
-bucket without an override day and without a demand signal.  Null
-covers an item-site whose bias does not persist as a forecast-bias
-exception, one the measure has no entry or no finite totals above 0
-for, and one with no such bucket left.  With no row answered
-neither read runs, a read that raises never fails the answer
-(every row's ``correction`` is then null, still 200 with the rows)
-and the routes write nothing.
+compared buckets, totals and bias) and the range of quantities it
+sold in its latest 30-day periods, one ``history_for_all`` read
+for the whole answer and only when an answered item-site's bias
+persists, and one ``ForecastCorrectionPeriod`` — a proposed
+quantity at the nearer end of that range — per forecast bucket
+without an override day and without a demand signal whose forecast
+lies outside it.  Null covers an item-site whose bias does not
+persist as a forecast-bias exception, one the measure has no entry
+or no finite totals for, one with fewer periods of history than
+the range covers, and one with no such bucket left.  With no row
+answered neither read runs, a read that raises never fails the
+answer (every row's ``correction`` is then null, still 200 with
+the rows) and the routes write nothing.
 """
 
 from __future__ import annotations
@@ -151,7 +154,7 @@ from app.forecast.accuracy import (
     realised_accuracy,
     signal_accuracy,
 )
-from app.forecast.history import history_for_pair
+from app.forecast.history import history_for_all, history_for_pair
 from app.forecast.listing import build_forecast_row, forecast_rows
 from app.forecast.models import (
     AccuracyResult,
@@ -197,18 +200,25 @@ def _not_found() -> HTTPException:
     )
 
 
-def _positive_finite(value: object) -> bool:
-    """Whether the value is a finite number above 0 (a bool is not
-    a number here, and neither is a nan or an infinity)."""
+def _finite_number(value: object) -> float | None:
+    """The value as a finite float, or None (a bool is not a number
+    here, and neither is a nan or an infinity)."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    return math.isfinite(value) and value > 0
+        return None
+    result = float(value)
+    return result if math.isfinite(result) else None
 
 
-def _percent(value: float) -> str:
-    """The factor's percent as the reason spells it: 55.6, 333.3
-    and 200 — one decimal place, trailing zeros dropped."""
-    return f"{value:.1f}".rstrip("0").rstrip(".")
+def _rounded(value: float) -> float:
+    """The quantity rounded to 2 decimals, never negative zero."""
+    result = round(value, 2)
+    return 0.0 if result == 0 else result
+
+
+def _format_quantity(value: float) -> str:
+    """The quantity as the reason spells it: thousands separators,
+    at most two decimals, trailing zeros dropped (3,400.5)."""
+    return f"{value:,.2f}".rstrip("0").rstrip(".")
 
 
 def _measure_entries(measure: object) -> dict[tuple[object, object], dict]:
@@ -230,21 +240,27 @@ def _row_correction(
     row: dict,
     exception_by_pair: dict[tuple[object, object], object],
     entry_by_pair: dict[tuple[object, object], dict],
+    histories: dict,
+    recent_periods: int,
 ) -> dict | None:
     """One answered row's correction, or null.
 
     Only the item-sites the exceptions list's forecast-bias rule
-    answers a row for carry one, and its figures come from the
-    measure's item-site entry with the same codes: ``factor`` the
-    entry's actual total over its effective total — null when either
-    is not a finite number above 0, there is nothing to scale — and
-    one period per forecast bucket with no override day and no
-    demand signal, in the forecast's order, its proposed quantity
-    ``max(0, round(quantity x factor, 2))``; null again when no
-    bucket is left.  ``reason`` is the exception's own detail, first
-    letter upper-cased, and the percent of its forecast each such
-    period is proposed at.  The rule reads no acknowledgement or
-    snooze of the exception, and writes nothing.
+    answers a row for carry one.  Its measured figures come from
+    the measure's item-site entry with the same codes, null when
+    the entry has no finite totals or bias, and its range from the
+    lowest and highest quantities in the item-site's latest
+    ``recent_periods`` history buckets (oldest first), each
+    rounded to 2 decimals — null when the history has fewer
+    periods than that, or a bucket has no finite quantity.  One
+    period is kept per forecast bucket with no override day and
+    no demand signal whose quantity, rounded to 2 decimals, lies
+    outside that range, in the forecast's order, its proposed
+    quantity the nearer end of the range; null again when no
+    bucket is left.  ``reason`` is the exception's own detail,
+    first letter upper-cased, and what the item-site sold in
+    those periods.  The rule reads no acknowledgement or snooze
+    of the exception, and writes nothing.
     """
     key = (row.get("item_code"), row.get("site_code"))
     exception_row = exception_by_pair.get(key)
@@ -253,13 +269,35 @@ def _row_correction(
     entry = entry_by_pair.get(key)
     if entry is None:
         return None
-    effective_total = entry.get("effective_total")
-    actual_total = entry.get("actual_total")
-    if not _positive_finite(effective_total) or not _positive_finite(actual_total):
+    effective_total = _finite_number(entry.get("effective_total"))
+    actual_total = _finite_number(entry.get("actual_total"))
+    effective_bias = _finite_number(entry.get("effective_bias"))
+    compared_buckets = entry.get("compared_buckets")
+    if (
+        effective_total is None
+        or actual_total is None
+        or effective_bias is None
+        or isinstance(compared_buckets, bool)
+        or not isinstance(compared_buckets, int)
+    ):
         return None
-    factor = float(actual_total) / float(effective_total)
-    if not math.isfinite(factor):
+    detail = getattr(exception_row, "detail", None)
+    detected_on = getattr(exception_row, "detected_on", None)
+    if not isinstance(detail, str) or not detail or detected_on is None:
         return None
+    buckets = histories.get(key) if isinstance(histories, dict) else None
+    if not isinstance(buckets, list) or len(buckets) < recent_periods:
+        return None
+    quantities: list[float] = []
+    for bucket in buckets[-recent_periods:]:
+        quantity = (
+            _finite_number(bucket.get("quantity")) if isinstance(bucket, dict) else None
+        )
+        if quantity is None:
+            return None
+        quantities.append(quantity)
+    recent_low = _rounded(min(quantities))
+    recent_high = _rounded(max(quantities))
     periods: list[dict] = []
     forecast = row.get("forecast")
     if isinstance(forecast, list):
@@ -272,9 +310,15 @@ def _row_correction(
             if isinstance(quantity, bool) or not isinstance(quantity, (int, float)):
                 continue
             quantity = float(quantity)
-            proposed = max(0.0, round(quantity * factor, 2))
-            if not math.isfinite(quantity) or not math.isfinite(proposed):
+            if not math.isfinite(quantity):
                 return None
+            rounded_quantity = _rounded(quantity)
+            if rounded_quantity > recent_high:
+                proposed = recent_high
+            elif rounded_quantity < recent_low:
+                proposed = recent_low
+            else:
+                continue
             periods.append(
                 {
                     "period_start": bucket.get("bucket_start"),
@@ -285,26 +329,41 @@ def _row_correction(
             )
     if not periods:
         return None
-    detail = exception_row.detail
-    reason = (
-        f"{detail[:1].upper()}{detail[1:]}, so each period without an "
-        "override or a demand signal is proposed at "
-        f"{_percent(factor * 100)}% of its forecast."
+    phrase = (
+        "its last period"
+        if recent_periods == 1
+        else f"each of its last {recent_periods} periods"
     )
+    if recent_low == recent_high:
+        sold = (
+            f"It sold {_format_quantity(recent_low)} units in {phrase}, so "
+            "each period without an override or a demand signal is "
+            "proposed at that."
+        )
+    else:
+        sold = (
+            f"It sold between {_format_quantity(recent_low)} and "
+            f"{_format_quantity(recent_high)} units in {phrase}, so each "
+            "period without an override or a demand signal is proposed "
+            "within that range."
+        )
+    reason = f"{detail[:1].upper()}{detail[1:]}. {sold}"
     return {
-        "measured_on": exception_row.detected_on,
-        "compared_buckets": entry.get("compared_buckets"),
-        "effective_total": float(effective_total),
-        "actual_total": float(actual_total),
-        "effective_bias": entry.get("effective_bias"),
-        "factor": factor,
+        "measured_on": detected_on,
+        "compared_buckets": compared_buckets,
+        "effective_total": effective_total,
+        "actual_total": actual_total,
+        "effective_bias": effective_bias,
+        "recent_periods": recent_periods,
+        "recent_low": recent_low,
+        "recent_high": recent_high,
         "periods": periods,
         "reason": reason,
     }
 
 
 def _corrections_for(answered: list[dict]) -> None:
-    """The two correction reads, once each, and the corrections in place.
+    """The correction reads, and the corrections in place.
 
     The stored system settings (the one read the exceptions list
     makes) are read first; the two bounds then come from them
@@ -314,9 +373,12 @@ def _corrections_for(answered: list[dict]) -> None:
     for its forecast bias rows — once, before any correction is
     worked out.  The item-sites whose bias persists are the ones the
     exceptions list's own ``_forecast_rows`` answers a row for at
-    the two bounds.  Anything raised while the reads run or the
-    corrections are worked out is caught: every answered row's
-    ``correction`` is then null and the route still answers 200.
+    the two bounds.  Only when an answered item-site's bias
+    persists, ``history_for_all`` is read once, at the rows' own
+    as-of date, for the range each correction proposes within.
+    Anything raised while the reads run or the corrections are
+    worked out is caught: every answered row's ``correction`` is
+    then null and the route still answers 200.
     """
     try:
         stored = _stored_system_settings()
@@ -328,8 +390,28 @@ def _corrections_for(answered: list[dict]) -> None:
             for exception_row in _forecast_rows(measure, threshold, min_periods)
         }
         entry_by_pair = _measure_entries(measure)
+        recent_periods = math.ceil(min_periods)
+        persisting = [
+            row
+            for row in answered
+            if (row.get("item_code"), row.get("site_code")) in exception_by_pair
+        ]
+        histories: dict = {}
+        if persisting:
+            as_of_value = persisting[0].get("as_of")
+            if isinstance(as_of_value, datetime):
+                as_of_value = as_of_value.date()
+            elif isinstance(as_of_value, str):
+                with contextlib.suppress(ValueError):
+                    as_of_value = date.fromisoformat(as_of_value)
+            histories = history_for_all(as_of_value)
+            if not isinstance(histories, dict):
+                histories = {}
         corrections = [
-            _row_correction(row, exception_by_pair, entry_by_pair) for row in answered
+            _row_correction(
+                row, exception_by_pair, entry_by_pair, histories, recent_periods
+            )
+            for row in answered
         ]
     except Exception:
         corrections = [None] * len(answered)
@@ -373,15 +455,19 @@ def list_forecasts(
     ``measured_on`` the exception's detected date,
     ``compared_buckets``, ``effective_total``, ``actual_total`` and
     ``effective_bias`` the measure's item-site entry's own,
-    ``factor`` the entry's actual total over its effective total
-    (unrounded), ``periods`` one ``ForecastCorrectionPeriod`` per
-    forecast bucket without an override day and without a demand
-    signal, in order, its proposed quantity ``max(0, round(quantity
-    x factor, 2))``, and ``reason`` the exception's own detail,
-    first letter upper-cased, and the percent of its forecast each
-    such period is proposed at.  Null covers an item-site whose
-    bias does not persist, one the measure has no entry or no
-    finite totals above 0 for, and one with no such bucket left.
+    ``recent_periods`` the number of latest 30-day periods the
+    range covers (``min_periods``, a fraction rounded up),
+    ``recent_low`` and ``recent_high`` the lowest and highest
+    quantities sold in them, rounded to 2 decimals, ``periods``
+    one ``ForecastCorrectionPeriod`` per forecast bucket without
+    an override day and without a demand signal whose forecast
+    lies outside that range, in order, its proposed quantity the
+    nearer end of the range, and ``reason`` the exception's own
+    detail, first letter upper-cased, and what the item-site sold
+    in those periods.  Null covers an item-site whose bias does
+    not persist, one the measure has no entry or no finite totals
+    for, one with fewer periods of history than the range covers,
+    and one with no such bucket left.
     A read that raises never fails the list: every answered row's
     ``correction`` is then null and the route still answers 200
     with the rows it answers without the parameter; the rule reads
@@ -427,13 +513,15 @@ def get_forecast_by_key(
     each, before the correction is worked out, and the row carries
     ``correction``, a ``ForecastCorrection`` (the row's item-site's
     measured bias — the exception's detected date, the measure's
-    compared buckets, totals and bias and the factor the measured
-    actual total over the effective one — and one
+    compared buckets, totals and bias — and the range of
+    quantities it sold in its latest 30-day periods, one
+    ``history_for_all`` read at the row's as-of date, and one
     ``ForecastCorrectionPeriod`` per forecast bucket without an
-    override day and without a demand signal, its proposed quantity
-    ``max(0, round(quantity x factor, 2))``) or null exactly as the
-    list decides it; a read that raises never fails the answer —
-    the route still answers 200 with the row, ``correction`` null.
+    override day and without a demand signal whose forecast lies
+    outside that range, its proposed quantity the nearer end of
+    the range) or null exactly as the list decides it; a read that
+    raises never fails the answer — the route still answers 200
+    with the row, ``correction`` null.
     Nothing is written.
     """
     reject_nul_bytes(

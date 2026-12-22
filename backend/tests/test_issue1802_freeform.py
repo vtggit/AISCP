@@ -227,7 +227,7 @@ def test_issue1802_freeform(monkeypatch):
         )
         assert response.status_code == 200
         body = response.json()
-        assert body["@odata.context"] == "$metadata#Drift"
+        assert body["@odata.context"] == "http://testserver/odata/$metadata#Drift"
         assert [row["item_code"] for row in body["value"]] == ["ITEM-A"]
         assert "$top=1" in body["@odata.nextLink"]
         assert "$orderby=item_code" in body["@odata.nextLink"]

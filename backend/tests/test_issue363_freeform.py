@@ -267,6 +267,7 @@ def test_issue363_freeform():
     assert set(locations) == {
         "/",
         "/api/",
+        "/odata/",
         "= /api/aggregate/release",
     }, f"unexpected location blocks: {sorted(locations)}"
 

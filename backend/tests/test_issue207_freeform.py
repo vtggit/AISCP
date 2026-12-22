@@ -546,7 +546,7 @@ def test_issue207_freeform(client, admin_token, monkeypatch):
     metadata = client.get("/odata/$metadata", headers=odata_headers)
     assert metadata.status_code == 200, metadata.text
     root = ElementTree.fromstring(metadata.text)
-    schema = root.find(f"{{{EDM}}}Schema")
+    schema = root.find(f".//{{{EDM}}}Schema")
     assert schema is not None
     excess_type = next(
         element

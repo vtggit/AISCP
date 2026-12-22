@@ -189,7 +189,7 @@ def test_issue375_freeform(client, monkeypatch, admin_headers):
     service = client.get("/odata/", headers=good)
     assert service.status_code == 200
     document = service.json()
-    assert document["@odata.context"] == "$metadata"
+    assert document["@odata.context"] == "http://testserver/odata/$metadata"
     assert document["value"] == [
         {"name": name, "kind": "EntitySet", "url": name} for name in SET_NAMES
     ]
@@ -197,8 +197,8 @@ def test_issue375_freeform(client, monkeypatch, admin_headers):
     assert metadata.status_code == 200
     assert metadata.headers["content-type"].startswith("application/xml")
     root = ElementTree.fromstring(metadata.text)
-    assert root.tag == f"{{{EDM}}}Edm"
-    schema = root.find(f"{{{EDM}}}Schema")
+    assert root.tag == "{http://docs.oasis-open.org/odata/ns/edmx}Edmx"
+    schema = root.find(f".//{{{EDM}}}Schema")
     assert schema is not None
     assert schema.get("Namespace") == "AIERP"
     entity_types = schema.findall(f"{{{EDM}}}EntityType")
@@ -243,7 +243,7 @@ def test_issue375_freeform(client, monkeypatch, admin_headers):
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "application/json"
     body = response.json()
-    assert body["@odata.context"] == "$metadata#Forecast"
+    assert body["@odata.context"] == "http://testserver/odata/$metadata#Forecast"
     rows = body["value"]
     assert len(rows) == 24
     assert [(row["item_code"], row["site_code"], row["period"]) for row in rows] == [

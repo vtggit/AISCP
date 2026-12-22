@@ -838,6 +838,9 @@ code is the authority for details.
   preserves the address the client used (#2241).
 - The Odoo sync now reads Odoo 18, 19 and 20, resolving differing field names from the server instead
   of assuming Odoo 20 names (#2190).
+- A confirm of an Odoo draft purchase order now also reuses an existing order in draft, sent or
+  to-approve state, alone or merged with other item-sites, when its line matches the confirmed item,
+  supplier and quantity, and otherwise answers 409 naming the order and its state (#2191).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -937,6 +940,10 @@ code is the authority for details.
   tap (#2233).
 - The Settings screen now keeps the keyboard focus and scroll position when it re-renders after a
   change, returning focus to the control that held it or to its row when that control is gone (#2237).
+- After signing in, the page now returns to the screen and query it was on before sign-in, instead of
+  opening the Overview (#2213).
+- Release tracking now shows released orders from their last known state, with the ERP error and when
+  each order was last checked, instead of failing when Acumatica cannot be read (#2178).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

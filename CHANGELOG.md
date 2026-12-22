@@ -853,6 +853,8 @@ code is the authority for details.
   rather than using only the factor active on the as-of date (#2177).
 - Item-sites managed by a DDMRP buffer no longer appear in the reorder-point drift list or decision
   summaries, and an accepted decision on one shows as buffered in the OData Decisions set (#2180).
+- Forecast-basis safety stock now rests on the backtest's unseen error, shown as `unseen_mae` alongside
+  `mae`, instead of the winner's own error (#2186).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

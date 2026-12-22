@@ -7,7 +7,7 @@ demand), ``S = rop + d x days-in-month`` — it no longer compares the
 position with ``rop``.  Proven below with
 ``recommendations_for_all``, the on-hand read and the
 open-purchase-line read monkeypatched (no database), using a past
-``as_of`` of 2026-01-15 and a 6-month horizon for one recommendable
+``as_of`` of 2026-01-01 and a 6-month horizon for one recommendable
 item-site I1 at S1 with ``reorder_point_units`` 20 — below one
 month's demand — ``d`` 1, ``lt`` 5, ``unit_cost`` 1.0, on-hand 0 and
 no open lines: comparing the position with ``rop`` alone would
@@ -25,7 +25,7 @@ from datetime import date
 from app.aggregate import projection
 from app.aggregate.projection import aggregate_projection
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 
 
 def _rec(item, site, rop, d, lt, unit_cost):

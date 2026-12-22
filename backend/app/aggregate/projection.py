@@ -14,8 +14,15 @@ rolled-forward on-hand of a group starts from the group's current
 ``prior + supply - demand``; supply is the sum of the group's open
 purchase lines' ``open_units`` (one read) whose ``promised_on`` falls
 in the bucket's month — a line promised outside the window contributes
-to no bucket.  Demand is the group's summed ``d x days-in-month``
-ceiled to whole units.  The dollar view sums each item-site's units at
+to no bucket.  The demand the roll subtracts is the demand of the
+days to come — every day of the month, and in the first month the
+days from the projection's start date on, the start day itself
+counting: the group's summed ``d x`` those days plus the members'
+signal units, ceiled once for the whole group.  The read
+``projected_demand_units`` and ``projected_demand_value`` stay the
+whole month's: the group's summed ``d x days-in-month`` plus the
+month's signal units, ceiled to whole units.  The dollar view sums
+each item-site's units at
 its ``item_sites.unit_cost`` exactly as scenario planning does: an
 item-site without a unit cost contributes zero and is counted in
 ``item_sites_without_unit_cost``.
@@ -82,8 +89,10 @@ the sum over its site group's item-sites as ``signal_units``.  In
 the as-is roll each month's ``projected_demand_units`` and
 ``projected_demand_value`` include ``signal_units(month)`` at the
 item-site's ``unit_cost`` by the existing rule, and
-``projected_on_hand_units`` rolls subtracting that same demand
-total.  A ``demand_multiplier`` never scales a signal (a signal is a
+``projected_on_hand_units`` rolls subtracting the demand of the days
+to come, the signal's share of them counting only its days after the
+start date.  A ``demand_multiplier`` never scales a signal (a signal
+is a
 stated quantity), and a lever-scaled ``lt`` is the ``lt`` the
 monthly review's cover window uses.  With no signals stored every
 value is exactly what it is without them, field for field, with no
@@ -100,16 +109,19 @@ rule; lines with no
 ``promised_on``, or promised before the first bucket or after the
 last, stay on order throughout) plus its planned orders placed in
 earlier buckets that have not yet arrived.  When the position is
-strictly below the order-up-to level, ``S = rop + d x
-days-in-month + extra + cover`` with ``rop`` the recommendation's
+strictly below the order-up-to level, ``S = rop + d x days-to-come +
+extra + cover`` — ``days-to-come`` every day of the month, and in
+the first month the days from the projection's start date on, the
+start day itself counting — with ``rop`` the recommendation's
 ``reorder_point_units`` — its
 ``reorder_point_before_signals_units`` when the recommendation
 carries it, because the projection counts the demand signals by
 month itself and must not take them through the reorder point as
 well — ``extra`` the review month's extra safety stock
 ``z x (sqrt((lt + days) x sd_d^2 + d^2 x sd_lt^2) - sqrt(lt x
-sd_d^2 + d^2 x sd_lt^2))`` (``days`` the bucket month's days and
-``d``, ``sd_d``, ``lt``, ``sd_lt`` and ``z`` the recommendation's
+sd_d^2 + d^2 x sd_lt^2))`` (``days`` the days to come of the bucket
+month and ``d``, ``sd_d``, ``lt``, ``sd_lt`` and ``z`` the
+recommendation's
 ``inputs``, each non-finite or missing value taken as 0, as ``d``
 and ``lt`` are, the scaled inputs and the scenario's ``z'`` for
 every item-site when a lever is given, and 0 when no lever is given
@@ -125,16 +137,18 @@ month's order carries does not raise a later order again — (``d`` is
 ``inputs.d`` and ``lt`` is ``inputs.lt`` in days, each non-finite or
 missing value taken as 0, lever-scaled when a lever is given), one
 planned order is placed for ``ceil(S - position)``
-units; it arrives on the first day of the bucket month plus
-``ceil(lt)`` days and counts as a receipt in the bucket whose month
-contains that date, or in no bucket when the date is after the last
-bucket (it then stays on order).  The item-site's next
+units; it is dated from the first day of its month, from the
+projection's start date when it is placed in the first month, and
+arrives ``ceil(lt)`` days after its date, counting as a receipt in
+the bucket whose month contains that arrival, or in no bucket when
+the arrival is after the last bucket (the order then stays on
+order).  The item-site's next
 start-of-month on-hand is this one plus that bucket's open-line
-receipts plus that bucket's planned arrivals minus ``d x
-days-in-month`` minus the item-site's ``signal_units(month)``.  The
+receipts plus that bucket's planned arrivals minus ``d x`` the days
+to come minus the item-site's ``signal_units(month)``.  The
 method: a periodic-review order-up-to (R, S) policy — monthly
-review, order-up-to the reorder point plus one month's demand plus
-the review month's extra safety stock plus the signal cover,
+review, order-up-to the reorder point plus the days-to-come demand
+plus the review month's extra safety stock plus the signal cover,
 arriving after the lead time.  Per site
 group and bucket the new fields are ``planned_receipts_units`` (the
 sum of the group's planned orders arriving in that bucket),
@@ -265,19 +279,22 @@ def _planned_arrival_index(
     month_index: dict[tuple[int, int], int],
     last_month: tuple[int, int],
     bucket_index: int,
+    start: date,
 ) -> int | None:
     """The bucket index whose month contains the planned order's
-    arrival date (first day of the bucket month plus ``ceil(lt)``
-    days), or None when the date is after the last bucket (the order
-    then stays on order).  A date landing before the current bucket
-    (only a negative ``lt`` can do that) counts as arriving in the
-    current bucket.  A lead time so large that its arrival date is
-    not a representable date (only a finite ``lt`` with a huge
-    magnitude does that) is unambiguously outside the window: a
-    positive one counts as arriving after the last bucket, a
-    negative one as arriving in the current bucket."""
+    arrival date (its date plus ``ceil(lt)`` days; its date the
+    first day of its month, or the projection's start date for an
+    order placed in the first month), or None when the date is after
+    the last bucket (the order then stays on order).  A date landing
+    before the current bucket (only a negative ``lt`` can do that)
+    counts as arriving in the current bucket.  A lead time so large
+    that its arrival date is not a representable date (only a finite
+    ``lt`` with a huge magnitude does that) is unambiguously outside
+    the window: a positive one counts as arriving after the last
+    bucket, a negative one as arriving in the current bucket."""
+    order_date = start if bucket_index == 0 else date(year, month, 1)
     try:
-        arrival = date(year, month, 1) + timedelta(days=math.ceil(lt))
+        arrival = order_date + timedelta(days=math.ceil(lt))
     except OverflowError:
         return None if lt > 0 else bucket_index
     arrival_key = (arrival.year, arrival.month)
@@ -298,6 +315,24 @@ def _bucket_months(as_of: date, months: int) -> list[tuple[int, int, str]]:
         year, month = divmod(index, 12)
         buckets.append((year, month + 1, f"{year:04d}-{month + 1:02d}"))
     return buckets
+
+
+def _days_to_come(buckets: list[tuple[int, int, str]], start: date) -> list[int]:
+    """The days of demand still to come in each bucket month, in
+    bucket order: every day of the month, and in the first month the
+    days from ``start``, the projection's start date, on — the start
+    day itself counts.  A start on the first of a month, and every
+    month after the first, count their whole months, so a projection
+    that starts on the first of a month answers what it answers
+    today, and so does every month after the first.
+    """
+    days_to_come: list[int] = []
+    for bucket_index, (year, month, _label) in enumerate(buckets):
+        month_days = calendar.monthrange(year, month)[1]
+        days_to_come.append(
+            month_days - start.day + 1 if bucket_index == 0 else month_days
+        )
+    return days_to_come
 
 
 # The release outcomes whose rows carry an order that exists in
@@ -647,14 +682,15 @@ def _extra_safety_stock_by_bucket(
     lt: float,
     sd_lt: float,
     z: float,
-    buckets: list[tuple[int, int, str]],
+    days_to_come: list[int],
 ) -> list[float]:
     """The review month's extra safety stock of one item-site, one
     value per bucket: ``z x (sqrt((lt + days) x sd_d^2 + d^2 x
     sd_lt^2) - sqrt(lt x sd_d^2 + d^2 x sd_lt^2))`` with ``days``
-    the bucket month's days — the safety stock the order-up-to level
-    gains covering the review month on top of the lead time, the
-    ``d^2 x sd_lt^2`` term inside both roots, never added twice.
+    the days to come of the bucket month — the safety stock the
+    order-up-to level gains covering the review month on top of the
+    lead time, the ``d^2 x sd_lt^2`` term inside both roots, never
+    added twice.
     0.0 for every bucket when ``z`` is 0 (no service-level safety
     stock) or ``sd_d`` is 0 (both roots then hold the ``d^2 x
     sd_lt^2`` term alone).  Raises ``OverflowError`` or
@@ -662,12 +698,11 @@ def _extra_safety_stock_by_bucket(
     negative — the caller reports the hostile inputs (never a 500).
     """
     if z == 0.0 or sd_d == 0.0:
-        return [0.0] * len(buckets)
+        return [0.0] * len(days_to_come)
     lead_term = d * d * sd_lt * sd_lt
     base = lt * sd_d * sd_d + lead_term
     extras: list[float] = []
-    for year, month, _label in buckets:
-        days = calendar.monthrange(year, month)[1]
+    for days in days_to_come:
         extended = (lt + days) * sd_d * sd_d + lead_term
         extra = z * (math.sqrt(extended) - math.sqrt(base))
         if not math.isfinite(extra):
@@ -727,8 +762,14 @@ def _projection_setup(
     nothing) and ``signal_cover_by_bucket`` (the shares from the
     first day of the bucket month through its last day plus
     ``ceil(lt)`` further days, the demand a start-of-month order
-    carries until the next review's order can arrive) — and
-    ``site_meta`` the per-group aggregates the as-is roll needs
+    carries until the next review's order can arrive), and the
+    horizon's ``days_to_come`` and the projection's ``start`` —
+    shared by every review of the setup: the days of demand still to
+    come in each bucket month (the first month's running from
+    ``start`` on, the start day itself counting), the order-up-to
+    level's and the review month's extra safety stock's days, and
+    the date a first-month order is placed — and ``site_meta`` the
+    per-group aggregates the as-is roll needs
     (``member_keys``, ``unit_cost_by_key``, ``without_unit_cost`` and
     ``prior_on_hand``).  ``in_flight_lines`` is the on-order supply
     of the in-flight release rows — one dict per snapshot line
@@ -815,6 +856,7 @@ def _projection_setup(
         groups.setdefault(recommendation["site_code"], []).append(recommendation)
 
     buckets = _bucket_months(resolved_as_of, months)
+    days_to_come = _days_to_come(buckets, resolved_as_of)
     month_index = {
         (year, month): index for index, (year, month, _label) in enumerate(buckets)
     }
@@ -848,7 +890,7 @@ def _projection_setup(
                         "reorder_point_units"
                     ]
                     extra_by_bucket = _extra_safety_stock_by_bucket(
-                        d, sd_d, lt, sd_lt, z, buckets
+                        d, sd_d, lt, sd_lt, z, days_to_come
                     )
                 except (OverflowError, ValueError) as exc:
                     # A hostile lever (e.g. a huge multiplier) overflows
@@ -884,7 +926,7 @@ def _projection_setup(
                             lt,
                             _finite(inputs.get("sd_lt")),
                             _finite(inputs.get("z")),
-                            buckets,
+                            days_to_come,
                         )
                     except (OverflowError, ValueError):
                         # Hostile stored inputs can never 500: keep
@@ -917,6 +959,14 @@ def _projection_setup(
                         for line in lines_by_key.get(key, [])
                     ],
                     "orders": [],
+                    # The horizon's days to come and the projection's
+                    # start date, shared by every review of the setup:
+                    # the walk's order-up-to level, the review-month
+                    # extra and the first month's order date take the
+                    # days to come, and a first-month order is dated
+                    # from the start date.
+                    "days_to_come": days_to_come,
+                    "start": resolved_as_of,
                 }
             )
         site_reviews[site_code] = reviews
@@ -940,6 +990,8 @@ def _monthly_review(
     reviews: list[dict],
     buckets: list[tuple[int, int, str]],
     month_index: dict[tuple[int, int], int],
+    days_to_come: list[int],
+    start: date,
 ):
     """Run the periodic-review order-up-to (R, S) walk of every review
     over the buckets: at the start of each bucket month the review's
@@ -952,18 +1004,24 @@ def _monthly_review(
     order throughout) plus its planned orders placed in earlier buckets
     that have not yet arrived, and one planned order of ``ceil(S -
     position)`` units is placed when the position is strictly below
-    the order-up-to level ``rop + d x days-in-month + extra +
-    cover``, with ``extra`` the review month's extra safety stock
-    the setup computed per bucket and ``cover`` the sum of the
+    the order-up-to level ``rop + d x days-to-come + extra +
+    cover``, ``days-to-come`` the days of demand still to come in
+    the bucket month (every day of the month, and in the first month
+    the days from the projection's start date on, the start day
+    itself counting), with ``extra`` the review month's extra safety
+    stock the setup computed per bucket on those same days and
+    ``cover`` the sum of the
     review's signal day shares from the first day of the bucket month
     through its last day plus ``ceil(lt)`` further days — the demand
     the order has to carry until the next
     review's order can arrive; a day share an earlier month's order
     already carries stays in the position and does not raise a later
-    order again — the order arriving on the first day of the bucket
-    month plus ``ceil(lt)`` days and counted as a receipt in the
-    bucket whose month contains that date, or in no bucket when the
-    date is after the last one (it then stays on order).
+    order again — the order dated from the first day of its month,
+    from the projection's start date when it is placed in the first
+    month, arriving ``ceil(lt)`` days after its date and counted as
+    a receipt in the bucket whose month contains that arrival, or in
+    no bucket when the arrival is after the last one (the order then
+    stays on order).
 
     This is the walk ``aggregate_projection`` uses for its
     ``planned_receipts_*`` / ``planned_on_hand_units`` /
@@ -971,7 +1029,7 @@ def _monthly_review(
     entries: both call this helper, so the two can never disagree.  It
     mutates each review's ``orders`` and ``on_hand`` in place — the
     review's ``on_hand`` is its own planned on-hand, rolled forward as
-    ``prior + receipts - d x days-in-month - signal_units(month)``
+    ``prior + receipts - d x days-to-come - signal_units(month)``
     with receipts the bucket's open-line receipts plus its planned
     arrivals and ``signal_units(month)`` the review's signal day
     shares falling in the bucket's calendar month.
@@ -992,9 +1050,9 @@ def _monthly_review(
     first_month = (buckets[0][0], buckets[0][1])
     last_month = (buckets[-1][0], buckets[-1][1])
     for bucket_index, (year, month, _label) in enumerate(buckets):
-        days = calendar.monthrange(year, month)[1]
         planned_units = 0
         planned_value = 0.0
+        days_coming = days_to_come[bucket_index]
         for review in reviews:
             position = review["on_hand"]
             for promised_on, units in review["lines"]:
@@ -1015,7 +1073,7 @@ def _monthly_review(
             # later order again).
             up_to = (
                 review["rop"]
-                + review["d"] * days
+                + review["d"] * days_coming
                 + review["extra_by_bucket"][bucket_index]
                 + review["signal_cover_by_bucket"][bucket_index]
             )
@@ -1028,6 +1086,7 @@ def _monthly_review(
                     month_index,
                     last_month,
                     bucket_index,
+                    start,
                 )
                 review["orders"].append((arrival_index, quantity))
                 placed.append([review, bucket_index, arrival_index, quantity, None])
@@ -1044,7 +1103,7 @@ def _monthly_review(
                     planned_value += units * review["unit_cost"]
             review["on_hand"] += (
                 receipts
-                - review["d"] * days
+                - review["d"] * days_coming
                 - review["signal_units_by_bucket"][bucket_index]
             )
         # The orders that arrive in this bucket have their
@@ -1079,7 +1138,12 @@ def _aggregate_projection_from_setup(setup: tuple) -> list[dict]:
     setup (``_projection_setup``'s return value), field for field
     what ``aggregate_projection`` computes: each group's as-is roll
     (the first bucket starts from the group's current on-hand total,
-    each bucket ``prior + supply - demand``) and its dollar view at
+    each bucket ``prior + supply -`` the demand of the days to come:
+    the group's members' rates times those days plus their signal
+    units, rounded up once for the group — in the first month the
+    days to come run from the projection's start date on, the start
+    day itself counting, and every month after the first counts its
+    whole month) and its dollar view at
     each item-site's ``unit_cost`` (an in-flight release line at its
     own), plus the monthly-review fields of
     ``_monthly_review`` over a copy of the setup's review state, so
@@ -1101,13 +1165,19 @@ def _aggregate_projection_from_setup(setup: tuple) -> list[dict]:
         unit_cost_by_key = meta["unit_cost_by_key"]
         prior_on_hand = meta["prior_on_hand"]
         reviews = reviews_by_site[site_code]
-        per_bucket, _placed = _monthly_review(reviews, buckets, month_index)
+        days_to_come = reviews[0]["days_to_come"]
+        start = reviews[0]["start"]
+        per_bucket, _placed = _monthly_review(
+            reviews, buckets, month_index, days_to_come, start
+        )
         bucket_rows: list[dict] = []
         cumulative_planned = 0
         for bucket_index, (year, month, label) in enumerate(buckets):
             days = calendar.monthrange(year, month)[1]
+            days_coming = days_to_come[bucket_index]
             demand_units = 0.0
             demand_value = 0.0
+            roll_units = 0.0
             bucket_signal_units = 0.0
             for review in reviews:
                 units = review["d"] * days
@@ -1117,6 +1187,7 @@ def _aggregate_projection_from_setup(setup: tuple) -> list[dict]:
                 share = review["signal_units_by_bucket"][bucket_index]
                 demand_units += units + share
                 demand_value += (units + share) * review["unit_cost"]
+                roll_units += review["d"] * days_coming + share
                 bucket_signal_units += share
             supply_units = 0.0
             supply_value = 0.0
@@ -1145,7 +1216,11 @@ def _aggregate_projection_from_setup(setup: tuple) -> list[dict]:
                 supply_units += units
                 supply_value += units * _finite(line["unit_cost"])
             demand_units_whole = math.ceil(demand_units)
-            on_hand = prior_on_hand + supply_units - demand_units_whole
+            # The roll counts the days to come: the members' rates
+            # times those days plus their signal units, rounded up
+            # once for the group.  In the first month the signal
+            # units already count only the days after the start date.
+            on_hand = prior_on_hand + supply_units - math.ceil(roll_units)
             prior_on_hand = on_hand
             # The members' monthly review of this bucket, run once for
             # the whole horizon by the shared walk (
@@ -1203,7 +1278,13 @@ def _planned_orders_from_setup(setup: tuple) -> list[dict]:
     ) = setup
     placed: list[tuple] = []
     for reviews in _copy_review_state(site_reviews).values():
-        _per_bucket, site_placed = _monthly_review(reviews, buckets, month_index)
+        _per_bucket, site_placed = _monthly_review(
+            reviews,
+            buckets,
+            month_index,
+            reviews[0]["days_to_come"],
+            reviews[0]["start"],
+        )
         placed.extend(site_placed)
     placed.sort(key=lambda record: record[1])
     orders: list[dict] = []
@@ -1282,7 +1363,12 @@ def aggregate_projection(
     promised in that month), ``projected_on_hand_units`` (the
     rolled-forward on-hand: the first bucket starts from the group's
     current ``on_hand`` total and each bucket is
-    ``prior + supply - demand``), ``projected_shortfall`` (true when
+    ``prior + supply -`` the demand of the days to come — the
+    group's members' rates times those days plus their signal units,
+    rounded up once for the group; in the first month the days to
+    come run from the projection's start date on, the start day
+    itself counting, and every month after the first counts its whole
+    month), ``projected_shortfall`` (true when
     the rolled on-hand is below zero), the dollar view
     ``projected_demand_value`` / ``projected_supply_value`` (each
     item-site's units at its ``item_sites.unit_cost``, zero for an
@@ -1307,14 +1393,18 @@ def aggregate_projection(
     reorder point before the signals, plus that month's demand, plus
     the review month's extra safety stock —
     ``z x (sqrt((lt + days) x sd_d^2 + d^2 x sd_lt^2) - sqrt(lt x
-    sd_d^2 + d^2 x sd_lt^2))``, ``days`` the bucket month's days and
-    the inputs as the module docstring gives them — plus ``cover``,
+    sd_d^2 + d^2 x sd_lt^2))``, ``days`` the days to come of the
+    bucket month (every day of the month, and in the first month the
+    days from the projection's start date on, the start day itself
+    counting) and the inputs as the module docstring gives them —
+    plus ``cover``,
     the sum of the item-site's signal day shares from the first day
     of the month through its last day plus ``ceil(lt)`` further days,
     the demand the order carries until the next review's order can
-    arrive), ``S = rop + d x days-in-month + extra + cover``, and
-    the order arrives on the first of the month plus ``ceil(lt)``
-    days.
+    arrive), ``S = rop + d x days-to-come + extra + cover``, and
+    the order arrives ``ceil(lt)`` days after its date — the first
+    of its month, or the projection's start date when it is placed in
+    the first month.
 
     Raises ``ValueError`` when ``months`` is outside 1 to 12
     inclusive, when ``as_of`` is after the current server date (the

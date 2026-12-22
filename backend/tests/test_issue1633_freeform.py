@@ -19,7 +19,7 @@ figures and the response shape.
 
 AC-2 — proven below with the three reads monkeypatched the way
 ``tests/test_issue484_freeform.py`` monkeypatches them (no
-database), ``as_of`` 2026-01-15 and 3 months (January 31 days,
+database), ``as_of`` 2026-01-01 and 3 months (January 31 days,
 February 28, March 31), one recommendable item-site I1 at S1 with
 reorder point 215, ``d`` 10, ``sd_d`` 2, ``lt`` 20, ``sd_lt`` 0,
 ``z`` 1.6448536, service level 0.95, unit cost 2.0, on-hand 250 and
@@ -55,7 +55,7 @@ from app.aggregate.projection import aggregate_projection
 from app.recommend.empirical import METHOD as EMPIRICAL_METHOD
 from app.recommend.reorder import METHOD
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 URL = "/api/aggregate/projection"
 
 BUCKET_KEYS = {

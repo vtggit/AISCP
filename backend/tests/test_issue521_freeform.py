@@ -18,7 +18,7 @@ AC-2 — proven below with the same repository fakes as
 ``tests/test_issue520_freeform.py`` (an over-budget month with
 planned orders arriving in it, and a scenario lever case), the
 projection's three reads and the budget list monkeypatched (no
-database), ``as_of`` 2026-01-15 and 2 months: ``deferral_candidates()``
+database), ``as_of`` 2026-01-01 and 2 months: ``deferral_candidates()``
 returns exactly what the pre-change composition returns, where that
 composition is computed in the test from the public
 ``spend_against_budget`` and ``planned_orders`` with the same
@@ -48,7 +48,7 @@ from app.aggregate.deferral import (
 from app.aggregate.projection import aggregate_projection, planned_orders
 from app.aggregate.spend import spend_against_budget
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 URL = "/api/aggregate/deferrals"
 
 # The projection's three reads, monkeypatched (no database) — the

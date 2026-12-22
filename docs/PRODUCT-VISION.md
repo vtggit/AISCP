@@ -339,6 +339,7 @@ The replenishment wedge reads the past: twelve 30-day buckets, their average and
   - On `forecast`, the daily demand is the effective forecast (override, else statistical) over the lead-time window, and the demand variability is the forecast's backtest error rather than the historical spread.
     - The lead-time window is the first whole days of the lead time after the as-of date (the lead time rounded up, at least 1 day and at most 360). Each day takes one day's share of its forecast period's effective quantity, and the daily demand is the window's total divided by its days (delegated decision, 2026-10-13).
     - The backtest error becomes a daily standard deviation as 1.2533 times the mean absolute error, divided by the square root of 30. For errors that are roughly normal the standard deviation is 1.2533 times the mean absolute error, and the error is measured per 30-day period, as the historical spread is. A forecast with no backtest uses the historical spread and says so (delegated decision, 2026-10-13).
+    - The standard deviation is built from the backtest's unseen error, not the winner's own: on each of the 6 backtest periods the error of the method that had the lowest total error on the other five periods counts (a tie goes to the earlier method in the tie-break order), and the unseen mean absolute error is the mean of the six. The winner's own error was 11 to 22 percent too low, while the error on unseen periods lay between 1 percent below the truth and 7 percent above it (decided by Claude under delegation, 2026-12-18).
   - The default stays `history`: a reorder point that moves because the method changed, without anyone deciding so, would break the trust the wedge depends on. An admin switches the basis after reviewing realised accuracy.
   - Whichever basis is active, each recommendation shows what the other basis would give.
   - Intermittent and lumpy items are not recommended by this formula. Their `sba` forecast is shown, and the section "Intermittent and lumpy demand" below covers how they get a reorder point.
@@ -753,6 +754,7 @@ A domain review of the planning methods (2026-11-24) judged the simplifications 
 
 - **Demand variability.** It is the standard deviation of 30-day buckets over 12 equally weighted months, divided by √30. Trend and seasonality count as variability, so on the history basis a trending or seasonal item gets more safety stock.
 - **Demand classification.** ADI and CV² are computed on monthly buckets, not on individual demands.
+- **Forecast error.** The forecast basis' variability rests on 6 backtest periods, so it differs from one item-site to the next by chance. With a yearly season it was 10 to 14 percent too high on made-up demand with two to three years of history, and 14 percent too low with one year.
 - **Lead time.** It is pooled per item across suppliers and sites, with only the upper 3 × IQR fence applied. A main-supplier option exists.
 - **The reorder point.** It follows a continuous-review policy, so no review period is added. The position is on hand plus on order, with nothing deducted for backorders or allocations.
 - **Intermittent items.** The empirical reorder point is a quantile of overlapping sums of demand over one lead time. It ignores lead-time variance, and a long lead time leaves few independent spans.
@@ -764,8 +766,6 @@ A domain review of the planning methods (2026-11-24) judged the simplifications 
   - the variability category comes from the monthly CV.
 - **Currency.** Amounts are never converted. A currency mismatch raises a high-severity exception instead of being summed.
 - **S&OP and the projection.** Units are summed across unlike items per site, so one item's surplus can mask another's shortage. Intermittent items are left out.
-
-One known error is not fixed yet. On the forecast basis, demand variability is 1.2533 × the MAE ÷ √30, where the MAE is the lowest of 12 candidate methods on the same 6 backtest points. Picking the best of 12 on so few points makes the error look smaller than it is, so safety stock is understated. The forecast basis is off by default (`replenishment.demand_basis` is `history`).
 
 ## Comparative-research method (when no decision exists)
 

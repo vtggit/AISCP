@@ -441,8 +441,10 @@ def test_issue2216_freeform(client, monkeypatch):
         assert by_key[(item, SITE)]["correction"] is None, item
         assert _by_key(item, include_correction="true")["correction"] is None, item
 
-    # The exceptions still name the come-back and override-only
-    # item-sites, although neither carries a correction.
+    # The exceptions still name the override-only item-site, although
+    # it carries no correction. Since #2222 the come-back one is not
+    # among them: its stored forecasts fade through its silence, so
+    # its bias stays below the threshold.
     response = client.get(EXCEPTIONS_URL)
     assert response.status_code == 200, response.text
     bias_rows = {

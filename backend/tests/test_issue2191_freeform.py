@@ -363,6 +363,10 @@ def test_issue2191_freeform(monkeypatch, client):
             "two item lines",
             lambda oid: [_line(oid, quantity=6), _line(oid, quantity=6)],
         ),
+        (
+            "two item lines, one of them matching",
+            lambda oid: [_line(oid), _line(oid, quantity=6)],
+        ),
     ]
     next_id = 100
     for state in OPEN_STATES:

@@ -836,6 +836,8 @@ code is the authority for details.
 - The OData feed now opens in Excel and Power BI, with a standards-shaped metadata document, full
   context addresses, an `OData-Version: 4.0` header on every answer, and a page-server route that
   preserves the address the client used (#2241).
+- The Odoo sync now reads Odoo 18, 19 and 20, resolving differing field names from the server instead
+  of assuming Odoo 20 names (#2190).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

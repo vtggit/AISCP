@@ -91,11 +91,13 @@ class DecisionRow(BaseModel):
     current planner decision (the latest ``planner_decisions`` row by
     ``decided_at``, ``id`` breaking ties — the same row
     ``GET /api/drift/decisions`` reports as current): the decision
-    kind, its ``status`` (``applied`` for an accepted decision whose
-    item-site's current ``item_sites.reorder_point`` is not null and
-    within 1 of ``recommended_reorder_point_units``, ``outstanding``
-    for every other accepted decision, and the decision itself
-    otherwise), the snapshot (``reason``, ``snooze_until``, ``as_of``,
+    kind, its ``status`` (``buffered`` for an accepted decision on an
+    item-site the buffers manage, ``applied`` for an accepted
+    decision whose item-site's current ``item_sites.reorder_point``
+    is not null and within 1 of ``recommended_reorder_point_units``,
+    ``outstanding`` for every other accepted decision, and the
+    decision itself otherwise), the snapshot (``reason``,
+    ``snooze_until``, ``as_of``,
     ``recommended_reorder_point_units``), ``reorder_point_at_decision``
     (the stored ``current_reorder_point``), ``erp_reorder_point`` (the
     item-site's current ``item_sites.reorder_point``, null when the
@@ -248,17 +250,22 @@ def _decision_status(
     decision: str,
     recommended_reorder_point_units: int,
     erp_reorder_point: float | None,
+    buffered: bool = False,
 ) -> str:
     """The Decisions set's ``status`` for one current decision.
 
-    ``applied`` for an accepted decision whose item-site's current
-    ``item_sites.reorder_point`` is not null and within 1 of
-    ``recommended_reorder_point_units``; ``outstanding`` for every
-    other accepted decision (including one whose item-site row is
-    missing); the decision itself for a dismissal or a snooze.
+    ``buffered`` for an accepted decision on an item-site the buffers
+    manage (``buffered`` true); ``applied`` for an accepted decision
+    whose item-site's current ``item_sites.reorder_point`` is not
+    null and within 1 of ``recommended_reorder_point_units``;
+    ``outstanding`` for every other accepted decision (including one
+    whose item-site row is missing); the decision itself for a
+    dismissal or a snooze.
     """
     if decision != "accepted":
         return decision
+    if buffered:
+        return "buffered"
     if (
         erp_reorder_point is not None
         and abs(erp_reorder_point - recommended_reorder_point_units) <= 1
@@ -267,10 +274,12 @@ def _decision_status(
     return "outstanding"
 
 
-def flatten_decision_row(row: dict) -> dict:
+def flatten_decision_row(row: dict, buffered: bool = False) -> dict:
     """One current decision row as the flat row the Decisions set exposes.
 
-    Carries the decision kind and its ``status`` (``_decision_status``
+    ``buffered`` — true when the item-site is one the buffers manage
+    — makes an accepted decision's ``status`` ``buffered``.  Carries
+    the decision kind and its ``status`` (``_decision_status``
     against the item-site's current ``erp_reorder_point``), the
     snapshot columns, ``reorder_point_at_decision`` (the stored
     ``current_reorder_point``), ``erp_reorder_point`` (the item-site's
@@ -284,7 +293,10 @@ def flatten_decision_row(row: dict) -> dict:
         "site_code": row["site_code"],
         "decision": row["decision"],
         "status": _decision_status(
-            row["decision"], recommended, row["erp_reorder_point"]
+            row["decision"],
+            recommended,
+            row["erp_reorder_point"],
+            buffered,
         ),
         "reason": row["reason"],
         "snooze_until": row["snooze_until"],

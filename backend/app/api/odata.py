@@ -45,7 +45,11 @@ under ``/odata`` for machine consumers:
   ``current_reorder_point``, ``erp_reorder_point`` the item-site's
   current ``item_sites.reorder_point`` (null when the item-site row
   is missing) and no ``decided_by``, read with a fixed number of
-  queries.  The ExcessDecisions rows are the current excess decision
+  queries, the buffer-managed pairs (``app.ddmrp.zone_rows.
+  buffer_managed_pairs()`` — the designated item-sites whose zone
+  row has the status "ok") being read once per request: the status
+  of an accepted decision on such an item-site is ``buffered``.
+  The ExcessDecisions rows are the current excess decision
   of every item-site that has one — the latest ``excess_decisions``
   row per item-site by ``decided_at``, ``id`` breaking ties, the same
   row ``GET /api/excess/decisions`` reports as current — one row per
@@ -140,6 +144,7 @@ from pydantic import BaseModel
 from app.api.drift import DriftRow
 from app.api.excess import ExcessRow
 from app.api.stockout import StockoutRow
+from app.ddmrp.zone_rows import buffer_managed_pairs
 from app.forecast.listing import forecast_rows
 from app.odata.query import KEY_PROPERTIES as _KEY_PROPERTIES
 from app.odata.query import SUPPORTED_OPTIONS as _SUPPORTED_OPTIONS
@@ -458,10 +463,19 @@ def _decisions_ranked() -> list[dict]:
     One row per item-site that has a planner decision: the item-site's
     current decision (the latest by decided_at, id breaking ties —
     the same row ``GET /api/drift/decisions`` reports as current),
-    flattened by ``_flatten_decision_row``.  The rows are read with a
-    fixed number of queries whatever the number of item-sites.
+    flattened by ``_flatten_decision_row``, an accepted decision's
+    ``buffered`` flag the presence of its item-site in the
+    buffer-managed pairs — read once per request, whatever the
+    number of item-sites.  The rows are read with a fixed number of
+    queries whatever the number of item-sites.
     """
-    return [_flatten_decision_row(row) for row in _repo.current_decisions()]
+    managed = buffer_managed_pairs()
+    return [
+        _flatten_decision_row(
+            row, buffered=(row["item_code"], row["site_code"]) in managed
+        )
+        for row in _repo.current_decisions()
+    ]
 
 
 _excess_repo = ExcessDecisionPostgresRepository()

@@ -21,12 +21,15 @@ also applied.  In every kind ``accepted`` equals
 whose stored money is null counts in ``without_money`` and adds
 nothing to ``money``.
 
-The excess and stockout rows are gathered inside
-``app.recommend.reorder.recommendations_memo``: the two rankings' one
-``recommendations_for_all`` call each (both at the request's resolved
-as-of) share the memo's single computation, so the request runs the
-recommendations computation exactly once, while the answer is exactly
-the same as without it.
+The buffer-managed pairs and the excess and stockout rows are
+gathered inside ``app.recommend.reorder.recommendations_memo``: the
+pairs' zone rows, and the two rankings' one ``recommendations_for_all``
+call each (all at the request's resolved as-of), share the memo's
+single computation, so the request runs the recommendations
+computation exactly once, while the answer is exactly the same as
+without it.  The drift buckets are the repository's
+``decision_summary`` over the current decisions with the
+buffer-managed pairs left out of every bucket.
 
 The route is open to any authenticated user (401 without a valid
 Bearer token) and never changes data.
@@ -36,6 +39,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.auth.authorization import require_any_authenticated_user
+from app.ddmrp.zone_rows import buffer_managed_pairs
 from app.recommend.excess import excess_ranked, stopped_in_erp
 from app.recommend.reorder import recommendations_memo
 from app.recommend.stockout import stockout_ranked
@@ -181,9 +185,11 @@ def decision_summary() -> dict:
 
     Open to any authenticated user.  The drift buckets are exactly the
     buckets of ``GET /api/drift/decisions/summary`` (with the money key
-    named ``money``); the excess and stockout ranked rows are gathered
-    inside ``app.recommend.reorder.recommendations_memo``, so their
-    one ``recommendations_for_all`` call each (both at the request's
+    named ``money`` — the decisions on the item-sites the buffers
+    manage left out of every bucket; the buffer-managed pairs, the
+    excess and stockout ranked rows are gathered inside
+    ``app.recommend.reorder.recommendations_memo``, so their one
+    ``recommendations_for_all`` call each (all at the request's
     resolved as-of) share the memo's single computation, and an
     accepted decision of those kinds is applied when its item-site is
     no longer in the current ranked rows, with the money from the
@@ -193,10 +199,22 @@ def decision_summary() -> dict:
     and with nothing on order.  ``total`` sums the three kinds bucket
     by bucket, and nothing changes data.
     """
+    # The buffer-managed pairs and the ranked rows of the other two
+    # kinds, each computed exactly once per request; a ValueError
+    # from a ranked read answers 400, like the other ranked endpoints.
+    try:
+        with recommendations_memo():
+            managed_pairs = buffer_managed_pairs()
+            excess_rows = excess_ranked()
+            stockout_rows = stockout_ranked()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
     # The drift buckets, exactly as GET /api/drift/decisions/summary
     # defines them: the same current-decision selection and applied
-    # tolerance, the money from the stored money_at_stake.
-    drift_row = _planner_repo.decision_summary()
+    # tolerance, the money from the stored money_at_stake, the
+    # buffer-managed pairs' decisions left out of every bucket.
+    drift_row = _planner_repo.decision_summary(without=managed_pairs)
     drift = {
         "accepted": {
             "count": drift_row["accepted_count"],
@@ -217,15 +235,6 @@ def decision_summary() -> dict:
         "snoozed": {"count": drift_row["snoozed_count"]},
     }
 
-    # The ranked rows of the other two kinds, each computed exactly once
-    # per request; a ValueError from the ranked read answers 400, like
-    # the other ranked endpoints.
-    try:
-        with recommendations_memo():
-            excess_rows = excess_ranked()
-            stockout_rows = stockout_ranked()
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
     excess = _kind_summary(
         excess_current := _excess_repo.current_all(),
         {(row["item_code"], row["site_code"]) for row in excess_rows},

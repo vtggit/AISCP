@@ -507,6 +507,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   latest preview answer;
   a 403 keeps the selection, while any other push failure reads the preview, history and record again
   (`app/js/writeback.js`).
+- The Push to ERP screen keeps both tables' places and the keyboard focus across redraws, and shows what a
+  push asked for in its confirmation and history, with "asked for" reorder points for failed or pending
+  pushes and a "No answer yet" badge for `pending` (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
   confirms; a reused draft must hold what is confirmed — its single line must match the
   confirm's item, supplier and quantity (within 0.005), otherwise the confirm answers 409
@@ -637,7 +640,10 @@ views are:
   admin stores, changes and removes there.
 - **Expedite**: open purchase lines that are late or will arrive after the item runs out.
 - **Push to ERP**: accepted reorder points and buffer levels the ERP does not hold yet, the
-  push, and the history of every write.
+  push, and the history of every write. A redraw keeps both tables' scroll positions and the
+  focused control, the confirmation names the reorder point and max for the selected
+  item-sites, and the history shows the requested reorder point, when one was requested, for
+  failed or unanswered pushes, with pending shown as "No answer yet".
 - **Buffers**: the DDMRP buffers with their zones, net flow, order signals and on-hand alerts,
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer

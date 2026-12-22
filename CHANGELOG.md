@@ -830,6 +830,9 @@ code is the authority for details.
   instead of scaling the forecast by the measured actual over forecast (#2216).
 - A dismissed stockout decision now answers its Exceptions row with the planner's reason, until it
   lapses under the Work queue's lapse rule (#2227).
+- The Push to ERP screen now keeps both tables' scroll and the keyboard focus across refreshes and
+  pushes, states plainly what a push will write and what is being written, and shows requested values
+  and a "No answer yet" badge in its history (#2229).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

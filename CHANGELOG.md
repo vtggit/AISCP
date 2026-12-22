@@ -963,6 +963,9 @@ code is the authority for details.
   opening the Overview (#2213).
 - Release tracking now shows released orders from their last known state, with the ERP error and when
   each order was last checked, instead of failing when Acumatica cannot be read (#2178).
+- Aggregate, Across ERPs, Guidance and Scenario now keep the keyboard focus and scroll positions when
+  they redraw, and move focus to the relevant confirmation, loading, summary or error message after an
+  action (#2239).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

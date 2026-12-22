@@ -14,10 +14,12 @@ dismissal and a snooze keep their word).  A designated item-site
 whose zones cannot be computed keeps its row, as it keeps its
 decision push.
 
-The seed: five item-sites using two units a day (two of them with
-the same item code), each with a master lead time of 10 days, a
-current reorder point of 10 and a unit cost of 5, and the buffer
-window stored at 30 days.  Three of the five get a designation;
+The seed: five item-sites using two units a day (a buffered one
+and one without a designation share an item code, at two sites,
+so leaving out the item at every site would show), each with a
+master lead time of 10 days, a current reorder point of 10 and a
+unit cost of 5, and the buffer window stored at 30 days.  Three of
+the five get a designation;
 one of the three had its last demand before the window — so its
 zone row is "no_demand" at the default as-of date, and "ok" at the
 earlier date, when it still had demand in the window.  The two
@@ -73,15 +75,17 @@ ADMIN = "dev-secret-token:admin"
 SITE = "S-2180"
 SITE_B = "S-2180-B"
 
-# The two designated "ok" pairs share an item code.
+# The two designated "ok" pairs.  The first shares its item code with
+# P4, an item-site without a designation at the other site, so a rule
+# that leaves out the item at every site would drop a listed row.
 P1 = ("I2180-A", SITE)
-P2 = ("I2180-A", SITE_B)
+P2 = ("I2180-E", SITE_B)
 # The designated pair whose last demand is before the buffer window
 # at the default as-of date.
 P3 = ("I2180-B", SITE)
 # The two item-sites without a designation that carry an earlier
 # accepted decision; the fifth item-site has no decision.
-P4 = ("I2180-C", SITE)
+P4 = ("I2180-A", SITE_B)
 P5 = ("I2180-D", SITE)
 ALL_FIVE = (P1, P2, P3, P4, P5)
 

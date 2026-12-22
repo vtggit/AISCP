@@ -16,8 +16,14 @@ selection — rather than raising. Fewer than 12 buckets of history gets
 The result is a dict with exactly the keys method, params, forecast
 (the ``horizon`` quantities), history_buckets, arithmetic (a string
 writing out the winning method's formula with its values) and backtest
-(mae, baseline_mae — the mean method's score — wape and bias, or None
-when no backtest ran).
+(mae, unseen_mae, baseline_mae — the mean method's score — wape and
+bias, or None when no backtest ran).  unseen_mae is the mean of, over
+the six backtest periods, the absolute error of the candidate with the
+lowest total error on the other five periods (a tie goes to the earlier
+candidate in the tie-break order): the error the backtest expects on a
+period it did not choose the winner on.  It is made of the errors the
+backtest already computed, so no method runs more often than in the
+selection itself.
 """
 
 from __future__ import annotations
@@ -185,8 +191,20 @@ def choose_forecast(history, demand_class: str, horizon: int = 12) -> dict | Non
             best = candidate
     method, params, mae, forecasts, errors = best
     total_actual = sum(actuals)
+    # Each backtest period counts the absolute error of the candidate
+    # whose total error over the other five periods is lowest; a tie
+    # goes to the earlier candidate in the tie-break order (scored
+    # keeps that order).  Only the errors already computed above are
+    # used, so no candidate runs more often than in the selection.
+    unseen: list[float] = []
+    for period in range(BACKTEST_BUCKETS):
+        winner = min(
+            scored, key=lambda candidate: sum(candidate[4]) - candidate[4][period]
+        )
+        unseen.append(winner[4][period])
     backtest = {
         "mae": mae,
+        "unseen_mae": sum(unseen) / BACKTEST_BUCKETS,
         "baseline_mae": baseline_mae,
         "wape": sum(errors) / total_actual if total_actual else None,
         "bias": (

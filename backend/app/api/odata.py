@@ -45,14 +45,20 @@ under ``/odata`` for machine consumers:
   ``current_reorder_point``, ``erp_reorder_point`` the item-site's
   current ``item_sites.reorder_point`` (null when the item-site row
   is missing) and no ``decided_by``, read with a fixed number of
-  queries.  The ExcessDecisions rows are the current excess decision
+  queries, the buffer-managed pairs (``app.ddmrp.zone_rows.
+  buffer_managed_pairs()`` — the designated item-sites whose zone
+  row has the status "ok") being read once per request: the status
+  of an accepted decision on such an item-site is ``buffered``.
+  The ExcessDecisions rows are the current excess decision
   of every item-site that has one — the latest ``excess_decisions``
   row per item-site by ``decided_at``, ``id`` breaking ties, the same
   row ``GET /api/excess/decisions`` reports as current — one row per
   item-site, with ``status`` ``applied`` for an accepted decision
   whose item-site is no longer in the current dead-and-excess rows
-  (``excess_ranked()``), ``outstanding`` for every other accepted
-  decision and the decision itself otherwise,
+  (``excess_ranked()``) or which ``stopped_in_erp`` names — an
+  accepted ``stop_replenishing`` whose ERP levels are 0 or not set
+  and with nothing on order — ``outstanding`` for every other
+  accepted decision and the decision itself otherwise,
   ``excess_units_at_decision`` the stored ``excess_units``,
   ``excess_units_now`` the item-site's current ``excess_units`` (null
   when it is no longer listed), ``money_tied_up`` the stored value
@@ -138,6 +144,7 @@ from pydantic import BaseModel
 from app.api.drift import DriftRow
 from app.api.excess import ExcessRow
 from app.api.stockout import StockoutRow
+from app.ddmrp.zone_rows import buffer_managed_pairs
 from app.forecast.listing import forecast_rows
 from app.odata.query import KEY_PROPERTIES as _KEY_PROPERTIES
 from app.odata.query import SUPPORTED_OPTIONS as _SUPPORTED_OPTIONS
@@ -166,7 +173,7 @@ from app.odata.rows import (
 )
 from app.recommend.changes import recommendation_changes
 from app.recommend.drift import drift_ranked
-from app.recommend.excess import excess_ranked
+from app.recommend.excess import excess_ranked, stopped_in_erp
 from app.recommend.stockout import stockout_ranked
 from app.repositories.excess_decisions_postgres_repository import (
     ExcessDecisionPostgresRepository,
@@ -456,10 +463,19 @@ def _decisions_ranked() -> list[dict]:
     One row per item-site that has a planner decision: the item-site's
     current decision (the latest by decided_at, id breaking ties —
     the same row ``GET /api/drift/decisions`` reports as current),
-    flattened by ``_flatten_decision_row``.  The rows are read with a
-    fixed number of queries whatever the number of item-sites.
+    flattened by ``_flatten_decision_row``, an accepted decision's
+    ``buffered`` flag the presence of its item-site in the
+    buffer-managed pairs — read once per request, whatever the
+    number of item-sites.  The rows are read with a fixed number of
+    queries whatever the number of item-sites.
     """
-    return [_flatten_decision_row(row) for row in _repo.current_decisions()]
+    managed = buffer_managed_pairs()
+    return [
+        _flatten_decision_row(
+            row, buffered=(row["item_code"], row["site_code"]) in managed
+        )
+        for row in _repo.current_decisions()
+    ]
 
 
 _excess_repo = ExcessDecisionPostgresRepository()
@@ -473,14 +489,27 @@ def _excess_decisions_ranked() -> list[dict]:
     the same row ``GET /api/excess/decisions`` reports as current),
     flattened by ``_flatten_excess_decision_row``.  The dead-and-excess
     ranked rows are computed once per request, whatever the number of
-    item-sites.
+    item-sites, and ``stopped_in_erp`` is called once with the current
+    decisions, so an accepted ``stop_replenishing`` the ERP already
+    carries out reads ``applied`` even while the row is still listed.
     """
     ranked_by_key = {
         (row["item_code"], row["site_code"]): row for row in excess_ranked()
     }
+    current = _excess_repo.current_all()
+    try:
+        stopped = stopped_in_erp(current)
+    except ValueError as exc:
+        # A failure of the ERP read, not a ranked-function validation:
+        # it must surface as a 500, not the ranked read's 400.
+        raise RuntimeError(str(exc)) from exc
     return [
-        _flatten_excess_decision_row(row, ranked_by_key)
-        for row in _excess_repo.current_all()
+        _flatten_excess_decision_row(
+            row,
+            ranked_by_key,
+            (row["item_code"], row["site_code"]) in stopped,
+        )
+        for row in current
     ]
 
 

@@ -76,14 +76,35 @@ first, then ``awaiting_approval``, ``partially_received``, ``open``,
 ``received``, ``cancelled``, ``missing`` — then oldest release first,
 and ``counts`` the fixed set of keys ``awaiting_approval``, ``late``,
 ``partly_received`` and ``received`` with an integer each. With no
-released order there is no Acumatica call. Nothing is written, and an
-Acumatica failure raises instead of answering with a partial picture.
+released order there is no Acumatica call.  When the read succeeds,
+what Acumatica answered is stored as the read-back stores it — every
+answered order's status and lines, exactly as returned — through
+``PlanReleasePostgresRepository.mark_erp_readbacks``.  When the
+client fails — a configuration error, an auth or transport error,
+or a ``ValueError`` — nothing of the failed read is used and
+nothing is stored: every order is classified from what its release
+row holds — read back before, from the stored status and lines, on
+hold when the status is "On Hold" and promised on the earliest date
+of the lines that are not cancelled; not read back yet, as it was
+sent, on hold, without a status, with the released lines, nothing
+received and no promised date; either way the order's date is the
+day of its release — and the answer gains ``erp_error``, the reason
+("Acumatica configuration is incomplete" for a configuration error,
+the client's own message otherwise) and ``checked_at``, the time of
+the newest read-back over all released orders, null when no order
+was ever read back, with every order carrying its own ``checked_at``,
+null when it was never read back.  A live answer carries none of
+these fields.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
-from app.feed.acumatica_client import AcumaticaClient
+from app.feed.acumatica_client import (
+    AcumaticaClient,
+    AcumaticaConfigError,
+    AcumaticaError,
+)
 from app.recommend import expedite
 from app.recommend.expedite import _expected_on
 from app.repositories.inventory_items_postgres_repository import (
@@ -429,6 +450,241 @@ def _classify_order(
     return order
 
 
+def _sort_and_count(
+    orders: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """The orders in the answer's order, and the fixed state counts.
+
+    The orders sort by state priority — ``late`` first, then
+    ``awaiting_approval``, ``partially_received``, ``open``,
+    ``received``, ``cancelled``, ``missing`` — then oldest release
+    first, and ``counts`` carries the fixed set of keys
+    ``awaiting_approval``, ``late``, ``partly_received`` and
+    ``received`` with an integer each.
+    """
+    orders.sort(
+        key=lambda order: (
+            _STATE_PRIORITY.index(order["state"]),
+            order["released_at"] or "",
+            order["order_nbr"],
+        )
+    )
+    counts = dict(_ZERO_COUNTS)
+    for order in orders:
+        key = _COUNT_KEYS.get(order["state"])
+        if key is not None:
+            counts[key] += 1
+    return orders, counts
+
+
+def _checked_at_datetime(value: object) -> datetime | None:
+    """One stored read-back instant; blank or malformed is None."""
+    if isinstance(value, datetime):
+        return value
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _release_date(created_at: object) -> str | None:
+    """The day of the release: the date part of the row's created_at.
+
+    Blank or malformed is None, the way an ERP order without a date
+    is — the order then waits no days and nothing is expected of it
+    from an expected date.
+    """
+    if isinstance(created_at, datetime):
+        return created_at.date().isoformat()
+    if not isinstance(created_at, str):
+        return None
+    text = created_at.strip()
+    if not text:
+        return None
+    try:
+        return datetime.fromisoformat(text).date().isoformat()
+    except ValueError:
+        return None
+
+
+def _earliest_promised(lines: object) -> str | None:
+    """The earliest promised date of the lines that are not cancelled.
+
+    A line that is not a dict, that is cancelled, or whose promised
+    date is blank or malformed promises nothing; with no line
+    promising a parseable date the answer is None.
+    """
+    if not isinstance(lines, list):
+        return None
+    earliest: date | None = None
+    for line in lines:
+        if not isinstance(line, dict) or line.get("cancelled"):
+            continue
+        promised = _iso_date(line.get("promised"))
+        if promised is None:
+            continue
+        if earliest is None or promised < earliest:
+            earliest = promised
+    return earliest.isoformat() if earliest is not None else None
+
+
+def _as_sent_lines(row: dict) -> list[dict]:
+    """The released lines as the ERP would carry them, on hold.
+
+    Each stored line of the release row's snapshot that is a dict
+    with a non-empty string ``item_code`` and a numeric ``quantity``
+    becomes the ERP line it was sent as: the line's item and the
+    row's warehouse, the ordered quantity, nothing on receipt, not
+    completed, not cancelled, nothing promised.  A stored line
+    without a usable item code or quantity cannot be shaped and is
+    left out.
+    """
+    stored = row.get("lines")
+    if not isinstance(stored, list):
+        return []
+    warehouse_code = row.get("warehouse_code")
+    lines = []
+    for line in stored:
+        if not isinstance(line, dict):
+            continue
+        item_code = line.get("item_code")
+        if not isinstance(item_code, str) or not item_code:
+            continue
+        quantity = line.get("quantity")
+        if isinstance(quantity, bool) or not isinstance(quantity, (int, float)):
+            continue
+        lines.append(
+            {
+                "item_code": item_code,
+                "warehouse_code": warehouse_code,
+                "order_qty": float(quantity),
+                "received_qty": 0.0,
+                "completed": False,
+                "cancelled": False,
+                "promised": None,
+            }
+        )
+    return lines
+
+
+def _stored_lines(lines: object) -> list[dict]:
+    """The stored ERP lines, complete enough to classify.
+
+    A line that is not a dict, without a non-empty string
+    ``item_code``, or whose quantities are not numbers is unusable
+    and left out; the rest are carried as stored, the keys the
+    classification and the answer read — ``warehouse_code``,
+    ``order_qty``, ``received_qty``, ``completed``, ``cancelled``
+    and ``promised`` — defaulted when absent (no warehouse, nothing
+    on receipt, not completed, not cancelled, nothing promised).
+    """
+    if not isinstance(lines, list):
+        return []
+    complete = []
+    for line in lines:
+        if not isinstance(line, dict):
+            continue
+        item_code = line.get("item_code")
+        if not isinstance(item_code, str) or not item_code:
+            continue
+        order_qty = line.get("order_qty")
+        received_qty = line.get("received_qty")
+        if isinstance(order_qty, bool) or not isinstance(order_qty, (int, float)):
+            continue
+        if isinstance(received_qty, bool) or not isinstance(received_qty, (int, float)):
+            continue
+        complete.append(
+            {
+                "item_code": item_code,
+                "warehouse_code": line.get("warehouse_code"),
+                "order_qty": float(order_qty),
+                "received_qty": float(received_qty),
+                "completed": bool(line.get("completed", False)),
+                "cancelled": bool(line.get("cancelled", False)),
+                "promised": line.get("promised"),
+            }
+        )
+    return complete
+
+
+def _stored_erp_record(row: dict) -> dict[str, Any]:
+    """The ERP record the release row's stored readback carries.
+
+    Read back before, the record is the stored status and lines —
+    on hold when the status is "On Hold", promised on the earliest
+    date of the lines that are not cancelled.  Not read back yet, it
+    is the order as it was sent: on hold, without a status, with the
+    released lines, nothing received and no promised date.  Either
+    way the order's date is the day of its release.
+    """
+    status = row.get("erp_status")
+    lines = row.get("erp_lines")
+    record_date = _release_date(row.get("created_at"))
+    if status is None and not lines:
+        return {
+            "status": None,
+            "hold": True,
+            "date": record_date,
+            "promised_on": None,
+            "lines": _as_sent_lines(row),
+        }
+    return {
+        "status": status,
+        "hold": status == "On Hold",
+        "date": record_date,
+        "promised_on": _earliest_promised(lines),
+        "lines": _stored_lines(lines),
+    }
+
+
+def _stored_state_answer(
+    latest: dict[str, dict],
+    as_of_date: date,
+    reason: str,
+    supplier_names_by_vendor: dict | None,
+    item_descriptions_by_code: dict | None,
+    supplier_entries_by_code: dict | None,
+) -> dict[str, Any]:
+    """The answer from the stored state after a failed read.
+
+    Every released order is classified by the rules of today from
+    what its release row holds — ``_stored_erp_record`` — with its
+    own ``checked_at``, null when it was never read back; the answer
+    gains ``erp_error``, the reason, and ``checked_at``, the time of
+    the newest read-back over all released orders, null when no
+    order was ever read back.  Nothing of the failed read is used.
+    """
+    orders = []
+    newest: datetime | None = None
+    for order_nbr, row in latest.items():
+        stamp = _checked_at_datetime(row.get("erp_checked_at"))
+        if stamp is not None and (newest is None or stamp > newest):
+            newest = stamp
+        order = _classify_order(
+            row,
+            _stored_erp_record(row),
+            as_of_date,
+            supplier_names_by_vendor,
+            item_descriptions_by_code,
+            supplier_entries_by_code,
+        )
+        order["checked_at"] = stamp.isoformat() if stamp is not None else None
+        orders.append(order)
+    orders, counts = _sort_and_count(orders)
+    return {
+        "as_of": as_of_date.isoformat(),
+        "orders": orders,
+        "counts": counts,
+        "erp_error": reason,
+        "checked_at": newest.isoformat() if newest is not None else None,
+    }
+
+
 def release_tracking(today: date | None = None) -> dict[str, Any]:
     """The tracking view of every released order, as of ``today``.
 
@@ -449,9 +705,19 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     dates, like Expedite; an as_of after the server's today is
     refused, so every expected date falls back to the line's
     promised date and the two fields stay off the order. An
-    Acumatica configuration, auth, or
-    transport failure raises — never a partial picture. Nothing is
-    written.
+    Acumatica configuration, auth, transport, or argument failure
+    never raises: nothing of the failed read is used or stored, and
+    the answer comes from what the release rows hold — every order
+    classified from its stored readback when there is one, from the
+    order as it was sent when there is not, the order's date the day
+    of its release either way — with ``erp_error`` the reason
+    ("Acumatica configuration is incomplete" for a configuration
+    error, the client's own message otherwise) and ``checked_at``
+    the time of the newest read-back, null when no order was ever
+    read back, every order carrying its own, null when it was never
+    read back.  A live answer is stored as the read-back stores it
+    (every answered order's status and lines, exactly as returned)
+    and carries none of these fields.
     """
     as_of_date = today if today is not None else date.today()
     as_of = as_of_date.isoformat()
@@ -485,28 +751,38 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     supplier_entries_by_code = (
         None if performance is None else _supplier_entries_by_code(performance)
     )
-    found = AcumaticaClient().read_purchase_orders(list(latest))
-    orders = [
-        _classify_order(
-            row,
-            found.get(order_nbr),
-            as_of_date,
-            supplier_names_by_vendor or None,
-            item_descriptions_by_code or None,
-            supplier_entries_by_code,
-        )
-        for order_nbr, row in latest.items()
-    ]
-    orders.sort(
-        key=lambda order: (
-            _STATE_PRIORITY.index(order["state"]),
-            order["released_at"] or "",
-            order["order_nbr"],
-        )
+    # What Acumatica answers is stored as the read-back stores it —
+    # every answered order's status and lines, exactly as returned —
+    # and when the read fails, nothing of it is used and nothing is
+    # stored: the answer then comes from the stored state, and says
+    # so in erp_error and checked_at.
+    reason: str
+    try:
+        found = AcumaticaClient().read_purchase_orders(list(latest))
+    except AcumaticaConfigError:
+        reason = "Acumatica configuration is incomplete"
+    except (AcumaticaError, ValueError) as exc:
+        reason = str(exc)
+    else:
+        PlanReleasePostgresRepository().mark_erp_readbacks(found)
+        orders = [
+            _classify_order(
+                row,
+                found.get(order_nbr),
+                as_of_date,
+                supplier_names_by_vendor or None,
+                item_descriptions_by_code or None,
+                supplier_entries_by_code,
+            )
+            for order_nbr, row in latest.items()
+        ]
+        orders, counts = _sort_and_count(orders)
+        return {"as_of": as_of, "orders": orders, "counts": counts}
+    return _stored_state_answer(
+        latest,
+        as_of_date,
+        reason,
+        supplier_names_by_vendor or None,
+        item_descriptions_by_code or None,
+        supplier_entries_by_code,
     )
-    counts = dict(_ZERO_COUNTS)
-    for order in orders:
-        key = _COUNT_KEYS.get(order["state"])
-        if key is not None:
-            counts[key] += 1
-    return {"as_of": as_of, "orders": orders, "counts": counts}

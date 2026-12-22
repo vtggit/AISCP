@@ -30,7 +30,7 @@
 // attach, and entryByKey, el, text, formatDate,
 // normalizeRequestError, render, isWholeNumber, isPlainNumber,
 // formatDollars, formatSignedDollars, formatUnits, ADMIN_NOTE,
-// EM_DASH and ME_PATH. The view calls the panels in that order,
+// EM_DASH, ME_PATH and passOn. The view calls the panels in that order,
 // where it called the cards: render() appends the mappings panel's
 // card to the .settings wrap after the System and Personal cards,
 // the budgets panel's card to #settings-root right after the wrap,
@@ -113,11 +113,13 @@
 // instead of the stored value, and a save (the Save button or an
 // Enter in the input), a reset of the row or the view's reset ends
 // the edit; a value the row refuses without a request keeps the
-// typed text with its row error. When a re-render runs while one of
-// the view's controls has the keyboard focus, the same control has it
-// afterwards — an element with an id by its id, a number row's input
-// by the row's key — and a control that is now disabled is not
-// focused.
+// typed text with its row error. Every redraw goes through
+// Shared.placeKeeper, bound to the intermittent-impact table wrap
+// and the service-curve and
+// demand-basis table wraps: it puts each wrap's scroll back and
+// gives the keyboard focus back to the control that held it, found
+// by its row's data-row, or to that row when the control is gone,
+// without scrolling the view.
 //
 // Every value from the API is inserted as text (textContent), never as
 // HTML. The view scrolls inside the page, never the page.
@@ -164,6 +166,7 @@
   };
   var loadSeq = 0;
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the three table wraps
   // The registered panels, in PANEL_NAMES order: attached at boot
   // with the view's host object and called where the cards were
   // called.
@@ -301,81 +304,42 @@
   /* ------------------------------- render ------------------------------ */
 
   function render() {
-    if (!rootEl) {
+    if (!rootEl || !redraw) {
       return;
     }
-    var focused = focusedControl();
-    rootEl.textContent = '';
-    // A failed settings-list read keeps its own error card, as before.
-    if (state.error) {
-      rootEl.appendChild(renderError());
-      restoreFocus(focused);
-      return;
-    }
-    var wrap = el('div', 'settings');
-    if (state.loading) {
-      renderLoading(wrap);
-    } else {
-      var cards = cardsFor(state.entries);
-      for (var i = 0; i < cards.length; i++) {
-        wrap.appendChild(renderCard(cards[i]));
+    redraw(function () {
+      rootEl.textContent = '';
+      // A failed settings-list read keeps its own error card, as before.
+      if (state.error) {
+        rootEl.appendChild(renderError());
+        return;
       }
-    }
-    rootEl.appendChild(wrap);
-    // The panels' cards, in PANEL_NAMES order — the mappings panel's
-    // card in the .settings wrap after the System and Personal
-    // cards, the budgets panel's card under #settings-root right
-    // after the wrap, the impact panel's card under #settings-root
-    // right after the budget card, the curve panel's card under
-    // #settings-root right after the intermittent-impact card and
-    // the basis panel's card under #settings-root right after the
-    // service-level card — where the cards were before the panels
-    // took them over: the wrap is cleared and rebuilt above, so a
-    // panel appends its card without removing any card the wrap
-    // already holds, and without a panel's script the rest of the
-    // view renders as is.
-    for (var i = 0; i < panels.length; i++) {
-      panels[i].render();
-    }
-    restoreFocus(focused);
-  }
-
-  // The focused control of the view, as the re-render must find it
-  // again: an element with an id is kept by its id, a number row's
-  // input by the row's key; nothing else is restored.
-  function focusedControl() {
-    var active = document.activeElement;
-    if (!active || !rootEl || !rootEl.contains(active)) {
-      return null;
-    }
-    if (active.id) {
-      return { id: active.id };
-    }
-    var form = active.closest ? active.closest('form.settings-number') : null;
-    if (form && form.getAttribute('data-key')) {
-      return { key: form.getAttribute('data-key') };
-    }
-    return null;
-  }
-
-  // The re-render's focus restore: the focused control has the focus
-  // afterwards — an element with an id by its id, a number row's input
-  // by the row's key; a control that is now disabled is not focused.
-  function restoreFocus(focused) {
-    if (!focused || !rootEl) {
-      return;
-    }
-    var target = null;
-    if (focused.id) {
-      target = rootEl.querySelector('[id="' + focused.id + '"]');
-    } else {
-      target = rootEl.querySelector(
-        'form.settings-number[data-key="' + focused.key + '"] .settings-number-input'
-      );
-    }
-    if (target && !target.disabled) {
-      target.focus();
-    }
+      var wrap = el('div', 'settings');
+      if (state.loading) {
+        renderLoading(wrap);
+      } else {
+        var cards = cardsFor(state.entries);
+        for (var i = 0; i < cards.length; i++) {
+          wrap.appendChild(renderCard(cards[i]));
+        }
+      }
+      rootEl.appendChild(wrap);
+      // The panels' cards, in PANEL_NAMES order — the mappings panel's
+      // card in the .settings wrap after the System and Personal
+      // cards, the budgets panel's card under #settings-root right
+      // after the wrap, the impact panel's card under #settings-root
+      // right after the budget card, the curve panel's card under
+      // #settings-root right after the intermittent-impact card and
+      // the basis panel's card under #settings-root right after the
+      // service-level card — where the cards were before the panels
+      // took them over: the wrap is cleared and rebuilt above, so a
+      // panel appends its card without removing any card the wrap
+      // already holds, and without a panel's script the rest of the
+      // view renders as is.
+      for (var i = 0; i < panels.length; i++) {
+        panels[i].render();
+      }
+    });
   }
 
   function cardsFor(entries) {
@@ -411,6 +375,7 @@
 
     var row = el('div', 'settings-row');
     row.setAttribute('data-key', entry.key);
+    row.setAttribute('data-row', 'setting ' + entry.key);
 
     var head = el('div', 'settings-row-head');
     head.appendChild(el('p', 'settings-desc', text(entry.description)));
@@ -429,6 +394,7 @@
       var resetButton = el('button', 'btn btn-secondary settings-reset', RESET_LABEL);
       resetButton.type = 'button';
       resetButton.setAttribute('data-key', entry.key);
+      resetButton.setAttribute('data-testid', 'settings-reset');
       resetButton.disabled = disabled;
       controls.appendChild(resetButton);
     }
@@ -785,6 +751,10 @@
     if (!rootEl) {
       return;
     }
+    redraw = window.Shared.placeKeeper(rootEl, '.intermittent-impact-table-wrap', [
+      '.service-curve-table-wrap',
+      '.demand-basis-table-wrap',
+    ]);
 
     // The panels attach with one host object: the view's root element
     // as rootEl, set now, before the attach, and the helpers and
@@ -807,6 +777,7 @@
       ADMIN_NOTE: ADMIN_NOTE,
       EM_DASH: EM_DASH,
       ME_PATH: ME_PATH,
+      passOn: redraw.passOn,
     };
     window.SettingsPanels = window.SettingsPanels || {};
     for (var i = 0; i < PANEL_NAMES.length; i++) {

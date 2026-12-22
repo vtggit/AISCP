@@ -1884,7 +1884,7 @@
           "aggregate"
         ],
         "summary": "Release Tracking View",
-        "description": "Where the released plan POs stand in Acumatica, as of today.\n\nOpen to any signed-in user behind the mount-time gate, like the\nrelease preview (the admin-only audit route stays admin only).\nThe newest ``plan_releases`` row per released order number \u2014\noutcomes ``created`` and ``exists`` with an order number \u2014 is\nread from Acumatica in one session and classified as of today:\nthe orders come back sorted by state priority (``late`` first,\nthen ``awaiting_approval``, ``partially_received``, ``open``,\n``received``, ``cancelled``, ``missing``) then oldest release\nfirst, with the fixed counts keys ``awaiting_approval``,\n``late``, ``partly_received`` and ``received``.  With nothing\nreleased the answer is 200 with no orders and zero counts \u2014 and\nno Acumatica call \u2014 taking precedence over the 503; incomplete\nAcumatica configuration otherwise gets 503 and an Acumatica auth\nor transport failure 502, with no partial results of a failed\nread ever merged into the answer.  Nothing is written.\n\nEvery order line in the response carries ``item_description`` \u2014\nnull when the item is missing from the inventory items read\nmodel, which is every item when the read model is empty \u2014 so the\n``exclude_unset`` response never drops the field from the body.\nEvery order also carries ``expected_on`` and\n``promise_is_default`` \u2014 judged from the supplier performance\nread once per call, like Expedite, and null together when the\norder has no line that is active, not completed and short of\nreceipt \u2014 so the ``exclude_unset`` response never drops them,\nexcept when the performance read is refused \u2014 an as_of after\nthe server's today, which this route never answers.",
+        "description": "Where the released plan POs stand in Acumatica, as of today.\n\nOpen to any signed-in user behind the mount-time gate, like the\nrelease preview (the admin-only audit route stays admin only).\nThe newest ``plan_releases`` row per released order number \u2014\noutcomes ``created`` and ``exists`` with an order number \u2014 is\nread from Acumatica in one session and classified as of today:\nthe orders come back sorted by state priority (``late`` first,\nthen ``awaiting_approval``, ``partially_received``, ``open``,\n``received``, ``cancelled``, ``missing``) then oldest release\nfirst, with the fixed counts keys ``awaiting_approval``,\n``late``, ``partly_received`` and ``received``.  With nothing\nreleased the answer is 200 with no orders and zero counts \u2014 and\nno Acumatica call \u2014 even when the Acumatica configuration is\nincomplete.  A successful read is stored as the read-back stores\nit (every answered order's status and lines, exactly as\nreturned) and the answer carries no trace of a stored state.\nWhen the read fails \u2014 a configuration error, an auth or\ntransport error, or a ``ValueError`` \u2014 nothing of the failed\nread is used and nothing is stored: the answer comes from what\nthe release rows hold (read back before: the stored status and\nlines, on hold when the status is \"On Hold\", promised on the\nearliest date of the lines that are not cancelled; not read back\nyet: the order as it was sent, on hold, without a status, with\nthe released lines, nothing received and no promised date;\neither way the order's date is the day of its release), with\n``erp_error`` \u2014 the reason, \"Acumatica configuration is\nincomplete\" for a configuration error, the client's own message\notherwise \u2014 and ``checked_at`` the time of the newest read-back,\nevery order carrying its own, null when it was never read back.\nThe route no longer answers 503 or 502 for a failed read.\n\nEvery order line in the response carries ``item_description`` \u2014\nnull when the item is missing from the inventory items read\nmodel, which is every item when the read model is empty \u2014 so the\n``exclude_unset`` response never drops the field from the body.\nEvery order also carries ``expected_on`` and\n``promise_is_default`` \u2014 judged from the supplier performance\nread once per call, like Expedite, and null together when the\norder has no line that is active, not completed and short of\nreceipt \u2014 so the ``exclude_unset`` response never drops them,\nexcept when the performance read is refused \u2014 an as_of after\nthe server's today, which this route never answers.",
         "operationId": "release_tracking_view_api_aggregate_releases_get",
         "security": [
           {
@@ -3923,7 +3923,7 @@
           "decision-summary"
         ],
         "summary": "Decision Summary",
-        "description": "Summarise every item-site's current decision across the three kinds.\n\nOpen to any authenticated user.  The drift buckets are exactly the\nbuckets of ``GET /api/drift/decisions/summary`` (with the money key\nnamed ``money``); the excess and stockout ranked rows are gathered\ninside ``app.recommend.reorder.recommendations_memo``, so their\none ``recommendations_for_all`` call each (both at the request's\nresolved as-of) share the memo's single computation, and an\naccepted decision of those kinds is applied when its item-site is\nno longer in the current ranked rows, with the money from the\nstored ``money_tied_up`` / ``money_at_risk``.  ``total`` sums the\nthree kinds bucket by bucket, and nothing changes data.",
+        "description": "Summarise every item-site's current decision across the three kinds.\n\nOpen to any authenticated user.  The drift buckets are exactly the\nbuckets of ``GET /api/drift/decisions/summary`` (with the money key\nnamed ``money`` \u2014 the decisions on the item-sites the buffers\nmanage left out of every bucket; the buffer-managed pairs, the\nexcess and stockout ranked rows are gathered inside\n``app.recommend.reorder.recommendations_memo``, so their one\n``recommendations_for_all`` call each (all at the request's\nresolved as-of) share the memo's single computation, and an\naccepted decision of those kinds is applied when its item-site is\nno longer in the current ranked rows, with the money from the\nstored ``money_tied_up`` / ``money_at_risk``; an accepted excess\ndecision is also applied when ``stopped_in_erp`` names it, an\naccepted ``stop_replenishing`` whose ERP levels are 0 or not set\nand with nothing on order.  ``total`` sums the three kinds bucket\nby bucket, and nothing changes data.",
         "operationId": "decision_summary_api_decisions_summary_get",
         "security": [
           {
@@ -4494,7 +4494,7 @@
           "planner-decisions"
         ],
         "summary": "Decision Summary",
-        "description": "Summarise every item-site's current planner decision.\n\nOpen to any authenticated user.  The summary reads each\nitem-site's current decision (the latest by decided_at, id\nbreaking ties) together with the item_sites reorder points in a\nfixed number of queries whatever the number of item-sites, and\nanswers with ``accepted``, ``applied``, ``outstanding``,\n``dismissed`` and ``snoozed`` buckets.\n\nAn accepted decision is applied when the item-site's current\n``item_sites.reorder_point`` is not null and differs from the\ndecision's ``recommended_reorder_point_units`` by at most 1; every\nother accepted decision is outstanding, including one whose\nitem-site row is missing.  ``accepted`` therefore equals\n``applied`` plus ``outstanding`` in count and in\n``money_at_stake``.  ``money_at_stake`` sums the decisions'\nsnapshotted money at stake and ``without_money`` counts the\ndecisions whose snapshot is null.",
+        "description": "Summarise every item-site's current planner decision.\n\nOpen to any authenticated user.  The summary reads each\nitem-site's current decision (the latest by decided_at, id\nbreaking ties) together with the item_sites reorder points in a\nfixed number of queries whatever the number of item-sites, and\nanswers with ``accepted``, ``applied``, ``outstanding``,\n``dismissed`` and ``snoozed`` buckets.\n\nThe decisions on the item-sites the buffers manage (``app.ddmrp.\nzone_rows.buffer_managed_pairs()`` \u2014 the designated item-sites\nwhose zone row has the status \"ok\") are left out of every bucket:\nan earlier decision on one counts neither as applied nor as\nstill outstanding.\n\nAn accepted decision is applied when the item-site's current\n``item_sites.reorder_point`` is not null and differs from the\ndecision's ``recommended_reorder_point_units`` by at most 1; every\nother accepted decision is outstanding, including one whose\nitem-site row is missing.  ``accepted`` therefore equals\n``applied`` plus ``outstanding`` in count and in\n``money_at_stake``.  ``money_at_stake`` sums the decisions'\nsnapshotted money at stake and ``without_money`` counts the\ndecisions whose snapshot is null.",
         "operationId": "decision_summary_api_drift_decisions_summary_get",
         "security": [
           {
@@ -4861,7 +4861,7 @@
           "excess"
         ],
         "summary": "List Excess",
-        "description": "List excess and dead stock ranked by money tied up, unknown money last.\n\nEvery row carries its current excess decision (``decision``, or\nnull) and ``decision_lapsed``.  While ``include_decided`` is false,\na row whose current decision is a not-yet-lapsed dismissal, or a\nsnooze whose ``snooze_until`` is after today (the server's UTC\ndate), is left out of the list; accepted, lapsed, undecided and\nexpired-snooze rows stay listed, and with ``include_decided`` true\nevery row is listed.  Every row also carries\n``item_description``, the item's description from the\n``inventory_items`` read model (null when the item is not in\nit), from one read per request.  Rows are left out after the\n``category`` and ``dead_reason`` filters and before ``offset``\nand ``limit`` are applied, and every row keeps the ``rank`` that\n``excess_ranked`` gave it.\n\nWhile ``include_remedy`` is false (the default) the answer is\nexactly that, key for key: no row carries a ``remedy`` key and\nneither the ``item_sites`` levels nor the open purchase lines are\nread.  While it is true and at least one row is on the page, the\n``item_sites`` levels (every ``item_sites`` row) and the open\npurchase lines (each ERP's newest sync) are read once each, before\nany remedy is worked out; every returned row then carries\n``remedy``, an ``ExcessRemedy`` proposed by the first rule that\napplies \u2014 stop replenishing while units of the item are still on\norder, stop replenishing while the ERP's reorder point or max\nquantity is above the row's justified units (0 for a dead row, so\nany level above zero \u2014 a level equal to the justified units is\nnot above it), dispose a dead row whose demand stopped, or reduce\nan excess row \u2014 or null for a dead row that never moved and no\nstop-replenishing rule caught.  A read that raises is caught and\nleaves every row's ``remedy`` null, because the\nstop-replenishing rules cannot be checked: the route still\nanswers 200 with every row it returns, and with no row on the\npage neither read runs.",
+        "description": "List excess and dead stock ranked by money tied up, unknown money last.\n\nEvery row carries its current excess decision (``decision``, or\nnull), ``decision_lapsed`` and ``decision_applied`` \u2014 true when\n``stopped_in_erp`` names the row's current decision (an accepted\n``stop_replenishing`` the ERP already carries out: its levels are\n0 or not set and nothing is on order), false for every other row.\n``stopped_in_erp`` is called once for the page, with the decisions\nof the rows on it.  While ``include_decided`` is false,\na row whose current decision is a not-yet-lapsed dismissal, or a\nsnooze whose ``snooze_until`` is after today (the server's UTC\ndate), is left out of the list; accepted, lapsed, undecided and\nexpired-snooze rows stay listed, and with ``include_decided`` true\nevery row is listed.  Every row also carries\n``item_description``, the item's description from the\n``inventory_items`` read model (null when the item is not in\nit), from one read per request.  Rows are left out after the\n``category`` and ``dead_reason`` filters and before ``offset``\nand ``limit`` are applied, and every row keeps the ``rank`` that\n``excess_ranked`` gave it.\n\nWhile ``include_remedy`` is false (the default) the answer is\nexactly that, key for key: no row carries a ``remedy`` key and\nneither the ``item_sites`` levels nor the open purchase lines are\nread.  While it is true and at least one row is on the page, the\n``item_sites`` levels (every ``item_sites`` row) and the open\npurchase lines (each ERP's newest sync) are read once each, before\nany remedy is worked out; every returned row then carries\n``remedy``, an ``ExcessRemedy`` proposed by the first rule that\napplies \u2014 stop replenishing while units of the item are still on\norder, stop replenishing while the ERP's reorder point or max\nquantity is above the row's justified units (0 for a dead row, so\nany level above zero \u2014 a level equal to the justified units is\nnot above it), dispose a dead row whose demand stopped, or reduce\nan excess row \u2014 or null for a dead row that never moved and no\nstop-replenishing rule caught.  A read that raises is caught and\nleaves every row's ``remedy`` null, because the\nstop-replenishing rules cannot be checked: the route still\nanswers 200 with every row it returns, and with no row on the\npage neither read runs.",
         "operationId": "list_excess_api_excess_get",
         "security": [
           {
@@ -9550,7 +9550,7 @@
           "replenishment"
         ],
         "summary": "Draft Po",
-        "description": "Preview or draft one purchase order for an item-site-supplier.\n\nWith ``confirm`` false (the default) the route only previews\nthrough ``OdooClient.preview_draft_purchase_order`` (read-only:\nonly ``search_read`` reads, never a create, and no consultation of\n``ODOO_ALLOW_WRITES``) and answers ``200`` with ``dry_run`` true,\n``would_create``, the origin tag, the resolved ids, and ``existing``\n\u2014 the draft order already carrying the origin, or null. The dry\nrun is open to any signed-in user.\n\nWith ``confirm`` true the admin role is required: a signed-in\nnon-admin is refused with 403 before any Odoo call and no audit\nrow is written.  Otherwise the route calls\n``OdooClient.create_draft_purchase_order`` under the per-\n``(target item code, target site code)`` lock and, on its own\nconnection, the per-``(target item code, target site code)``\nPostgreSQL advisory lock (so the serialization holds across API\nworker processes) and answers ``200`` with ``dry_run`` false and\nthe client's ``{odoo_id, name, state, already_existed}``.  A\nconfirm that cannot take the advisory lock within the timeout\nanswers 409 with the fixed \"Another draft order for this item-site\nis in progress\" \u2014 the Odoo create is never called and no audit row\nis written.  After the Odoo call settles the route appends one row\nto the append-only ``draft_po_actions`` audit (the actor, the\nrequest's fields, the translated target codes, and the outcome \u2014\n``created`` or ``already_existed`` with the Odoo id and name, or\n``error`` with the exception class); if that insert fails the\nrequest answers 500.  The origin is never caller-supplied: it is\nalways the client's system-generated item-site default, computed\nfrom the translated codes, so two source codes mapped to the same\nOdoo item-site share one open draft.\n\nErrors (nothing leaks a secret or the payload): a confirm that\ncannot take the per-item-site advisory lock in time is a 409 with\nthe fixed \"Another draft order for this item-site is in progress\"\nmessage; a disabled write switch on a confirm is a 409 with the\nfixed \"Odoo writes are disabled\" message; a confirm whose existing\ndraft does not match the confirm's item, supplier or quantity is a\n409 with the client's conflict message naming the draft; a\nresolution failure or any other Odoo error is\na 502 naming which resolution failed \u2014 and, for a resolution\nfailure, the code the client was called with and whether it was\nmapped \u2014 or a generic upstream message; a client ``ValueError`` is\na 422.",
+        "description": "Preview or draft one purchase order for an item-site-supplier.\n\nWith ``confirm`` false (the default) the route only previews\nthrough ``OdooClient.preview_draft_purchase_order`` (read-only:\nonly ``search_read`` reads, never a create, and no consultation of\n``ODOO_ALLOW_WRITES``) and answers ``200`` with ``dry_run`` true,\n``would_create``, the origin tag, the resolved ids, and ``existing``\n\u2014 the order already carrying the origin in ``draft``, ``sent``\nor ``to approve`` state, alone or merged, or null. A preview\nwith several such orders answers 409 with the client's\nmessage; a single one answers 200 without checking its lines.\nThe dry run is open to any signed-in user.\n\nWith ``confirm`` true the admin role is required: a signed-in\nnon-admin is refused with 403 before any Odoo call and no audit\nrow is written.  Otherwise the route calls\n``OdooClient.create_draft_purchase_order`` under the per-\n``(target item code, target site code)`` lock and, on its own\nconnection, the per-``(target item code, target site code)``\nPostgreSQL advisory lock (so the serialization holds across API\nworker processes) and answers ``200`` with ``dry_run`` false and\nthe client's ``{odoo_id, name, state, already_existed}``.  A\nconfirm that cannot take the advisory lock within the timeout\nanswers 409 with the fixed \"Another draft order for this item-site\nis in progress\" \u2014 the Odoo create is never called and no audit row\nis written.  After the Odoo call settles the route appends one row\nto the append-only ``draft_po_actions`` audit (the actor, the\nrequest's fields, the translated target codes, and the outcome \u2014\n``created`` or ``already_existed`` with the Odoo id and name, or\n``error`` with the exception class); if that insert fails the\nrequest answers 500.  The origin is never caller-supplied: it is\nalways the client's system-generated item-site default, computed\nfrom the translated codes, so two source codes mapped to the same\nOdoo item-site share one open draft.\n\nErrors (nothing leaks a secret or the payload): a confirm that\ncannot take the per-item-site advisory lock in time is a 409 with\nthe fixed \"Another draft order for this item-site is in progress\"\nmessage; a disabled write switch on a confirm is a 409 with the\nfixed \"Odoo writes are disabled\" message; a confirm whose existing\norder \u2014 in ``draft``, ``sent`` or ``to approve`` state, alone\nor merged \u2014 does not have exactly one line of the confirm's\nitem with its supplier and quantity is a 409 with the client's\nconflict message naming the order and its state, as is a\npreview or confirm with several such orders (naming their\nnames sorted); a\nresolution failure or any other Odoo error is\na 502 naming which resolution failed \u2014 and, for a resolution\nfailure, the code the client was called with and whether it was\nmapped \u2014 or a generic upstream message; a client ``ValueError`` is\na 422.",
         "operationId": "draft_po_api_replenishment_actions_draft_po_post",
         "security": [
           {
@@ -14743,7 +14743,7 @@
           "adjustment_factor"
         ],
         "title": "DdmrpPlanRowWithAdjustment",
-        "description": "A plan row that keeps the fields the zones route added to\nthe shared zone row: ``adu_base`` (the unadjusted ADU) and\n``adjustment_factor`` (the active factor applied to it), so the\nplan route returns them without omission.  The zones route's own\nfields \u2014 its ``moq`` included \u2014 pass through with the shared\nzone rows the plan row is built from; the ``moq`` field carries\nno JSON schema of its own, so the plan route's documented answer\nshape stays the one of its declared fields."
+        "description": "A plan row that keeps the fields the zones route added to\nthe shared zone row: ``adu_base`` (the unadjusted ADU) and\n``adjustment_factor`` (the planned factor of the row's own lead\ntime, the average of the factors of the days of the coming lead\ntime, as the zones route computes it), so the\nplan route returns them without omission.  The zones route's own\nfields \u2014 its ``moq`` included \u2014 pass through with the shared\nzone rows the plan row is built from; the ``moq`` field carries\nno JSON schema of its own, so the plan route's documented answer\nshape stays the one of its declared fields."
       },
       "DdmrpPlanSummary": {
         "properties": {
@@ -15067,7 +15067,7 @@
           "arithmetic"
         ],
         "title": "DdmrpZoneRow",
-        "description": "One designated item-site's DDMRP buffer zones.\n\nThe zone fields (those of ``app.ddmrp.zones.buffer_zones``) are\nnull for a row whose status is not \"ok\".  ``adu_base`` is the\nunadjusted ADU and ``adjustment_factor`` the active adjustment\nfactor on the as-of date (1.0 when no adjustment window covers\nit); ``adu`` is ``adu_base`` times that factor, and the zone\nfields are the ``buffer_zones`` of the adjusted ADU, with ``moq``\nthe value they took as their minimum order quantity (0.0 when\nnone applied, null with the other zone fields for a row whose\nzones are not computed)."
+        "description": "One designated item-site's DDMRP buffer zones.\n\nThe zone fields (those of ``app.ddmrp.zones.buffer_zones``) are\nnull for a row whose status is not \"ok\".  ``adu_base`` is the\nunadjusted ADU and ``adjustment_factor`` the planned factor of\nthe row's own lead time: the average of the factors of the days\nof the coming lead time (the day after the as-of date first, one\nday per lead-time day, a part of a day counted as a day, at\nleast one; a day's factor the pair's own item-site adjustment\ncovering it, else the all-buffer adjustment covering it, else\n1.0); ``adu`` is ``adu_base`` times that factor, and the zone\nfields are the ``buffer_zones`` of the adjusted ADU, with ``moq``\nthe value they took as their minimum order quantity (0.0 when\nnone applied, null with the other zone fields for a row whose\nzones are not computed)."
       },
       "DecisionAcceptance": {
         "properties": {
@@ -17679,6 +17679,11 @@
             "title": "Decision Lapsed",
             "default": false
           },
+          "decision_applied": {
+            "type": "boolean",
+            "title": "Decision Applied",
+            "default": false
+          },
           "remedy": {
             "anyOf": [
               {
@@ -17705,7 +17710,7 @@
           "arithmetic"
         ],
         "title": "ExcessDecisionRow",
-        "description": "An excess row enriched with the item-site's current decision.\n\n``decision`` is the item-site's current decision from\n``excess_decisions`` (the latest row by ``decided_at``, ``id``\nbreaking ties \u2014 the same row ``GET /api/excess/decisions`` reports\nas current) with every stored column, or null when the item-site\nhas none.  ``decision_lapsed`` is true only for a current\ndismissal that the row has outgrown: the row's ``excess_units``\nexceed the decision's ``excess_units`` by at least the larger of 1\nand 10% of the decision's ``excess_units``.  A snooze never lapses,\nand neither does anything else (accepted decisions, or no decision\nat all)."
+        "description": "An excess row enriched with the item-site's current decision.\n\n``decision`` is the item-site's current decision from\n``excess_decisions`` (the latest row by ``decided_at``, ``id``\nbreaking ties \u2014 the same row ``GET /api/excess/decisions`` reports\nas current) with every stored column, or null when the item-site\nhas none.  ``decision_lapsed`` is true only for a current\ndismissal that the row has outgrown: the row's ``excess_units``\nexceed the decision's ``excess_units`` by at least the larger of 1\nand 10% of the decision's ``excess_units``.  A snooze never lapses,\nand neither does anything else (accepted decisions, or no decision\nat all).\n``decision_applied`` is true when ``stopped_in_erp`` names the\nrow's current decision \u2014 an accepted ``stop_replenishing`` whose\nERP levels are 0 or not set and with nothing on order \u2014 and false\nfor every other row."
       },
       "ExcessProposalBucket": {
         "properties": {
@@ -18144,6 +18149,10 @@
             "type": "number",
             "title": "Mae"
           },
+          "unseen_mae": {
+            "type": "number",
+            "title": "Unseen Mae"
+          },
           "baseline_mae": {
             "type": "number",
             "title": "Baseline Mae"
@@ -18174,12 +18183,13 @@
         "type": "object",
         "required": [
           "mae",
+          "unseen_mae",
           "baseline_mae",
           "wape",
           "bias"
         ],
         "title": "ForecastBacktest",
-        "description": "The winning method's one-bucket-ahead backtest score."
+        "description": "The winning method's one-bucket-ahead backtest scores.\n\n``mae`` is the winner's mean absolute error over the 6 backtest\nbuckets \u2014 the score the selection chose it by.  ``unseen_mae`` is\nthe mean of, per backtest bucket, the absolute error of the\ncandidate with the lowest total error on the other five buckets:\nthe error the backtest expects on a period it did not choose the\nwinner on.  The forecast basis' demand variability is built from\n``unseen_mae``, not ``mae``."
       },
       "ForecastBucket": {
         "properties": {
@@ -22139,6 +22149,17 @@
               }
             ],
             "title": "Promise Is Default"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
           }
         },
         "type": "object",
@@ -22161,7 +22182,7 @@
           "lines"
         ],
         "title": "ReleaseTrackingOrder",
-        "description": "One released order with its tracking state as of today.\n\n``state`` is one of ``late``, ``awaiting_approval``,\n``partially_received``, ``open``, ``received``, ``cancelled``,\n``missing``, in that priority order.  ``days_waiting`` is the\nwhole days since the order's ERP date while it is on hold \u2014 null\nwhen it is not on hold \u2014 and ``days_late`` is today minus the\nearliest late line's expected date \u2014 null unless the state is\n``late``.  ``expected_on`` is the earliest expected date of the\nlines that are active, not completed and short of receipt, as an\nISO date, null when there is no such line, and\n``promise_is_default`` is true when that earliest line's promise\nis the ERP default, false when it is the supplier's own date \u2014\nboth null together with ``expected_on``, judged from the\nsupplier performance read like Expedite (absent from the\norder, and from the body, only when that read is refused \u2014 an\nas_of after the server's today, which the route never asks\nfor).  ``value`` is the\nrelease row's exact decimal, rendered as a decimal string in the\nJSON body."
+        "description": "One released order with its tracking state as of today.\n\n``state`` is one of ``late``, ``awaiting_approval``,\n``partially_received``, ``open``, ``received``, ``cancelled``,\n``missing``, in that priority order.  ``days_waiting`` is the\nwhole days since the order's ERP date while it is on hold \u2014 null\nwhen it is not on hold \u2014 and ``days_late`` is today minus the\nearliest late line's expected date \u2014 null unless the state is\n``late``.  ``expected_on`` is the earliest expected date of the\nlines that are active, not completed and short of receipt, as an\nISO date, null when there is no such line, and\n``promise_is_default`` is true when that earliest line's promise\nis the ERP default, false when it is the supplier's own date \u2014\nboth null together with ``expected_on``, judged from the\nsupplier performance read like Expedite (absent from the\norder, and from the body, only when that read is refused \u2014 an\nas_of after the server's today, which the route never asks\nfor).  ``checked_at`` is the instant the order was last read\nback from the ERP, as an ISO-8601 datetime, null when it was\nnever read back \u2014 set only in the answer from the stored state,\nafter a failed read, where every order is classified from what\nits release row holds; a live answer carries the field not at\nall.  ``value`` is the release row's exact decimal, rendered as\na decimal string in the JSON body."
       },
       "ReleaseTrackingView": {
         "properties": {
@@ -22178,6 +22199,28 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ReleaseTrackingCounts"
+          },
+          "erp_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp Error"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
           }
         },
         "type": "object",
@@ -22187,7 +22230,7 @@
           "counts"
         ],
         "title": "ReleaseTrackingView",
-        "description": "The tracking view of every released order as of ``as_of``."
+        "description": "The tracking view of every released order as of ``as_of``.\n\nWhen the answer comes from the stored state \u2014 a failed read of\nAcumatica \u2014 it also carries ``erp_error``, the reason\n(\"Acumatica configuration is incomplete\", or the client's own\nmessage), and ``checked_at``, the time of the newest read-back\nover all released orders, as an ISO-8601 datetime, null when no\norder was ever read back; every order then carries its own\n``checked_at``, null when that order was never read back.  A\nlive answer carries none of these fields."
       },
       "ScenarioCreate": {
         "properties": {

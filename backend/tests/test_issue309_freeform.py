@@ -281,7 +281,13 @@ def test_issue309_freeform(client, user_token, admin_headers):
             sum(e["quantity"] for e in row["forecast"])
         )
         if row["backtest"] is not None:
-            assert set(row["backtest"]) == {"mae", "baseline_mae", "wape", "bias"}
+            assert set(row["backtest"]) == {
+                "mae",
+                "unseen_mae",
+                "baseline_mae",
+                "wape",
+                "bias",
+            }
 
     # total_forecast descending, then item_code, then site_code: a
     # three-way tie at 144 (A's two sites by site_code, then E by

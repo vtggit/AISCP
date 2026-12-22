@@ -14,7 +14,7 @@ rows and answers them.
 import numbers
 
 from app.ddmrp.zones import setting_value
-from app.inbox.rows import TITLES, ExceptionRow, as_date
+from app.inbox.rows import TITLES, ExceptionRow, as_date, money
 from app.numeric import finite_number
 
 # The exceptions.order_minimum_due_days system setting: how many
@@ -186,12 +186,6 @@ def sole_source_short_rows(answer: dict) -> list[ExceptionRow]:
     return rows
 
 
-def _money(value: float) -> str:
-    """A number as dollars and cents, thousands separated:
-    ``$1,800.00``."""
-    return f"${value:,.2f}"
-
-
 def order_below_minimum_rows(
     stored_settings: dict | None, plan: object
 ) -> list[ExceptionRow]:
@@ -276,9 +270,9 @@ def order_below_minimum_rows(
         if not isinstance(name, str) or not name:
             name = supplier_code
         detail = (
-            f"The order to {name} comes to {_money(total_value)}, "
-            f"{_money(shortfall)} below its minimum of "
-            f"{_money(minimum)}; {item_code} at {site_code} must be "
+            f"The order to {name} comes to {money(total_value)}, "
+            f"{money(shortfall)} below its minimum of "
+            f"{money(minimum)}; {item_code} at {site_code} must be "
             f"ordered by {order_by.isoformat()}."
         )
         rows.append(

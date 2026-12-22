@@ -699,7 +699,7 @@ The order plan says what to buy from each supplier this week. The decision the E
 
 AIERP computes many signals: a buffer in the red, a likely stockout, a late order, a release that failed. Each lives on its own screen. A planner should not have to open every screen to learn what needs attention today. The inbox is the one triage list.
 
-- **One list, read-only.** Every source of attention feeds it: the DDMRP buffers, stockout risk, expedite lines, releases and transfers that failed or are waiting in the ERP, failed parameter pushes, forecast bias, a missing S&OP sign-off, ERP code clashes, currency mismatches, opportunities across ERPs, high-risk suppliers and sole-source items short of stock. A new kind of signal becomes a new source of this list, not a second place to look.
+- **One list, read-only.** Every source of attention feeds it: the DDMRP buffers, stockout risk, expedite lines, releases and transfers that failed or are waiting in the ERP, failed parameter pushes, forecast bias, a missing S&OP sign-off, months over their purchase budget, ERP code clashes, currency mismatches, opportunities across ERPs, high-risk suppliers and sole-source items short of stock. A new kind of signal becomes a new source of this list, not a second place to look.
 - **Each row says what, where and how bad.** A kind, a severity (high or medium), the item, order or supplier it is about, and one sentence with the numbers.
 - **A failing source never hides the others.** Each source is read on its own. One that fails is named in the answer, and the rest still list.
 - **Stored ERP error text is never repeated here.** A failed release reads "release to the supplier failed"; the error itself stays with the release.

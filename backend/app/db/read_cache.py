@@ -1,6 +1,6 @@
 """The per-context read cache: one read per call of the exceptions list.
 
-The exceptions call (``app.api.exceptions``) gathers its sixteen
+The exceptions call (``app.api.exceptions``) gathers its seventeen
 sources in one call, and several of the sources read the very same
 rows — the newest open-purchase snapshot
 (``OpenPurchaseLinePostgresRepository.list_latest``), the demand
@@ -9,9 +9,13 @@ statistics (``app.stats.demand.demand_stats_for_all``) and the
 (``app.forecast.history.history_for_all``) the recommendations load,
 the ranked stockout rows
 (``app.recommend.stockout.stockout_ranked``), the supplier
-performance (``app.recommend.supplier_performance.supplier_performance``)
-and the lead-time observations
-(``LeadTimeObservationPostgresRepository.list_rows``).  The
+performance
+(``app.recommend.supplier_performance.supplier_performance``), the
+lead-time observations
+(``LeadTimeObservationPostgresRepository.list_rows``) and the
+stored purchase budgets
+(``PurchaseBudgetPostgresRepository.list``), the budgets source's
+one read that the spend view it runs re-reads.  The
 recommendations keep their own memo
 (``app.recommend.reorder.recommendations_memo``); the cache answers
 each of those reads once per call: while a ``read_once()``

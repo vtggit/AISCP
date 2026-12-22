@@ -6,7 +6,7 @@ adds a source name to ``sources_failed`` also logs one warning
 through the module's ``logger``:
 ``logger.warning("exceptions: source %s failed: %s", <name>,
 type(exc).__name__)`` — the same name it adds, for each of the
-sixteen sources.  The block that catches the failure of the stored
+seventeen sources.  The block that catches the failure of the stored
 system settings read at the start of the route adds no name and logs
 the same warning with the name ``settings``.  The warning carries the
 exception's class name only: the exception's message and its
@@ -22,11 +22,11 @@ to raise ``RuntimeError("secret-text")`` the route answers 200 with
 is ``exceptions: source currencies failed: RuntimeError``; the text
 ``secret-text`` appears nowhere in the captured log and the record
 carries no exception info.  With ``currencies`` and one more of the
-sixteen sources both failing, there are exactly two such records, one
+seventeen sources both failing, there are exactly two such records, one
 naming each, in the order the names appear in ``sources_failed``.
 With no source failing, ``app.api.exceptions`` logs no WARNING
 record.  The proof reads the source of the route and shows that each
-of the sixteen names is passed to a ``logger.warning`` call in the
+of the seventeen names is passed to a ``logger.warning`` call in the
 block that appends it.  The answer is read strictly:
 ``body["sources_failed"]``, never ``.get`` with a default.
 """
@@ -44,7 +44,7 @@ from app.repositories.erp_source_currencies_postgres_repository import (
 
 URL = "/api/exceptions"
 
-# The sixteen sources of the exceptions list, in the order the route
+# The seventeen sources of the exceptions list, in the order the route
 # gathers them (and so in the order their names appear in
 # sources_failed when several fail).
 SOURCES = [
@@ -64,6 +64,7 @@ SOURCES = [
     "forecast",
     "standing_grants",
     "basis",
+    "budgets",
 ]
 
 WARNING_FORMAT = "exceptions: source %s failed: %s"
@@ -303,7 +304,7 @@ def test_issue1596_freeform(client, monkeypatch):
         assert record.exc_info is None
         assert not getattr(record, "exc_text", None)
 
-    # -- Every block: the route's source shows each of the sixteen
+    # -- Every block: the route's source shows each of the seventeen
     #    names passed to a logger.warning call in the block that
     #    appends it. ----------------------------------------------------
     blocks = _source_blocks()

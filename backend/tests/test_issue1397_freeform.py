@@ -41,7 +41,8 @@ the fewest periods and either the in-use basis is ``history`` with
 ``value_added`` times 100 at least the margin (proposing
 ``history``) — no row otherwise, and none with a null
 ``value_added``.  In the kind order it stands directly after
-"standing_grant_run", as the last kind.  A source that raises is
+"standing_grant_run", directly before the month over budget, the
+last kind.  A source that raises is
 listed "basis" in ``sources_failed`` and the other sources still
 answer, with status 200.  Every other source of the route module is
 replaced with a fake answering no row, the way
@@ -78,8 +79,8 @@ no row:
   * the settings — the two settings answer their defaults, bounds
     and descriptions through ``get_setting``;
   * the row's position — a "demand_basis_switch" row comes after
-    the rows of every other kind, as the kind order gives it the
-    last place;
+    the rows of every other kind but the month over budget, as the
+    kind order gives it the last place before that one;
   * the viewer — the role "user" sees the same row as the admin,
     and no token is a 401.
 
@@ -491,14 +492,15 @@ def test_issue1397_freeform(monkeypatch, client, admin_token):
     # with bucket_index=1, and no settings read of its own.
     assert FakeBasisAccuracy.calls == [{"bucket_index": 1}]
     assert settings_reads["count"] == 1
-    # The row's position: the kind order gives it the last place —
-    # after the rows of every other kind — and it stands there.
+    # The row's position: the kind order gives it the last place
+    # before the month over budget — after the rows of every other
+    # kind but that one — and it stands there.
     assert exceptions._KIND_ORDER["demand_basis_switch"] == 20
     assert exceptions._TITLES["demand_basis_switch"] == "Demand basis to review"
     assert all(
         order < exceptions._KIND_ORDER["demand_basis_switch"]
         for kind, order in exceptions._KIND_ORDER.items()
-        if kind != "demand_basis_switch"
+        if kind not in ("demand_basis_switch", "month_over_budget")
     )
     assert body["rows"][-1]["kind"] == "demand_basis_switch"
 

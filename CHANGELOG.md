@@ -833,6 +833,9 @@ code is the authority for details.
 - The Push to ERP screen now keeps both tables' scroll and the keyboard focus across refreshes and
   pushes, states plainly what a push will write and what is being written, and shows requested values
   and a "No answer yet" badge in its history (#2229).
+- The OData feed now opens in Excel and Power BI, with a standards-shaped metadata document, full
+  context addresses, an `OData-Version: 4.0` header on every answer, and a page-server route that
+  preserves the address the client used (#2241).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

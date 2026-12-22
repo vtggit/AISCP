@@ -63,6 +63,7 @@ from app.feed.odoo_client import (
     OdooError,
     OdooWritesDisabledError,
 )
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -128,6 +129,23 @@ class _OdooStub:
         service = body["params"]["service"]
         method = body["params"]["method"]
         args = body["params"]["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                content=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": fields_get_result(args[3]),
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
         self.calls.append((service, method, args))
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}], f"unexpected authenticate {args}"

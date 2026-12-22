@@ -64,12 +64,21 @@
 
   var SAVED_PATH = '/api/scenarios';
 
-  // The host's rootEl, buildBody, roundLever and clearClassGate,
-  // bound by attach to the names the control's code reads.
+  // The host's rootEl, buildBody, roundLever, clearClassGate, redraw
+  // and passOn, bound by attach to the names the control's code reads.
   var rootEl;
   var buildBody;
   var roundLever;
   var clearClassGate;
+  var redraw = null;
+  var passOn = null;
+
+  // Name the element that takes the keyboard on the next redraw.
+  function passOnTarget(selector) {
+    if (typeof passOn === 'function') {
+      passOn(selector);
+    }
+  }
 
   // The saved-scenario control: the fetched rows (held so selecting
   // one needs no request), the selected id ('' = the placeholder),
@@ -140,7 +149,7 @@
 
   // The control's own short message, the fetched rows and the button
   // states — the run status region is never touched here.
-  function renderSaved() {
+  function drawSaved() {
     if (!savedSelectEl || !savedNameEl || !savedSaveBtn || !savedDeleteBtn || !savedMsgEl) {
       return;
     }
@@ -159,6 +168,17 @@
     savedSaveBtn.disabled = savedBusy;
     savedDeleteBtn.disabled = savedBusy || savedSelectedId === '';
     savedMsgEl.textContent = savedMessage;
+  }
+
+  function renderSaved() {
+    if (!savedSelectEl || !savedNameEl || !savedSaveBtn || !savedDeleteBtn || !savedMsgEl) {
+      return;
+    }
+    if (redraw) {
+      redraw(drawSaved);
+    } else {
+      drawSaved();
+    }
   }
 
   // GET /api/scenarios, guarded by the saved-list sequence. A failed or
@@ -365,6 +385,7 @@
           savedSelectedId = ''; // back to the placeholder: Delete disabled
           savedMessage = 'Deleted';
           savedBusy = false;
+          passOnTarget('[data-testid="scenario-saved-select"]');
           renderSaved();
         });
       },
@@ -379,6 +400,7 @@
             savedSelectedId = '';
             savedMessage = 'That scenario is already gone.';
             savedBusy = false;
+            passOnTarget('[data-testid="scenario-saved-select"]');
             renderSaved();
           });
         }
@@ -459,6 +481,8 @@
     buildBody = host.buildBody;
     roundLever = host.roundLever;
     clearClassGate = host.clearClassGate;
+    redraw = host.redraw || null;
+    passOn = typeof host.passOn === 'function' ? host.passOn : null;
   }
 
   // The view lists its panels by name and looks this one up as

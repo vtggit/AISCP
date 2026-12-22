@@ -109,6 +109,7 @@
   };
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the body and its site tables
 
   var state = {
     data: null, // the newest successful answer
@@ -284,7 +285,13 @@
     if (!rootEl) {
       return;
     }
-    rootEl.innerHTML = shellHtml();
+    if (redraw) {
+      redraw(function () {
+        rootEl.innerHTML = shellHtml();
+      });
+    } else {
+      rootEl.innerHTML = shellHtml();
+    }
   }
 
   function shellHtml() {
@@ -735,6 +742,7 @@
       return;
     }
     rootEl.addEventListener('click', onRootClick);
+    redraw = window.Shared.placeKeeper(rootEl, '.across-body', ['.across-site-region']);
     render();
 
     var appEl = document.getElementById(APP_ID);

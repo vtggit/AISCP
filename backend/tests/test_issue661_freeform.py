@@ -209,7 +209,7 @@ def test_issue661_freeform(monkeypatch, client):
     response = client.get("/odata/$metadata", headers=odata_headers)
     assert response.status_code == 200, response.text
     root = ElementTree.fromstring(response.text)
-    schema = root.find(f"{{{EDM}}}Schema")
+    schema = root.find(f".//{{{EDM}}}Schema")
     assert schema is not None
     drift_type = next(
         element

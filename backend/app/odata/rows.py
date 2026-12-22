@@ -91,11 +91,13 @@ class DecisionRow(BaseModel):
     current planner decision (the latest ``planner_decisions`` row by
     ``decided_at``, ``id`` breaking ties — the same row
     ``GET /api/drift/decisions`` reports as current): the decision
-    kind, its ``status`` (``applied`` for an accepted decision whose
-    item-site's current ``item_sites.reorder_point`` is not null and
-    within 1 of ``recommended_reorder_point_units``, ``outstanding``
-    for every other accepted decision, and the decision itself
-    otherwise), the snapshot (``reason``, ``snooze_until``, ``as_of``,
+    kind, its ``status`` (``buffered`` for an accepted decision on an
+    item-site the buffers manage, ``applied`` for an accepted
+    decision whose item-site's current ``item_sites.reorder_point``
+    is not null and within 1 of ``recommended_reorder_point_units``,
+    ``outstanding`` for every other accepted decision, and the
+    decision itself otherwise), the snapshot (``reason``,
+    ``snooze_until``, ``as_of``,
     ``recommended_reorder_point_units``), ``reorder_point_at_decision``
     (the stored ``current_reorder_point``), ``erp_reorder_point`` (the
     item-site's current ``item_sites.reorder_point``, null when the
@@ -126,7 +128,9 @@ class ExcessDecisionRow(BaseModel):
     — the same row ``GET /api/excess/decisions`` reports as current):
     the decision kind and its ``action``, its ``status`` (``applied``
     for an accepted decision whose item-site is no longer in the
-    current dead-and-excess rows, ``outstanding`` for every other
+    current dead-and-excess rows or which ``stopped_in_erp`` names —
+    an accepted ``stop_replenishing`` whose ERP levels are 0 or not
+    set and with nothing on order — ``outstanding`` for every other
     accepted decision, and the decision itself otherwise), the
     snapshot (``reason``, ``snooze_until``, ``as_of``, ``category``),
     ``excess_units_at_decision`` (the stored ``excess_units``),
@@ -246,17 +250,22 @@ def _decision_status(
     decision: str,
     recommended_reorder_point_units: int,
     erp_reorder_point: float | None,
+    buffered: bool = False,
 ) -> str:
     """The Decisions set's ``status`` for one current decision.
 
-    ``applied`` for an accepted decision whose item-site's current
-    ``item_sites.reorder_point`` is not null and within 1 of
-    ``recommended_reorder_point_units``; ``outstanding`` for every
-    other accepted decision (including one whose item-site row is
-    missing); the decision itself for a dismissal or a snooze.
+    ``buffered`` for an accepted decision on an item-site the buffers
+    manage (``buffered`` true); ``applied`` for an accepted decision
+    whose item-site's current ``item_sites.reorder_point`` is not
+    null and within 1 of ``recommended_reorder_point_units``;
+    ``outstanding`` for every other accepted decision (including one
+    whose item-site row is missing); the decision itself for a
+    dismissal or a snooze.
     """
     if decision != "accepted":
         return decision
+    if buffered:
+        return "buffered"
     if (
         erp_reorder_point is not None
         and abs(erp_reorder_point - recommended_reorder_point_units) <= 1
@@ -265,10 +274,12 @@ def _decision_status(
     return "outstanding"
 
 
-def flatten_decision_row(row: dict) -> dict:
+def flatten_decision_row(row: dict, buffered: bool = False) -> dict:
     """One current decision row as the flat row the Decisions set exposes.
 
-    Carries the decision kind and its ``status`` (``_decision_status``
+    ``buffered`` — true when the item-site is one the buffers manage
+    — makes an accepted decision's ``status`` ``buffered``.  Carries
+    the decision kind and its ``status`` (``_decision_status``
     against the item-site's current ``erp_reorder_point``), the
     snapshot columns, ``reorder_point_at_decision`` (the stored
     ``current_reorder_point``), ``erp_reorder_point`` (the item-site's
@@ -282,7 +293,10 @@ def flatten_decision_row(row: dict) -> dict:
         "site_code": row["site_code"],
         "decision": row["decision"],
         "status": _decision_status(
-            row["decision"], recommended, row["erp_reorder_point"]
+            row["decision"],
+            recommended,
+            row["erp_reorder_point"],
+            buffered,
         ),
         "reason": row["reason"],
         "snooze_until": row["snooze_until"],
@@ -295,26 +309,33 @@ def flatten_decision_row(row: dict) -> dict:
     }
 
 
-def _excess_decision_status(decision: str, listed_now: bool) -> str:
+def _excess_decision_status(
+    decision: str, listed_now: bool, stopped: bool = False
+) -> str:
     """The ExcessDecisions set's ``status`` for one current decision.
 
     ``applied`` for an accepted decision whose item-site is no longer
-    in the current dead-and-excess rows, ``outstanding`` for every
+    in the current dead-and-excess rows or which ``stopped_in_erp``
+    names — an accepted ``stop_replenishing`` whose ERP levels are 0
+    or not set and with nothing on order — ``outstanding`` for every
     other accepted decision, and the decision itself for a dismissal
     or a snooze.
     """
     if decision != "accepted":
         return decision
-    return "outstanding" if listed_now else "applied"
+    return "outstanding" if listed_now and not stopped else "applied"
 
 
-def flatten_excess_decision_row(row: dict, ranked_by_key: dict) -> dict:
+def flatten_excess_decision_row(
+    row: dict, ranked_by_key: dict, stopped: bool = False
+) -> dict:
     """One current excess decision row as the flat row the
     ExcessDecisions set exposes.
 
     Carries the decision kind and its ``action``, its ``status``
     (``_excess_decision_status`` against the item-site's presence in
-    the current dead-and-excess rows), the snapshot columns
+    the current dead-and-excess rows and whether ``stopped_in_erp``
+    names it), the snapshot columns
     (``reason``, ``snooze_until``, ``as_of``, ``category``),
     ``excess_units_at_decision`` (the stored ``excess_units``),
     ``excess_units_now`` (the item-site's current ``excess_units``,
@@ -328,7 +349,7 @@ def flatten_excess_decision_row(row: dict, ranked_by_key: dict) -> dict:
         "site_code": row["site_code"],
         "decision": row["decision"],
         "action": row["action"],
-        "status": _excess_decision_status(row["decision"], ranked is not None),
+        "status": _excess_decision_status(row["decision"], ranked is not None, stopped),
         "reason": row["reason"],
         "snooze_until": row["snooze_until"],
         "as_of": row["as_of"],

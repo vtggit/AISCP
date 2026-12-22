@@ -96,18 +96,26 @@ and ``exists`` with an order number), read from Acumatica in one
 session and classified as of today.  It is open to any signed-in
 user behind the mount-time gate: with nothing released it answers
 200 with no orders and the zero counts — and no Acumatica call —
-even when the Acumatica configuration is incomplete; incomplete
-configuration otherwise gets 503, and an Acumatica auth or transport
-failure gets 502.  No partial results of a failed read are ever
-merged into the answer, and nothing is written.  Every order also
-carries ``expected_on`` — the earliest expected date of the lines
-that are active, not completed and short of receipt, as an ISO
-date, null when there is no such line — and
-``promise_is_default`` — true when that earliest line's promise is
-the ERP default, false when it is the supplier's own date, null
-with ``expected_on``; both are judged from the supplier performance
-read once per call, like Expedite, and ``days_late`` counts from
-the earliest late line's expected date.
+even when the Acumatica configuration is incomplete.  A successful
+read is stored as the read-back stores it (every answered order's
+status and lines, exactly as returned), and a failed read — a
+configuration, auth or transport error, or a ``ValueError`` — is
+answered 200 from what the release rows hold (read back before: the
+stored status and lines; not read back yet: the order as it was
+sent; either way the order's date is the day of its release) with
+``erp_error`` the reason — "Acumatica configuration is incomplete"
+for a configuration error, the client's own message otherwise — and
+``checked_at`` the time of the newest read-back, every order
+carrying its own, null when it was never read back: never 503 or
+502, nothing of the failed read ever used or stored, and nothing
+written otherwise.  Every order also carries ``expected_on`` — the
+earliest expected date of the lines that are active, not completed
+and short of receipt, as an ISO date, null when there is no such
+line — and ``promise_is_default`` — true when that earliest line's
+promise is the ERP default, false when it is the supplier's own
+date, null with ``expected_on``; both are judged from the supplier
+performance read once per call, like Expedite, and ``days_late``
+counts from the earliest late line's expected date.
 """
 
 from datetime import date
@@ -134,11 +142,6 @@ from app.aggregate.release_groups import (
 from app.aggregate.spend import spend_against_budget
 from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
-from app.feed.acumatica_client import (
-    AcumaticaAuthError,
-    AcumaticaConfigError,
-    AcumaticaError,
-)
 from app.repositories.plan_releases_postgres_repository import (
     PlanReleasePostgresRepository,
 )
@@ -364,10 +367,24 @@ def release_tracking_view(
     first, with the fixed counts keys ``awaiting_approval``,
     ``late``, ``partly_received`` and ``received``.  With nothing
     released the answer is 200 with no orders and zero counts — and
-    no Acumatica call — taking precedence over the 503; incomplete
-    Acumatica configuration otherwise gets 503 and an Acumatica auth
-    or transport failure 502, with no partial results of a failed
-    read ever merged into the answer.  Nothing is written.
+    no Acumatica call — even when the Acumatica configuration is
+    incomplete.  A successful read is stored as the read-back stores
+    it (every answered order's status and lines, exactly as
+    returned) and the answer carries no trace of a stored state.
+    When the read fails — a configuration error, an auth or
+    transport error, or a ``ValueError`` — nothing of the failed
+    read is used and nothing is stored: the answer comes from what
+    the release rows hold (read back before: the stored status and
+    lines, on hold when the status is "On Hold", promised on the
+    earliest date of the lines that are not cancelled; not read back
+    yet: the order as it was sent, on hold, without a status, with
+    the released lines, nothing received and no promised date;
+    either way the order's date is the day of its release), with
+    ``erp_error`` — the reason, "Acumatica configuration is
+    incomplete" for a configuration error, the client's own message
+    otherwise — and ``checked_at`` the time of the newest read-back,
+    every order carrying its own, null when it was never read back.
+    The route no longer answers 503 or 502 for a failed read.
 
     Every order line in the response carries ``item_description`` —
     null when the item is missing from the inventory items read
@@ -381,18 +398,7 @@ def release_tracking_view(
     except when the performance read is refused — an as_of after
     the server's today, which this route never answers.
     """
-    try:
-        result = tracking.release_tracking()
-    except AcumaticaConfigError:
-        raise HTTPException(
-            status_code=503, detail="Acumatica configuration is incomplete"
-        ) from None
-    except AcumaticaAuthError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    except AcumaticaError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
-    except ValueError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from None
+    result = tracking.release_tracking()
     # The aggregate leaves item_description off every line when the
     # inventory items read model is empty; set it (null for the
     # unknown item) so the exclude_unset response body still carries

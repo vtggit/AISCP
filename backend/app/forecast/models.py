@@ -54,9 +54,19 @@ class HistoryBucket(BaseModel):
 
 
 class ForecastBacktest(BaseModel):
-    """The winning method's one-bucket-ahead backtest score."""
+    """The winning method's one-bucket-ahead backtest scores.
+
+    ``mae`` is the winner's mean absolute error over the 6 backtest
+    buckets — the score the selection chose it by.  ``unseen_mae`` is
+    the mean of, per backtest bucket, the absolute error of the
+    candidate with the lowest total error on the other five buckets:
+    the error the backtest expects on a period it did not choose the
+    winner on.  The forecast basis' demand variability is built from
+    ``unseen_mae``, not ``mae``.
+    """
 
     mae: float
+    unseen_mae: float
     baseline_mae: float
     wape: float | None
     bias: float | None

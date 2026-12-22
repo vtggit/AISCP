@@ -240,9 +240,13 @@ class ReleaseTrackingOrder(BaseModel):
     supplier performance read like Expedite (absent from the
     order, and from the body, only when that read is refused — an
     as_of after the server's today, which the route never asks
-    for).  ``value`` is the
-    release row's exact decimal, rendered as a decimal string in the
-    JSON body.
+    for).  ``checked_at`` is the instant the order was last read
+    back from the ERP, as an ISO-8601 datetime, null when it was
+    never read back — set only in the answer from the stored state,
+    after a failed read, where every order is classified from what
+    its release row holds; a live answer carries the field not at
+    all.  ``value`` is the release row's exact decimal, rendered as
+    a decimal string in the JSON body.
     """
 
     order_nbr: str
@@ -264,6 +268,7 @@ class ReleaseTrackingOrder(BaseModel):
     supplier_name: str | None = None
     expected_on: str | None = None
     promise_is_default: bool | None = None
+    checked_at: str | None = None
 
 
 class ReleaseTrackingCounts(BaseModel):
@@ -280,8 +285,20 @@ class ReleaseTrackingCounts(BaseModel):
 
 
 class ReleaseTrackingView(BaseModel):
-    """The tracking view of every released order as of ``as_of``."""
+    """The tracking view of every released order as of ``as_of``.
+
+    When the answer comes from the stored state — a failed read of
+    Acumatica — it also carries ``erp_error``, the reason
+    ("Acumatica configuration is incomplete", or the client's own
+    message), and ``checked_at``, the time of the newest read-back
+    over all released orders, as an ISO-8601 datetime, null when no
+    order was ever read back; every order then carries its own
+    ``checked_at``, null when that order was never read back.  A
+    live answer carries none of these fields.
+    """
 
     as_of: str
     orders: list[ReleaseTrackingOrder]
     counts: ReleaseTrackingCounts
+    erp_error: str | None = None
+    checked_at: str | None = None

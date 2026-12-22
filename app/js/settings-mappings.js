@@ -107,7 +107,7 @@
   // Display labels for matched_on; isSuggestion admits only the two.
   var SUGGESTION_REASON_LABELS = { code: 'Same code', description: 'Same description' };
 
-  // The nine names the view's attach(host) passes over: the card's
+  // The ten names the view's attach(host) passes over: the card's
   // code reads and calls them by these names, exactly as it did in
   // the view.
   var rootEl = null;
@@ -116,6 +116,7 @@
   var formatDate = null;
   var normalizeRequestError = null;
   var render = null;
+  var passOn = null;
   var ADMIN_NOTE = '';
   var EM_DASH = '';
   var ME_PATH = '';
@@ -421,6 +422,7 @@
     var row = el('div', 'settings-row erp-mapping-row');
     row.setAttribute('data-testid', 'erp-mapping-row');
     row.setAttribute('data-mapping-id', String(mapping.id));
+    row.setAttribute('data-row', 'mapping ' + String(mapping.id));
 
     // One cell per column of the shared template; the code cells are
     // labelled for assistive tech — the value inserted as text, never
@@ -503,6 +505,7 @@
     row.setAttribute('data-testid', 'erp-suggestion-row');
     row.setAttribute('data-source-code', suggestion.source_code);
     row.setAttribute('data-target-code', suggestion.target_code);
+    row.setAttribute('data-row', 'suggestion ' + suggestion.source_code + ' ' + suggestion.target_code);
 
     // Every value as text: the AIERP code, the Odoo code, both
     // descriptions — an em dash when the API answers null — and why it
@@ -690,6 +693,9 @@
           upsertMappingRow(normalizeMapping(stored));
           mappings.draft.source = '';
           mappings.draft.target = '';
+          if (typeof passOn === 'function') {
+            passOn('#erp-mapping-source');
+          }
         } else {
           mappings.saveError = MAPPING_FAILED_MESSAGE;
         }
@@ -792,7 +798,7 @@
     );
   }
 
-  // The view's boot passes one host object: the nine names bind to
+  // The view's boot passes one host object: the ten names bind to
   // module variables of the same names, so the card's code reads and
   // calls them unchanged.
   function attach(host) {
@@ -802,6 +808,7 @@
     formatDate = host.formatDate;
     normalizeRequestError = host.normalizeRequestError;
     render = host.render;
+    passOn = host.passOn;
     ADMIN_NOTE = host.ADMIN_NOTE;
     EM_DASH = host.EM_DASH;
     ME_PATH = host.ME_PATH;

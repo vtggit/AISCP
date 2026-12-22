@@ -96,11 +96,15 @@ exists); each row's ``moq`` is the ``min_order_qty`` of the item's
 picked supplier terms row for the item-site's ``source_system`` (the
 value the zones used as their minimum order quantity, 0.0 when none
 applies, null with the other zone fields for a row whose zones are
-not computed); each row's ``adu`` is its unadjusted ``adu_base`` times its
-``adjustment_factor`` (the pair's own item-site adjustment whose
-window contains the as-of date, else the all-buffer adjustment whose
-window contains it, else 1.0), the zones being the
-``buffer_zones`` of the adjusted ADU.  Every statistic is read once
+not computed); each row's ``adu`` is its unadjusted ``adu_base``
+times its ``adjustment_factor`` — the planned factor of the row's
+own lead time (``app.ddmrp.planned_factor.planned_factor``): the
+average of the factors of the days of the coming lead time, the day
+after the as-of date first, one day per lead-time day, a part of a
+day counted as a day, at least one, a day's factor the pair's own
+item-site adjustment covering it, else the all-buffer adjustment
+covering it, else 1.0 — the zones being the ``buffer_zones`` of the
+adjusted ADU.  Every statistic is read once
 per call, whatever the number of rows, and nothing is written.
 ``GET /api/ddmrp/plan`` (any authenticated user) answers, as of the
 same default as-of date, with the "ok" zone rows of the zones route —
@@ -550,7 +554,12 @@ def get_ddmrp_performance(
     if latest is None:
         return {"from": None, "to": None, "rows": []}
 
-    window_start = latest - timedelta(days=days - 1)
+    try:
+        window_start = latest - timedelta(days=days - 1)
+    except OverflowError:
+        # The latest capture at the edge of the calendar: the window
+        # simply starts on the first calendar day.
+        window_start = date.min
     with get_cursor() as cur:
         cur.execute(
             "SELECT item_code, site_code, planning_zone, on_hand_status "

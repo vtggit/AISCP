@@ -241,7 +241,10 @@ class PlanReleasePostgresRepository:
         nothing) sets ``erp_status`` to the record's ``status``,
         ``erp_lines`` to the record's ``lines`` — exactly as returned
         — and ``erp_checked_at`` to now on every row carrying that
-        order number.  One transaction, committed together.
+        order number.  One transaction, committed together.  The
+        order numbers are walked in ascending order, so two calls at
+        once take the same rows' locks in the same order: the second
+        waits for the first to commit, and the two never deadlock.
         """
         if not found:
             return 0
@@ -249,7 +252,8 @@ class PlanReleasePostgresRepository:
         try:
             updated = 0
             with conn.cursor() as cur:
-                for order_nbr, record in found.items():
+                for order_nbr in sorted(found):
+                    record = found[order_nbr]
                     cur.execute(
                         "UPDATE plan_releases SET erp_status = %s, "
                         "erp_lines = %s::jsonb, erp_checked_at = now() "

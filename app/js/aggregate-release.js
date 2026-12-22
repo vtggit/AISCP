@@ -95,6 +95,14 @@
   // and calls these by the names it did in the view.
   var state = null;
   var render = null;
+  var passOn = null;
+
+  // Name the element that takes the keyboard on the next redraw.
+  function passOnTarget(selector) {
+    if (typeof passOn === 'function') {
+      passOn(selector);
+    }
+  }
 
   var esc = window.Shared.esc;
 
@@ -210,7 +218,9 @@
     }
 
     return (
-      '<div class="ag-table-wrap ag-release-wrap">' +
+      '<div class="ag-table-wrap ag-release-wrap" data-list="' +
+      esc(typeof state.releaseMonth === 'string' ? state.releaseMonth : '') +
+      '">' +
       '<table class="ag-table ag-release-table" data-testid="aggregate-release-table">' +
       '<thead>' + head + '</thead>' +
       '<tbody>' + body + '</tbody>' +
@@ -392,6 +402,9 @@
     state.confirmAsk = false;
     releaseSeq += 1;
     var mySeq = releaseSeq;
+    if (confirm) {
+      passOnTarget('[data-testid="aggregate-release-loading"]');
+    }
     render();
     var body = { month: state.releaseMonth };
     if (confirm) {
@@ -411,10 +424,16 @@
           // A malformed (non-object, or no groups array) payload is a
           // failed release: its own error, the last answer kept.
           state.releaseError = 'The release could not be completed.';
+          if (confirm) {
+            passOnTarget('[data-testid="aggregate-release-error"]');
+          }
           render();
           return;
         }
         state.releaseAnswer = payload;
+        if (confirm) {
+          passOnTarget('[data-testid="aggregate-release-summary"]');
+        }
         render();
       },
       function (error) {
@@ -431,6 +450,9 @@
             error && error.message ? error.message : 'The release could not be completed.';
         } else {
           state.releaseError = 'The release could not be completed.';
+        }
+        if (confirm) {
+          passOnTarget('[data-testid="aggregate-release-error"]');
         }
         render();
       }
@@ -514,11 +536,13 @@
     }
     if (target.closest('[data-testid="aggregate-release-confirm"]')) {
       state.confirmAsk = true; // ask once more; nothing is sent until Confirm
+      passOnTarget('[data-testid="aggregate-release-confirm-ask"]');
       render();
       return;
     }
     if (target.closest('[data-testid="aggregate-release-confirm-no"]')) {
       state.confirmAsk = false; // Cancel: the ask closes, nothing is sent
+      passOnTarget('[data-testid="aggregate-release-confirm"]');
       render();
       return;
     }
@@ -533,6 +557,7 @@
   function attach(host) {
     state = host.state;
     render = host.render;
+    passOn = typeof host.passOn === 'function' ? host.passOn : null;
     reset(); // the fields are set before the first render
     host.rootEl.addEventListener('change', onReleaseChange);
     host.rootEl.addEventListener('click', onReleaseClick);

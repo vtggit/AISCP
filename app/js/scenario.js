@@ -130,6 +130,7 @@
 
   var rootEl = null;
   var statusEl = null;
+  var redraw = null; // Shared.placeKeeper on the view and its table
   // The panels attachPanels attached at boot, in PANEL_NAMES order,
   // and again under their names: the view calls them where it
   // handled the control.
@@ -523,7 +524,7 @@
     );
   }
 
-  function renderStatus() {
+  function drawStatus() {
     if (!rootEl || !statusEl) {
       return;
     }
@@ -542,6 +543,17 @@
     } else {
       statusEl.innerHTML =
         '<p class="sc-empty" data-testid="scenario-empty">Set the levers and run the scenario to see how the reorder plan would change.</p>';
+    }
+  }
+
+  function renderStatus() {
+    if (!rootEl || !statusEl) {
+      return;
+    }
+    if (redraw) {
+      redraw(drawStatus);
+    } else {
+      drawStatus();
     }
   }
 
@@ -608,8 +620,8 @@
   /* -------------------------------- panels ------------------------------ */
 
   // The screen's panels, in PANEL_NAMES order, attach at boot with
-  // one host object — the view's rootEl, buildBody, roundLever and
-  // clearClassGate; a name with no registered panel, or a panel
+  // one host object — the view's rootEl, buildBody, roundLever,
+  // clearClassGate, redraw and passOn; a name with no registered panel, or a panel
   // without the seven functions attach, render, mount, load, reset,
   // click and change, is left out, and the rest of the screen works
   // without it.
@@ -620,6 +632,8 @@
       buildBody: buildBody,
       roundLever: roundLever,
       clearClassGate: clearClassGate,
+      redraw: redraw,
+      passOn: redraw ? redraw.passOn : function () {},
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
       var name = PANEL_NAMES[i];
@@ -782,6 +796,7 @@
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('input', onRootInput);
+    redraw = window.Shared.placeKeeper(rootEl, '#view-scenario', ['.sc-table-region']);
     attachPanels();
     renderRoot();
 

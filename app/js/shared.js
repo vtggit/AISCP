@@ -412,9 +412,11 @@
     var hasAppliedKey = false;
     var boxState = {}; // "selectorIndex:ordinal" -> {top, left, dataList, hasPlace}
     var heldFocus = null; // focus identity waiting for a later redraw
+    var heldPointer = false; // the held focus came from a pointer press
     var pendingPassOn = null; // selector from redraw.passOn, until focus is given
     var recent = []; // the last five focused controls, most recent first
     var freshPending = false; // forgetPlaces: the next visible redraw resets
+    var pointerTarget = null; // the last control a pointer press landed in
     if (!root) {
       var noopRedraw = function (rebuild) {
         if (typeof rebuild === 'function') rebuild();
@@ -423,14 +425,27 @@
       return noopRedraw;
     }
 
+    // A press that lands in a control focuses it; remembering
+    // where the last press landed tells a pointer focus from a
+    // keyboard one, and a pointer focus is not owed back.
+    function notePointer(event) {
+      if (event && event.target && root.contains(event.target)) {
+        pointerTarget = event.target;
+      }
+    }
+    root.addEventListener('pointerdown', notePointer, true);
+    root.addEventListener('mousedown', notePointer, true);
+
     function forget() {
       boxState = {};
       lastKey = null;
       hasAppliedKey = false;
       heldFocus = null;
+      heldPointer = false;
       pendingPassOn = null;
       recent = [];
       freshPending = true;
+      pointerTarget = null;
     }
     placeKeepers.push(forget);
 
@@ -521,6 +536,34 @@
         return a === b;
       }
       return a.kind === b.kind && a.value === b.value;
+    }
+
+    // Every ancestor around node, up to and including root, that
+    // has an id or a data-testid, nearest first — the parts a
+    // fallback may land in when the nearest one is gone.
+    function scopeChainOf(node) {
+      var chain = [];
+      var current = node ? node.parentElement : null;
+      while (current) {
+        if (!current.hasAttribute || !current.hasAttribute('data-row')) {
+          var id = current.id || null;
+          if (id) {
+            chain.push({ kind: 'id', value: id });
+          } else {
+            var testid = current.hasAttribute('data-testid')
+              ? current.getAttribute('data-testid')
+              : null;
+            if (testid) {
+              chain.push({ kind: 'testid', value: testid });
+            }
+          }
+        }
+        if (current === root) {
+          break;
+        }
+        current = current.parentElement;
+      }
+      return chain;
     }
 
     // The element a scope names, root itself included, or null.
@@ -712,8 +755,13 @@
         row: null,
         rowIndex: null,
         scope: scopeOf(active),
+        scopeChain: scopeChainOf(active),
         selStart: null,
         selEnd: null,
+        // The focus came from a pointer press when the last press
+        // landed in this control: such a focus is left where the
+        // rebuild leaves it, as before places were kept.
+        pointer: !!(pointerTarget && (pointerTarget === active || active.contains(pointerTarget))),
       };
       var row = rowOf(active);
       if (row) {
@@ -923,7 +971,19 @@
     // or else the root. Landing on a row or a part, never on one
     // of its controls, keeps a second press of Enter from acting.
     function placeFallback(identity) {
-      var part = (identity.scope && findScopeElement(identity.scope)) || root;
+      var part = root;
+      var chain = Array.isArray(identity.scopeChain) && identity.scopeChain.length > 0
+        ? identity.scopeChain
+        : identity.scope
+          ? [identity.scope]
+          : [];
+      for (var i = 0; i < chain.length; i++) {
+        var found = findScopeElement(chain[i]);
+        if (found) {
+          part = found;
+          break;
+        }
+      }
       if (identity.row !== null) {
         var rows = part.querySelectorAll('[data-row]');
         var target = findRowIn(part, identity.row);
@@ -985,6 +1045,7 @@
       if (isFresh) {
         freshPending = false;
         heldFocus = null;
+        heldPointer = false;
         var freshBoxes = findBoxes();
         for (var f = 0; f < freshBoxes.length; f++) {
           freshBoxes[f].el.scrollTop = 0;
@@ -1026,6 +1087,7 @@
       }
       if (staying) {
         heldFocus = null;
+        heldPointer = false;
         pendingPassOn = null;
         // Places still come back; only the focus is left alone.
         applyPlaces(preMap, listKey);
@@ -1037,6 +1099,9 @@
       var wanted = heldFocus;
       if (preFocus && (!wanted || !sameIdentity(preFocus, wanted))) {
         wanted = preFocus;
+        // The user has moved on: the press that held the old focus
+        // says nothing about the control that has the focus now.
+        heldPointer = false;
       }
       if (skel) {
         // A placeholder shows: a control that is still drawn gets
@@ -1047,10 +1112,13 @@
           holdPlaces(preMap);
           placeFocus(skelNode, wanted);
           heldFocus = null;
+          heldPointer = false;
           pendingPassOn = null;
           return;
         }
         holdPlaces(preMap);
+        // A placeholder holds the focus for every origin.
+        heldPointer = false;
         if (preFocus) heldFocus = preFocus;
         return;
       }
@@ -1063,23 +1131,37 @@
         if (passTarget && passTarget.disabled !== true) {
           placePassOn();
           heldFocus = null;
+          heldPointer = false;
           applyPlaces(preMap, listKey);
           return;
         }
         holdPlaces(preMap);
         heldFocus = wanted;
+        // A button that a pointer pressed waits out its disabled
+        // spell without being owed its focus back; a field's
+        // focus, and a keyboard focus, are owed back.
+        heldPointer = !!(wanted && wanted.pointer && wanted.tag === 'BUTTON');
         return;
       }
       applyPlaces(preMap, listKey);
       if (wanted) {
         if (node) {
+          if (heldPointer) {
+            pendingPassOn = null;
+            heldFocus = null;
+            heldPointer = false;
+            return;
+          }
           placeFocus(node, wanted);
           heldFocus = null;
+          heldPointer = false;
           pendingPassOn = null;
         } else if (placePassOn()) {
           heldFocus = null;
+          heldPointer = false;
         } else if (placeFallback(wanted)) {
           heldFocus = null;
+          heldPointer = false;
           pendingPassOn = null;
         } else {
           heldFocus = wanted;
@@ -1095,6 +1177,10 @@
     // redraw whose boxes or focus have to wait.
     function holdPlaces(preMap) {
       var post = findBoxes();
+      var postKeys = {};
+      for (var p = 0; p < post.length; p++) {
+        postKeys[post[p].key] = true;
+      }
       for (var i = 0; i < post.length; i++) {
         var pre = preMap[post[i].key];
         if (!pre) continue;
@@ -1108,12 +1194,32 @@
           applied: false,
         };
       }
+      // A box the rebuild has not drawn yet keeps the place it
+      // held before the rebuild, so it comes back where it was.
+      var key;
+      for (key in preMap) {
+        if (!Object.prototype.hasOwnProperty.call(preMap, key) || postKeys[key]) {
+          continue;
+        }
+        var preOnly = preMap[key];
+        var storedOnly = boxState[key];
+        var desiredOnly = desiredFor(preOnly, storedOnly);
+        boxState[key] = {
+          top: desiredOnly.top,
+          left: desiredOnly.left,
+          dataList: storedOnly && storedOnly.hasPlace ? storedOnly.dataList : preOnly.dataList,
+          hasPlace: true,
+          applied: false,
+        };
+      }
     }
 
     // Put each box back at its place, resetting a first-selector
     // box when the listKey changed and any box when its data-list
     // changed, and holding a place that the new box has no room
-    // for. Updates lastKey only when no place had to wait.
+    // for. A box that was not drawn before the rebuild keeps its
+    // stored place when it returns, under the same resets. Updates
+    // lastKey only when no place had to wait.
     function applyPlaces(preMap, key) {
       var post = findBoxes();
       var anyHeld = false;
@@ -1122,6 +1228,39 @@
         var pre = preMap[box.key];
         var stored = boxState[box.key];
         if (!pre) {
+          if (stored && stored.hasPlace) {
+            var dataChanged =
+              box.dataList !== stored.dataList;
+            var keyChanged =
+              box.selectorIndex === 0 && hasAppliedKey && key !== lastKey;
+            if (dataChanged || keyChanged) {
+              box.el.scrollTop = 0;
+              box.el.scrollLeft = 0;
+              boxState[box.key] = { top: 0, left: 0, dataList: box.dataList, hasPlace: true, applied: true };
+              continue;
+            }
+            if (!hasRoom(box.el, stored.top, stored.left)) {
+              anyHeld = true;
+              boxState[box.key] = {
+                top: stored.top,
+                left: stored.left,
+                dataList: stored.dataList,
+                hasPlace: true,
+                applied: false,
+              };
+              continue;
+            }
+            box.el.scrollTop = stored.top;
+            box.el.scrollLeft = stored.left;
+            boxState[box.key] = {
+              top: stored.top,
+              left: stored.left,
+              dataList: box.dataList,
+              hasPlace: true,
+              applied: true,
+            };
+            continue;
+          }
           boxState[box.key] = {
             top: box.el.scrollTop,
             left: box.el.scrollLeft,

@@ -966,6 +966,9 @@ code is the authority for details.
 - Aggregate, Across ERPs, Guidance and Scenario now keep the keyboard focus and scroll positions when
   they redraw, and move focus to the relevant confirmation, loading, summary or error message after an
   action (#2239).
+- Codes, amounts and buttons now stay on one line on Exceptions, Across ERPs, Settings and the
+  Overview, with figure heads aligned to their figures and no sideways scrolling where the view owns
+  its scroll (#2181).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

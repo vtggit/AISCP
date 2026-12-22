@@ -1033,6 +1033,7 @@
       if (isFresh) {
         freshPending = false;
         heldFocus = null;
+        heldPointer = false;
         var freshBoxes = findBoxes();
         for (var f = 0; f < freshBoxes.length; f++) {
           freshBoxes[f].el.scrollTop = 0;
@@ -1074,6 +1075,7 @@
       }
       if (staying) {
         heldFocus = null;
+        heldPointer = false;
         pendingPassOn = null;
         // Places still come back; only the focus is left alone.
         applyPlaces(preMap, listKey);
@@ -1085,6 +1087,9 @@
       var wanted = heldFocus;
       if (preFocus && (!wanted || !sameIdentity(preFocus, wanted))) {
         wanted = preFocus;
+        // The user has moved on: the press that held the old focus
+        // says nothing about the control that has the focus now.
+        heldPointer = false;
       }
       if (skel) {
         // A placeholder shows: a control that is still drawn gets

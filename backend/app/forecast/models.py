@@ -54,9 +54,19 @@ class HistoryBucket(BaseModel):
 
 
 class ForecastBacktest(BaseModel):
-    """The winning method's one-bucket-ahead backtest score."""
+    """The winning method's one-bucket-ahead backtest scores.
+
+    ``mae`` is the winner's mean absolute error over the 6 backtest
+    buckets — the score the selection chose it by.  ``unseen_mae`` is
+    the mean of, per backtest bucket, the absolute error of the
+    candidate with the lowest total error on the other five buckets:
+    the error the backtest expects on a period it did not choose the
+    winner on.  The forecast basis' demand variability is built from
+    ``unseen_mae``, not ``mae``.
+    """
 
     mae: float
+    unseen_mae: float
     baseline_mae: float
     wape: float | None
     bias: float | None
@@ -67,9 +77,9 @@ class ForecastCorrectionPeriod(BaseModel):
 
     ``period_start`` and ``period_end`` are the bucket's own
     boundaries, ``quantity`` its statistical forecast and
-    ``proposed_quantity`` the correction's proposal for it —
-    ``max(0, round(quantity x factor, 2))``, the factor of its
-    row's ``ForecastCorrection``.
+    ``proposed_quantity`` the correction's proposal for it — the
+    nearest end of its row's ``ForecastCorrection`` recent range,
+    rounded to 2 decimals.
     """
 
     period_start: date
@@ -86,12 +96,15 @@ class ForecastCorrection(BaseModel):
     item-site's latest forecast periods the measure compared,
     ``effective_total`` and ``actual_total`` the measure's totals
     over them, ``effective_bias`` the measure's bias over them and
-    ``factor`` the actual total over the effective total,
-    unrounded — the factor every period is proposed at.  ``periods``
-    carries one ``ForecastCorrectionPeriod`` per forecast bucket
-    without an override day and without a demand signal, in the
-    forecast's order, and ``reason`` the one line of text for the
-    proposal.
+    ``recent_periods`` how many of the item-site's latest 30-day
+    periods the proposal's range covers, ``recent_low`` and
+    ``recent_high`` the lowest and highest quantities sold in those
+    periods, each rounded to 2 decimals.  ``periods`` carries one
+    ``ForecastCorrectionPeriod`` per forecast bucket without an
+    override day and without a demand signal whose forecast lies
+    outside that range, in the forecast's order, its
+    ``proposed_quantity`` the nearer end of the range, and ``reason``
+    the one line of text for the proposal.
     """
 
     measured_on: date
@@ -99,7 +112,9 @@ class ForecastCorrection(BaseModel):
     effective_total: float
     actual_total: float
     effective_bias: float
-    factor: float
+    recent_periods: int
+    recent_low: float
+    recent_high: float
     periods: list[ForecastCorrectionPeriod]
     reason: str
 

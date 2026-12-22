@@ -6,9 +6,13 @@ reorder point with one ``"ok"`` result of
 an over-protected point ties up excess stock (units_gap * unit_cost),
 an under-protected one risks stockouts, priced with the normal loss
 function over demand during lead time. ``drift_ranked`` applies the
-assessment to every "ok" recommendation (each enriched with the
-item-site's ``item_sites`` row) and ranks the results by money at
-stake.
+assessment to every "ok" recommendation that the buffers do not
+manage (each enriched with the item-site's ``item_sites`` row) and
+ranks the results by money at stake.  The buffer-managed pairs are
+the ones ``app.ddmrp.zone_rows.buffer_managed_pairs`` answers for
+the same date — the designated item-sites whose zone row has the
+status "ok" — and have no row: nobody is asked for their reorder
+point.
 """
 
 from __future__ import annotations
@@ -17,7 +21,8 @@ import math
 import statistics
 from datetime import date
 
-from app.recommend.reorder import recommendations_for_all
+from app.ddmrp.zone_rows import buffer_managed_pairs
+from app.recommend.reorder import recommendations_for_all, recommendations_memo
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
 )
@@ -209,12 +214,19 @@ def _rank_sort_key(row: dict):
 
 
 def drift_ranked(as_of: date | None = None) -> list[dict]:
-    """Ranked drift rows for every item-site with an "ok" recommendation.
+    """Ranked drift rows for every item-site with an "ok"
+    recommendation that the buffers do not manage.
 
     Takes the "ok" results of ``recommendations_for_all(as_of)`` and
     applies ``assess_drift`` with each item-site's ``item_sites`` row
-    (a missing row means all three values are None). Returns one result
-    per item-site with ``item_code``, ``site_code``, ``as_of``, the
+    (a missing row means all three values are None).  The buffer-
+    managed pairs of the same date (``app.ddmrp.zone_rows.
+    buffer_managed_pairs(as_of)`` — the designated item-sites whose
+    zone row has the status "ok") have no row: nobody is asked for
+    their reorder point.  The recommendations and the pairs are read
+    inside one ``app.recommend.reorder.recommendations_memo``
+    context, so the answer computes the recommendations once.
+    Returns one result per item-site with ``item_code``, ``site_code``, ``as_of``, the
     recommendation's ``reorder_point``, ``reorder_point_units``,
     ``safety_stock``, ``arithmetic``, ``demand_basis``,
     ``other_basis`` (the recommendation's ``other_basis`` reduced to
@@ -236,18 +248,22 @@ def drift_ranked(as_of: date | None = None) -> list[dict]:
     ``"drift"`` row before every ``"no_reorder_point"`` row; within
     each category by ``money_at_stake`` descending, with rows whose
     ``money_at_stake`` is None last (ordered by the absolute
-    ``units_gap``, descending). ``rank`` is 1, 2, ... over the
-    ``"drift"`` rows with a known ``money_at_stake``, and None for
-    every other row.
+    ``units_gap``, descending). ``rank`` is 1, 2, ... without gaps
+    over the ``"drift"`` rows with a known ``money_at_stake``, and
+    None for every other row.
     """
+    with recommendations_memo():
+        recommendations = recommendations_for_all(as_of)
+        managed = buffer_managed_pairs(as_of)
     item_site_rows = _item_sites_by_key()
     results: list[dict] = []
-    for recommendation in recommendations_for_all(as_of):
+    for recommendation in recommendations:
         if recommendation["status"] != "ok":
             continue
-        row = item_site_rows.get(
-            (recommendation["item_code"], recommendation["site_code"])
-        )
+        key = (recommendation["item_code"], recommendation["site_code"])
+        if key in managed:
+            continue
+        row = item_site_rows.get(key)
         current_reorder_point = row["reorder_point"] if row is not None else None
         item_site = {
             "reorder_point": current_reorder_point,

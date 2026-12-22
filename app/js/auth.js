@@ -43,6 +43,7 @@
   var ME_PATH = '/api/auth/me';
   var STATE_KEY = 'aierp_oauth_state';
   var VERIFIER_KEY = 'aierp_pkce_verifier';
+  var RETURN_TO_KEY = 'aierp_return_to';
   // How long the renewal may wait for the provider's answer before it
   // says nothing about the session and rejects.
   var REFRESH_TIMEOUT_MS = 30000;
@@ -57,6 +58,10 @@
   // none leaves the old one. Sign out, and a refusal of the renewal
   // (400, 401, 403), forget it.
   var refreshToken = null;
+  // Set by signOut for the redirect that follows it: that redirect
+  // must not store the current hash over the empty return address
+  // signOut stored.
+  var suppressReturnToStore = false;
 
   function $(id) {
     return document.getElementById(id);
@@ -246,12 +251,92 @@
 
   /* ------------------------- production flow ------------------------- */
 
+  function isReturnAddress(value) {
+    return !!(
+      global.Shared &&
+      typeof global.Shared.isReturnAddress === 'function' &&
+      global.Shared.isReturnAddress(value)
+    );
+  }
+
+  // Hand out the stored return address once. The stored value is
+  // removed on every read, and it counts only on the way back from
+  // the provider — while the address carries a `code` — and only
+  // when it is a hash route. Anything else gives null, so a value
+  // left behind by a sign-in that was broken off is not used by a
+  // later visit.
+  function takeReturnAddress() {
+    var stored = null;
+    try {
+      stored = global.sessionStorage.getItem(RETURN_TO_KEY);
+      global.sessionStorage.removeItem(RETURN_TO_KEY);
+    } catch (error) {
+      return null;
+    }
+    if (!stored) {
+      return null;
+    }
+    var params;
+    try {
+      params = new URLSearchParams(global.location.search || '');
+    } catch (error) {
+      return null;
+    }
+    if (!params.has('code')) {
+      return null;
+    }
+    return isReturnAddress(stored) ? stored : null;
+  }
+
+  // Drop a stored return address without handing it out: a callback
+  // whose state or exchange fails must not restore it, and must not
+  // leave it for a later sign-in to replay.
+  function discardReturnAddress() {
+    try {
+      global.sessionStorage.removeItem(RETURN_TO_KEY);
+    } catch (error) {
+      // Storage unavailable: nothing stored to drop.
+    }
+  }
+
+  function resetHashToOverview() {
+    try {
+      global.history.replaceState(null, '', global.location.pathname + '#/overview');
+    } catch (error) {
+      // History unavailable: the sign-in screen still shows.
+    }
+  }
+
+  function stripHashQuery() {
+    var base = (global.location.hash || '').split('?')[0];
+    if (/^#\/[a-z0-9]+$/.test(base)) {
+      try {
+        global.history.replaceState(
+          null,
+          '',
+          global.location.pathname + global.location.search + base
+        );
+      } catch (error) {
+        // History unavailable: the hash keeps its query.
+      }
+    }
+  }
+
   async function beginPkceRedirect() {
     if (redirecting) {
       return;
     }
     redirecting = true;
+    var suppress = suppressReturnToStore;
+    suppressReturnToStore = false;
     try {
+      if (!suppress) {
+        try {
+          global.sessionStorage.setItem(RETURN_TO_KEY, global.location.hash || '');
+        } catch (error) {
+          // Storage unavailable: the redirect goes ahead without a return address.
+        }
+      }
       var verifier = randomToken(32);
       var state = randomToken(16);
       global.sessionStorage.setItem(VERIFIER_KEY, verifier);
@@ -285,9 +370,11 @@
     }
 
     if (!code || !expected || state !== expected || !verifier) {
+      discardReturnAddress();
       showAuthError(
         'Sign-in failed: the security check did not match. Please try again.'
       );
+      resetHashToOverview();
       return false;
     }
 
@@ -306,7 +393,9 @@
         body: body.toString(),
       });
     } catch (networkError) {
+      discardReturnAddress();
       showAuthError('The identity provider could not be reached. Please try again.');
+      resetHashToOverview();
       return false;
     }
 
@@ -317,7 +406,9 @@
       // fall through
     }
     if (!response.ok || !payload || !payload.access_token) {
+      discardReturnAddress();
       showAuthError('Sign-in failed: the identity provider refused the code. Please try again.');
+      resetHashToOverview();
       return false;
     }
 
@@ -327,8 +418,34 @@
     if (typeof payload.refresh_token === 'string' && payload.refresh_token !== '') {
       refreshToken = payload.refresh_token;
     }
-    // Remove the one-time code from the address bar.
-    global.history.replaceState(null, '', global.location.pathname + global.location.hash);
+    // The state matched and the exchange succeeded: only now may
+    // the stored return address come back, on a load that arrived
+    // without a hash. A load that already carries a hash keeps it.
+    // Remove the one-time code from the address bar either way.
+    var restored = null;
+    var hadHash = !!global.location.hash;
+    if (!hadHash) {
+      restored = takeReturnAddress();
+    }
+    var finalHash = global.location.hash || restored || '#/overview';
+    global.history.replaceState(
+      null,
+      '',
+      global.location.pathname + finalHash
+    );
+    if (!hadHash && global.App && typeof global.App.setView === 'function') {
+      // Show the restored view while the shell is still hidden, so
+      // the views' visibility observers load it — not the Overview
+      // the initial markup marks active — when sign-in shows #app.
+      var viewMatch = /^#\/([a-z0-9]+)(?:\?[^#]*)?$/.exec(finalHash);
+      var viewName =
+        viewMatch &&
+        global.App.VIEWS &&
+        Object.prototype.hasOwnProperty.call(global.App.VIEWS, viewMatch[1])
+          ? viewMatch[1]
+          : global.App.DEFAULT_VIEW || 'overview';
+      global.App.setView(viewName);
+    }
     return true;
   }
 
@@ -426,12 +543,24 @@
   function sanitizeHashRoute() {
     // The URL fragment is a view route, never a token: no fragment
     // (#access_token=... or anything else) may establish or change a
-    // session. A hash that is not one of the view routes — #/overview,
-    // #/queue, #/log, each with an optional query string — is replaced
-    // with #/overview. Nothing is read from the fragment as a token, and
-    // the sessionStorage session is neither cleared nor modified.
-    var base = (global.location.hash || '').split('?')[0];
-    if (/^#\/(overview|queue|log)$/.test(base)) {
+    // session. A hash that is not a hash route — #/ followed by small
+    // letters and digits, with an optional query string — is replaced
+    // with #/overview, query and all kept for a hash route.
+    // Nothing is read from the fragment as a token, and the
+    // sessionStorage session is neither cleared nor modified.
+    // On the way back from the provider (a `code`, and no hash yet)
+    // leave the address empty: the code exchange decides the hash
+    // once the state and the exchange have been checked.
+    if (!global.location.hash) {
+      try {
+        if (new URLSearchParams(global.location.search || '').has('code')) {
+          return;
+        }
+      } catch (error) {
+        // Unreadable address: fall through to the reset below.
+      }
+    }
+    if (isReturnAddress(global.location.hash || '')) {
       return;
     }
     global.history.replaceState(
@@ -503,6 +632,21 @@
     user = null;
     refreshToken = null;
     Api.setToken(null);
+    // Cut the address back to the screen: the query belongs to the
+    // session being left, not to the next sign-in.
+    stripHashQuery();
+    // The empty return address is the sign-out sentinel: whoever
+    // signs in next starts on the Overview, whatever screen this
+    // session was on. The redirect that follows must not store the
+    // current hash over it.
+    try {
+      global.sessionStorage.setItem(RETURN_TO_KEY, '');
+    } catch (error) {
+      // Storage unavailable: the sign-out goes ahead without a sentinel.
+    }
+    if (config && config.authMode === 'production') {
+      suppressReturnToStore = true;
+    }
     startSignIn();
   }
 
@@ -535,6 +679,7 @@
     signOut: signOut,
     startSignIn: startSignIn,
     retrySignIn: retrySignIn,
+    takeReturnAddress: takeReturnAddress,
     pkceChallenge: pkceChallenge,
   };
 })(window);

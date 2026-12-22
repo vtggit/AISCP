@@ -10,10 +10,11 @@ demand level and demand variability:
   quantity of the forecast bucket it falls in — the bucket's
   ``effective_quantity`` divided by its length — and ``daily`` is the
   sum of those shares over the window's days,
-* with a backtest, ``sd_daily`` is ``1.2533`` times the backtest MAE
-  divided by ``sqrt(30)`` and ``variability`` is ``"backtest"``; with
-  no backtest, ``sd_daily`` is the historical ``std_daily`` and
-  ``variability`` is ``"history"``.
+* with a backtest, ``sd_daily`` is ``1.2533`` times the backtest's
+  ``unseen_mae`` — the winner's error on a period the backtest did not
+  choose it on — divided by ``sqrt(30)`` and ``variability`` is
+  ``"backtest"``; with no backtest, ``sd_daily`` is the historical
+  ``std_daily`` and ``variability`` is ``"history"``.
 
 The forecast is built the way ``GET /api/forecast/by-key`` builds it:
 the demand stats and the 30-day history buckets from
@@ -47,9 +48,11 @@ from app.forecast.snapshots import HORIZON_BUCKETS
 from app.stats.demand import BUCKET_DAYS, demand_stats_for_pair
 
 # For errors that are roughly normal, the standard deviation is 1.2533
-# times the mean absolute error; the error is measured per 30-day
-# period, as the historical spread is, so the daily standard deviation
-# divides it by sqrt(30) (delegated decision, 2026-10-13).
+# times the mean absolute error — the winner's unseen_mae, the error
+# the backtest expects on a period it did not choose it on, not the
+# in-sample mae the selection chose it by; the error is measured per
+# 30-day period, as the historical spread is, so the daily standard
+# deviation divides it by sqrt(30) (delegated decision, 2026-10-13).
 MAE_TO_STD = 1.2533
 MAX_WINDOW_DAYS = 360
 
@@ -123,7 +126,7 @@ def _inputs(
 
     backtest = chosen["backtest"]
     if backtest is not None:
-        sd_daily = MAE_TO_STD * backtest["mae"] / math.sqrt(BUCKET_DAYS)
+        sd_daily = MAE_TO_STD * backtest["unseen_mae"] / math.sqrt(BUCKET_DAYS)
         variability = "backtest"
     else:
         sd_daily = stats["std_daily"]

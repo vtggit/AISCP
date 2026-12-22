@@ -39,11 +39,15 @@ PurchaseOrder rows; logout 204), with the ``plan_releases`` read
   * the route: ``GET /api/aggregate/releases`` with the test Bearer
     returns that payload (``days_waiting`` / ``days_late`` present as
     null where not applicable), an unauthenticated request gets 401,
-    incomplete configuration gives 503, a client auth failure gives
-    502, a failed second chunk gives 502 with no partial order data
-    (and the client itself never merges the first chunk), and with no
-    released rows the result is 200 with empty orders and zero counts
-    — and no client call — taking precedence over the 503;
+    incomplete configuration, a client auth failure and a failed
+    second chunk each give 200 — the answer from the stored state,
+    the reason in ``erp_error`` and the orders as they were sent
+    (``awaiting_approval``, ``status`` null; in the last, as many
+    orders as were released, and nothing of the failed read, the
+    client itself never merging the first chunk) — and with no
+    released rows the result is 200 with empty orders and zero
+    counts — and no client call — taking precedence over the failed
+    read;
   * identity, as a NON-ADMIN (role ``user``, the token the production
     page would carry in the URL hash): the viewer still gets the
     releases payload (the route carries no admin-only control) while
@@ -681,16 +685,21 @@ def test_issue560_freeform(monkeypatch) -> None:
     with TestClient(app) as anonymous:
         assert anonymous.get("/api/aggregate/releases").status_code == 401
 
-    # Incomplete configuration gives 503 (rows exist).
+    # Incomplete configuration: 200 from the stored state — the
+    # reason in erp_error, the orders as they were sent (rows exist).
     for var in ACUMATICA_VARS:
         monkeypatch.delenv(var, raising=False)
     with TestClient(app, headers=signed_headers) as signed:
         response = signed.get("/api/aggregate/releases")
-        assert response.status_code == 503
-        assert response.json()["detail"] == "Acumatica configuration is incomplete"
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["erp_error"] == "Acumatica configuration is incomplete"
+        [order] = payload["orders"]
+        assert order["state"] == "awaiting_approval"
+        assert order["status"] is None
 
-    # AC-4: with no released rows the empty state takes precedence over
-    # the 503 configuration error.
+    # AC-4: with no released rows the empty state takes precedence
+    # over the failed read (the configuration is still incomplete).
     monkeypatch.setattr(tracking, "_load_release_rows", lambda: [])
     with TestClient(app, headers=signed_headers) as signed:
         response = signed.get("/api/aggregate/releases")
@@ -729,17 +738,24 @@ def test_issue560_freeform(monkeypatch) -> None:
         }
     assert requests_log == []
 
-    # A client auth failure gives 502.
+    # A client auth failure: 200 from the stored state — the reason
+    # in erp_error, the orders as they were sent.
     monkeypatch.setattr(tracking, "_load_release_rows", lambda: single_rows)
     map_po({"PO003072": PO003072})
     canned["login_status"] = 401
     with TestClient(app, headers=signed_headers) as signed:
         response = signed.get("/api/aggregate/releases")
-        assert response.status_code == 502
-        assert "rejected with HTTP 401" in response.json()["detail"]
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert "rejected with HTTP 401" in payload["erp_error"]
+        [order] = payload["orders"]
+        assert order["state"] == "awaiting_approval"
+        assert order["status"] is None
     canned["login_status"] = 204
 
-    # AC-3 / AC-6: a failed second chunk — no partial results merged.
+    # AC-3 / AC-6: a failed second chunk — the answer comes from the
+    # stored state: as many orders as were released, each as it was
+    # sent, and nothing of the failed read merged.
     chunk_rows = [
         release_row(
             nbr,
@@ -762,12 +778,15 @@ def test_issue560_freeform(monkeypatch) -> None:
         client.read_purchase_orders(nbrs)  # never the first chunk's answer
     with TestClient(app, headers=signed_headers) as signed:
         response = signed.get("/api/aggregate/releases")
-        assert response.status_code == 502
+        assert response.status_code == 200, response.text
         payload = response.json()
-        assert set(payload) == {"detail"}
-        assert "orders" not in payload
-        assert "counts" not in payload
-        assert "as_of" not in payload
+        assert "HTTP 500" in payload["erp_error"]
+        # As many orders as were released, each as it was sent.
+        assert len(payload["orders"]) == len(nbrs)
+        assert all(
+            order["state"] == "awaiting_approval" and order["status"] is None
+            for order in payload["orders"]
+        )
 
     # ------------------------------------------------------------------
     # Identity: the route is open to any signed-in user. A NON-ADMIN

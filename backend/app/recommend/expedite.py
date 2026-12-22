@@ -33,11 +33,20 @@ supplier's ``avg_lead_time_days`` from #604, rounded to whole days
 half-up (10.5 becomes 11), falling back to ``promised_on`` when the
 supplier has no figure (``promise_is_default`` true).
 
+The projected stockout date of an item-site is the run-out date of
+its stock, ``app.recommend.run_out.run_out`` run off ``as_of`` with
+the lines of the pair the list considers: the on hand lasts until
+``as_of`` plus ``floor(on_hand / d)`` days (``as_of`` itself when the
+on hand is at or below 0); the lines join the stock in expected-date
+order — a line expected on or before the run-out date so far moves
+the date on, a line expected after it is too late, and so is every
+line after it, and a line expected before ``as_of`` is overdue and
+does not count.
+
 Two flags are computed per line. ``late``: ``expected_on`` is before
 ``as_of``. ``after_stockout``: the item-site has an "ok"
 recommendation with daily demand ``d`` above 0 and ``expected_on`` is
-after the projected stockout date, ``as_of`` plus ``floor(on_hand /
-d)`` days (``as_of`` itself when the on hand is at or below 0).
+after the projected stockout date.
 
 Only lines with at least one flag are listed, carrying the line's
 identity parsed from its ``business_key`` (``OrderType:OrderNbr:
@@ -48,9 +57,10 @@ database and the record id become the ``order_type``, the
 own identity), ``open_value`` (``open_units`` times the item-site
 unit cost, rounded to cents, null without a cost), ``days_late``
 (whole days after ``expected_on``, null when not late), the on-hand
-quantity, ``d``, ``days_of_cover`` (one decimal, null without
-demand, null when the quotient overflows — never non-finite),
-``projected_stockout_on`` (null without demand),
+quantity, ``d``, ``days_of_cover`` (the on hand with the lines in
+time over ``d``, one decimal, null without demand, null when the
+quotient overflows — never non-finite),
+``projected_stockout_on`` (the run-out date, null without demand),
 ``reasons`` (``"late"`` and/or ``"after_stockout"``, in that order)
 and the supplier's ``on_time_rate`` (null when the supplier has no
 entry).  When the suppliers read model (read once through
@@ -81,7 +91,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from app.numeric import parsed_finite_number as _finite_float
 from app.recommend.reorder import recommendations_for_all
-from app.recommend.stockout import _STALE_WINDOW_DAYS, _floor_days
+from app.recommend.run_out import STALE_WINDOW_DAYS, run_out
 from app.recommend.supplier_performance import supplier_performance
 from app.repositories.inventory_items_postgres_repository import (
     InventoryItemPostgresRepository,
@@ -224,6 +234,32 @@ def _expected_on(
     return promised_on, True
 
 
+def arrivals_by_key(lines, lower, suppliers_by_code) -> dict:
+    """(item_code, site_code) -> [(expected date, open units)] for
+    every line the list considers.
+
+    A line is considered when its ``open_units`` are above 0, it is
+    dated, and its ``promised_on`` is not before ``lower``, the start
+    of the stale window; its expected date is the one ``_expected_on``
+    gives the line.
+    """
+    arrivals: dict[tuple[str, str], list[tuple[date, float]]] = {}
+    for line in lines:
+        open_units = _finite_float(line.get("open_units"))
+        if open_units is None or open_units <= 0:
+            continue
+        promised_on = _as_date(line.get("promised_on"))
+        if promised_on is None or promised_on < lower:
+            continue
+        ordered_on = _as_date(line.get("ordered_on"))
+        supplier = suppliers_by_code.get(line.get("supplier_code"))
+        expected_on, _ = _expected_on(promised_on, ordered_on, supplier)
+        arrivals.setdefault((line.get("item_code"), line.get("site_code")), []).append(
+            (expected_on, open_units)
+        )
+    return arrivals
+
+
 def _sort_key(row: dict):
     """Soonest projected stockout first (no projected date last), then
     larger days_late (None last), then larger open_value (None last),
@@ -306,10 +342,12 @@ def expedite_list(as_of: date | None = None) -> dict:
     # item, looked up by the line's item_code.
     descriptions_by_code = _descriptions_by_code(_inventory_items_repo.list_all())
 
-    lower = _shift_back(as_of, _STALE_WINDOW_DAYS)
+    lines = _open_po_repo.list_latest()
+    lower = _shift_back(as_of, STALE_WINDOW_DAYS)
+    arrivals_by_pair = arrivals_by_key(lines, lower, suppliers_by_code)
     stale_excluded = 0
     rows: list[dict] = []
-    for line in _open_po_repo.list_latest():
+    for line in lines:
         open_units = _finite_float(line.get("open_units"))
         if open_units is None or open_units <= 0:
             continue
@@ -345,21 +383,13 @@ def expedite_list(as_of: date | None = None) -> dict:
         days_of_cover = None
         projected_stockout_on = None
         if d is not None:
-            # A huge on hand against a tiny daily demand overflows
-            # the quotient to infinity: the cover then reads null
-            # (the projected stockout still lands on date.max),
-            # never a non-finite figure in the answer.
-            cover = quantity / d
-            days_of_cover = round(cover, 1) if math.isfinite(cover) else None
-            if quantity <= 0:
-                projected_stockout_on = as_of
-            else:
-                try:
-                    projected_stockout_on = as_of + timedelta(
-                        days=_floor_days(quantity, d)
-                    )
-                except OverflowError:
-                    projected_stockout_on = date.max
+            # The run-out of the pair's own stock and its own lines:
+            # the cover reads null when the quotient overflows (the
+            # run-out date still lands on date.max), never a
+            # non-finite figure in the answer.
+            days_of_cover, projected_stockout_on = run_out(
+                quantity, d, arrivals_by_pair.get(key, ()), as_of
+            )
 
         late = expected_on < as_of
         after_stockout = (

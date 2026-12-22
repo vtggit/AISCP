@@ -244,23 +244,22 @@
    bounded scroll box, so a wide table never widens the document. */
 .across-site-region {
   max-height: calc(var(--row-min) * 8);
+  min-width: 0;
   overflow: auto;
   border-radius: var(--radius-control);
 }
 
 .across-table {
   width: 100%;
-  min-width: 560px;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .across-table th,
 .across-table td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-1);
   text-align: left;
   border-bottom: 1px solid var(--color-border-soft);
-  white-space: nowrap;
 }
 
 .across-table th {
@@ -269,11 +268,14 @@
   background: var(--color-surface-head);
   color: var(--color-ink-3);
   font-weight: 600;
+  white-space: normal;
+  vertical-align: bottom;
 }
 
 .across-table td {
   color: var(--color-ink-2);
   font-family: var(--font-figures);
+  white-space: nowrap;
 }
 
 .across-state {

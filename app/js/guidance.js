@@ -93,11 +93,10 @@
 // as in #/guidance?find=SHOP-D-2, the screen opens with that text,
 // URL-decoded, in the find input and already applied — the hash is
 // read the way app/js/queue.js reads its own query string. A
-// keystroke's re-render leaves the typing where it is: before it
-// draws it asks whether the input held the focus and where the caret
-// stood, and gives the new input the focus and the same caret; a
-// redraw for any other reason leaves the focus where the user left
-// it.
+// keystroke's re-render leaves the typing where it is: the place
+// keeper notes the input and its caret, and the new input takes the
+// focus and the same caret; a redraw for any other reason leaves
+// the focus where the user left it.
 //
 // When the trimmed find text is a stamp no item of the answer carries
 // exactly, the stamp lookup's block
@@ -166,6 +165,7 @@
   var RETIRED_HEADING = 'Retired';
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the body
 
   var state = {
     data: null, // the newest successful answer
@@ -442,7 +442,9 @@
         '<span class="g-status g-status-retired" data-testid="guidance-status">Retired</span>';
     }
     return (
-      '<article class="g-item" data-testid="guidance-item" data-key="' +
+      '<article class="g-item" data-testid="guidance-item" data-row="' +
+      esc(item.key) +
+      '" data-key="' +
       esc(item.key) +
       '">' +
       '<header class="g-item-head">' +
@@ -665,33 +667,21 @@
     return '<div class="g">' + bar + '<div class="g-body">' + body + '</div></div>';
   }
 
+  function draw() {
+    if (!rootEl) {
+      return;
+    }
+    rootEl.innerHTML = shellHtml();
+  }
+
   function render() {
     if (!rootEl) {
       return;
     }
-    // A keystroke re-renders the screen and rebuilds the find input:
-    // before it draws, ask whether the input holds the focus and
-    // where its caret stands — the new input takes the focus and the
-    // same caret; every other redraw leaves the focus where the user
-    // left it.
-    var heldFocus =
-      document.activeElement && document.activeElement.id === 'guidance-find-input'
-        ? document.activeElement
-        : null;
-    var caret =
-      heldFocus && typeof heldFocus.selectionStart === 'number'
-        ? heldFocus.selectionStart
-        : null;
-    rootEl.innerHTML = shellHtml();
-    if (heldFocus) {
-      var input = rootEl.querySelector('#guidance-find-input');
-      if (input) {
-        input.focus();
-        if (caret !== null) {
-          var position = Math.min(caret, input.value.length);
-          input.setSelectionRange(position, position);
-        }
-      }
+    if (redraw) {
+      redraw(draw, state.find.trim().toLowerCase());
+    } else {
+      draw();
     }
   }
 
@@ -1038,6 +1028,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
+    redraw = window.Shared.placeKeeper(rootEl, '.g-body');
     attachPanels();
     render();
 

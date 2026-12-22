@@ -249,6 +249,7 @@
   var settingsSeq = 0;
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the root and its tables
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -614,7 +615,7 @@
     return '<div class="ag-grid-region' + (isEmpty ? ' is-empty' : '') + '">' + content + '</div>';
   }
 
-  function render() {
+  function draw() {
     if (!rootEl) {
       return;
     }
@@ -652,6 +653,17 @@
     var scenarioEl = rootEl.querySelector('[data-testid="aggregate-scenario"]');
     if (scenarioEl) {
       scenarioEl.value = state.scenarioId;
+    }
+  }
+
+  function render() {
+    if (!rootEl) {
+      return;
+    }
+    if (redraw) {
+      redraw(draw);
+    } else {
+      draw();
     }
   }
 
@@ -866,6 +878,7 @@
       render: render,
       projectionQuery: projectionQuery,
       wholeDollars: wholeDollars,
+      passOn: redraw ? redraw.passOn : function () {},
     };
     for (var i = 0; i < PANEL_NAMES.length; i++) {
       var name = PANEL_NAMES[i];
@@ -1043,6 +1056,12 @@
     }
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
+    redraw = window.Shared.placeKeeper(rootEl, '#aggregate-root', [
+      '.ag-grid .ag-table-wrap',
+      '.ag-spend-wrap',
+      '.ag-deferral-wrap',
+      '.ag-release-wrap',
+    ]);
     attachPanels(); // the panels attach before the first render
     render();
 

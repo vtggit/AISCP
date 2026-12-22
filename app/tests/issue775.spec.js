@@ -466,7 +466,7 @@ test('issue775 freeform', async ({ page }) => {
   await pushBtn.click();
   await expect(confirmPanel).toBeVisible();
   await expect(confirmMsg).toHaveText(
-    "Write 1 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 1 item-site into the ERP? This changes the ERP's planning parameters.",
   );
   expect(ctrl.confirmBodies).toEqual([]);
 

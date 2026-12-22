@@ -65,30 +65,41 @@
 // ([data-testid="writeback-push"]) is disabled until at least one row
 // is selected, and pressing it does not write — it opens the inline
 // confirm panel ([data-testid="writeback-confirm-panel"]) reading
-// "Write <n> reorder point(s) into the ERP? This changes the ERP's
-// planning parameters.". Cancel closes the panel and sends nothing;
-// Confirm ([data-testid="writeback-confirm"], disabled while the
-// request is out) sends ONE POST /api/parameter-writeback/confirm
-// carrying the selected item/site pairs. The result list
-// ([data-testid="writeback-results"]) then shows one line per
-// result — item, site, an outcome badge (Written, Unchanged, Failed
-// or Skipped) followed by the result's reason when it has one — and
-// both lists are fetched again. A 403 shows "Only an admin can push
-// to the ERP." and keeps the selection, since nothing was written;
-// any other failure shows "The push could not be completed." and
-// reads the lists again too, since the push may have written some
-// pairs before it failed. Each preview answer keeps in the selection
-// only the pairs whose row in that answer is writable, so a pair that
-// was written, or is blocked now, leaves it. A non-admin sees no
-// Select column, no Push button, and a note reading
-// "Only an admin can push to the ERP." instead.
+// "Write the reorder point and max of <n> item-site(s) into the ERP?
+// This changes the ERP's planning parameters." — "item-site" for one.
+// While the request is out the same line reads "Writing the reorder
+// point and max of <n> item-site(s) into the ERP. This can take a
+// minute." with role="status". Cancel closes the panel and sends
+// nothing; Confirm ([data-testid="writeback-confirm"], disabled
+// while the request is out) sends ONE POST
+// /api/parameter-writeback/confirm carrying the selected item/site
+// pairs. The result list ([data-testid="writeback-results"]) then
+// shows one line per result — item, site, an outcome badge (Written,
+// Unchanged, Failed or Skipped) followed by the result's reason
+// when it has one — and both lists are fetched again. A 403 shows
+// "Only an admin can push to the ERP." and keeps the selection,
+// since nothing was written; any other failure shows "The push
+// could not be completed." and reads the lists again too, since the
+// push may have written some pairs before it failed. Each preview
+// answer keeps in the selection only the pairs whose row in that
+// answer is writable, so a pair that was written, or is blocked now,
+// leaves it. A non-admin sees no Select column, no Push button, and
+// a note reading "Only an admin can push to the ERP." instead. Every
+// redraw goes through Shared.placeKeeper on the two table regions,
+// so a tick, Refresh and the push keep the tables' places and the
+// keyboard focus; Cancel hands the focus back to the Push button,
+// and a push's answer hands it to the results or the error line.
 //
 // The history table ([data-testid="writeback-history"]) has one row
 // per history row, newest first: When (written_at as a local date and
 // time), Item, Site and ERP, Reorder point "<before> → <after>", the
 // outcome badge, By (written_by_name, else written_by) and the error,
-// or empty. An empty preview reads "Nothing to push: every accepted
-// reorder point is in the ERP.", an empty history "No writes yet."; a
+// or empty. For a failed push or a push with no answer yet
+// ("pending") that carries a requested_reorder_point, the Reorder
+// point cell reads "<before> → <requested> asked for" instead; the
+// "pending" badge reads "No answer yet" in the Skipped colours. An
+// empty preview reads "Nothing to push: every accepted reorder point
+// is in the ERP.", an empty history "No writes yet."; a
 // failed preview load shows the line Shared.loadErrorText writes for
 // the push preview — "Couldn’t load the push preview" with the
 // read's message when it has one — and a failed history load the
@@ -131,9 +142,11 @@
     unchanged: 'Unchanged',
     failed: 'Failed',
     skipped: 'Skipped',
+    pending: 'No answer yet',
   };
 
   var rootEl = null;
+  var keeper = null; // Shared.placeKeeper on the two table regions
 
   function freshState() {
     return {
@@ -192,6 +205,20 @@
   // dash when it is null or unusable.
   function paramText(current, proposed) {
     return wholeNumber(current) + ARROW + wholeNumber(proposed);
+  }
+
+  // The history's Reorder point cell: "<before> → <requested> asked
+  // for" for a failed push or one with no answer yet that carries a
+  // usable requested_reorder_point, and "<before> → <after>" for
+  // every other outcome, or when there is no requested value.
+  function historyParamText(row) {
+    if (row.outcome === 'failed' || row.outcome === 'pending') {
+      var requested = wholeNumber(row.requested_reorder_point);
+      if (requested !== EM_DASH) {
+        return wholeNumber(row.before_reorder_point) + ARROW + requested + ' asked for';
+      }
+    }
+    return paramText(row.before_reorder_point, row.after_reorder_point);
   }
 
   // "Acumatica" for "acumatica", "Odoo" for "odoo", the raw value for
@@ -624,6 +651,7 @@
       return;
     }
     state.confirmOpen = false;
+    passOn('[data-testid="writeback-push"]');
     render();
   }
 
@@ -652,6 +680,7 @@
         state.confirmOpen = false;
         state.pushResults =
           data && Array.isArray(data.results) ? data.results : [];
+        passOn('[data-testid="writeback-results"]');
         render();
         reloadLists();
       },
@@ -663,6 +692,7 @@
         state.confirmOpen = false;
         var status = error && typeof error.status === 'number' ? error.status : 0;
         state.pushError = status === 403 ? PUSH_403 : PUSH_FAILED;
+        passOn('[data-testid="writeback-push-error"]');
         render();
         if (status !== 403) {
           // Nothing was written on a 403, so its selection is kept as
@@ -738,7 +768,19 @@
     if (!rootEl) {
       return;
     }
-    rootEl.innerHTML = shellHtml();
+    if (keeper) {
+      keeper(function () {
+        rootEl.innerHTML = shellHtml();
+      }, null);
+    } else {
+      rootEl.innerHTML = shellHtml();
+    }
+  }
+
+  function passOn(selector) {
+    if (keeper) {
+      keeper.passOn(selector);
+    }
   }
 
   // The record block: directly after the bar and before the
@@ -965,14 +1007,23 @@
   }
 
   function confirmPanelHtml(n) {
+    var message = state.pushing
+      ? 'Writing the reorder point and max of ' +
+        n +
+        ' item-site' +
+        (n === 1 ? '' : 's') +
+        ' into the ERP. This can take a minute.'
+      : 'Write the reorder point and max of ' +
+        n +
+        ' item-site' +
+        (n === 1 ? '' : 's') +
+        " into the ERP? This changes the ERP's planning parameters.";
     return (
       '<div class="wb-confirm" data-testid="writeback-confirm-panel">' +
-      '<p class="wb-confirm-msg">' +
-      esc(
-        'Write ' +
-          n +
-          " reorder point(s) into the ERP? This changes the ERP's planning parameters."
-      ) +
+      '<p class="wb-confirm-msg"' +
+      (state.pushing ? ' role="status"' : '') +
+      '>' +
+      esc(message) +
       '</p>' +
       '<div class="wb-confirm-actions">' +
       '<button type="button" class="btn btn-primary" data-testid="writeback-confirm"' +
@@ -1066,7 +1117,7 @@
         '<td class="wb-cell-when">' + esc(dateTimeText(row.written_at)) + '</td>' +
         '<td class="wb-cell-item">' + esc(itemSiteErpText(row)) + '</td>' +
         '<td class="wb-cell-params">' +
-        esc(paramText(row.before_reorder_point, row.after_reorder_point)) +
+        esc(historyParamText(row)) +
         '</td>' +
         '<td class="wb-cell-outcome">' +
         '<span class="wb-badge wb-badge--' +
@@ -1140,6 +1191,11 @@
     if (!rootEl) {
       return;
     }
+    keeper = window.Shared.placeKeeper(
+      rootEl,
+      '.wb-outstanding .wb-table-region',
+      ['.wb-history .wb-table-region'],
+    );
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
     render();

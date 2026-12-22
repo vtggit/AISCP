@@ -303,6 +303,7 @@
     appObserver.observe(appEl, { attributes: true, attributeFilter: ['hidden'] });
 
     document.getElementById('signout-button').addEventListener('click', function () {
+      global.Shared.forgetPlaces();
       if (global.Overview) {
         global.Overview.reset();
       }

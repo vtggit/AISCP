@@ -828,6 +828,8 @@ code is the authority for details.
 - Forecast corrections now propose the nearer end of what the item-site sold in its latest 30-day
   periods for forecast periods without an override or a demand signal that lie outside that range,
   instead of scaling the forecast by the measured actual over forecast (#2216).
+- A dismissed stockout decision now answers its Exceptions row with the planner's reason, until it
+  lapses under the Work queue's lapse rule (#2227).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

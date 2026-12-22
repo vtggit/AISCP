@@ -858,6 +858,8 @@ code is the authority for details.
 - The aggregate projection now counts only the days from its start date on in the first month for
   projected on-hand, shortfall and planned orders, dating first-month orders from the start date, while
   the displayed monthly demand stays the whole month's (#2166).
+- Intermittent and lumpy forecasts are now halved for every empty bucket after the last sale beyond the
+  longest gap between two sales, in the forecast and its backtest alike (#2222).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

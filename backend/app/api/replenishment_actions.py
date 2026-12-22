@@ -48,8 +48,12 @@ previews through
 read-only: only ``search_read`` reads, never a create, and no
 consultation of the write switch — and answers ``200`` with
 ``dry_run`` true, ``would_create``, the origin tag, the resolved ids,
-and the existing draft order when one already carries the origin. A
-dry run is open to any signed-in user.
+and the existing order when one already carries the origin — in
+``draft``, ``sent`` or ``to approve`` state, alone or merged with
+other tags. A preview answers 409 with the client's message when
+several such orders carry the origin, and returns a single one
+under ``existing`` with 200 without checking its lines. A dry run
+is open to any signed-in user.
 
 With ``confirm`` true the route requires the admin role: a signed-in
 non-admin is refused with 403 before any Odoo call and nothing is
@@ -418,8 +422,11 @@ def draft_po(
     only ``search_read`` reads, never a create, and no consultation of
     ``ODOO_ALLOW_WRITES``) and answers ``200`` with ``dry_run`` true,
     ``would_create``, the origin tag, the resolved ids, and ``existing``
-    — the draft order already carrying the origin, or null. The dry
-    run is open to any signed-in user.
+    — the order already carrying the origin in ``draft``, ``sent``
+    or ``to approve`` state, alone or merged, or null. A preview
+    with several such orders answers 409 with the client's
+    message; a single one answers 200 without checking its lines.
+    The dry run is open to any signed-in user.
 
     With ``confirm`` true the admin role is required: a signed-in
     non-admin is refused with 403 before any Odoo call and no audit
@@ -448,8 +455,12 @@ def draft_po(
     the fixed "Another draft order for this item-site is in progress"
     message; a disabled write switch on a confirm is a 409 with the
     fixed "Odoo writes are disabled" message; a confirm whose existing
-    draft does not match the confirm's item, supplier or quantity is a
-    409 with the client's conflict message naming the draft; a
+    order — in ``draft``, ``sent`` or ``to approve`` state, alone
+    or merged — does not have exactly one line of the confirm's
+    item with its supplier and quantity is a 409 with the client's
+    conflict message naming the order and its state, as is a
+    preview or confirm with several such orders (naming their
+    names sorted); a
     resolution failure or any other Odoo error is
     a 502 naming which resolution failed — and, for a resolution
     failure, the code the client was called with and whether it was
@@ -476,6 +487,11 @@ def draft_po(
             except ValueError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=str(exc),
+                ) from None
+            except OdooDraftConflictError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
                     detail=str(exc),
                 ) from None
             except OdooError as exc:

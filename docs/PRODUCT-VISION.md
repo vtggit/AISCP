@@ -389,7 +389,7 @@ The plan only matters once it becomes purchase orders, and those orders only mat
 
   Days waiting count from the order date while awaiting approval, and days late from the earliest late line's expected date.
 - **In-flight supply.** The ERP's purchase-line feed shows an order only once it is approved (On Hold and Pending Approval orders are left out). Until then, a released order counts as on-order supply from the release audit, arriving in its plan month, so the plan never proposes it twice. From the order number's first appearance in the feed it counts from the feed alone.
-- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines), and an Overview card (counts and the oldest wait).
+- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines — when the read of Acumatica fails, the order's last stored read-back, or the order as it was sent when it was never read back, with the reason and the time of the newest read-back instead of an error), and an Overview card (counts and the oldest wait).
 - **Not in this stage.** Changing or cancelling an order already in the ERP, approving it on the ERP's behalf, and receiving goods all stay in the ERP.
 
 ## Order quantities (wedge capability 2; method defaults decided by Claude under delegation, 2026-10-26)

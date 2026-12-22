@@ -335,6 +335,7 @@ def insert_plan_release(
     outcome: str = "created",
     erp_status: str | None = None,
     erp_lines: list[dict] | None = None,
+    erp_checked_at: datetime | str | None = None,
     created_at: datetime | str | None = None,
     value: float | None = None,
     actor: str = "test",
@@ -346,9 +347,10 @@ def insert_plan_release(
     which rows it takes from the table.  ``erp_lines`` is the
     order's lines as the ERP last returned them — null until the
     readback stores them, whatever ``erp_status`` is — and
-    ``created_at`` the instant the release row was written, left to
-    the column's now() default without one.  ``value`` is the sum of
-    the lines' stored values when None.
+    ``erp_checked_at`` the instant that readback was stored, null
+    until then; ``created_at`` the instant the release row was
+    written, left to the column's now() default without one.
+    ``value`` is the sum of the lines' stored values when None.
     """
     if value is None:
         value = 0.0
@@ -386,6 +388,9 @@ def insert_plan_release(
         erp_status,
         json.dumps(erp_lines) if erp_lines is not None else None,
     ]
+    if erp_checked_at is not None:
+        columns.append("erp_checked_at")
+        values.append(erp_checked_at)
     if created_at is not None:
         columns.append("created_at")
         values.append(created_at)

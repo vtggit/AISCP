@@ -79,7 +79,7 @@ class PlannerDecisionPostgresRepository(DecisionReads):
         finally:
             conn.close()
 
-    def decision_summary(self) -> dict:
+    def decision_summary(self, without=()) -> dict:
         """Aggregate the current decision of every item-site in one query.
 
         The current decision of an item-site is its latest planner
@@ -87,6 +87,10 @@ class PlannerDecisionPostgresRepository(DecisionReads):
         aggregates those current decisions against the item_sites
         reorder points with a fixed number of queries whatever the
         number of item-sites.
+
+        ``without`` — a collection of (item_code, site_code) pairs —
+        leaves the decisions on those pairs out of every bucket;
+        ``()`` (the default) leaves every decision in.
 
         An accepted decision is applied when the item-site's current
         ``item_sites.reorder_point`` is not null and differs from the
@@ -105,6 +109,17 @@ class PlannerDecisionPostgresRepository(DecisionReads):
             "AND sites.reorder_point IS NOT NULL "
             "AND ABS(sites.reorder_point - latest.recommended_reorder_point_units) <= 1"
         )
+        where = ""
+        params: list = []
+        if without:
+            params = [
+                [item_code for item_code, _ in without],
+                [site_code for _, site_code in without],
+            ]
+            where = (
+                " WHERE (latest.item_code, latest.site_code) NOT IN "
+                "(SELECT * FROM UNNEST(%s::text[], %s::text[]))"
+            )
         with get_cursor() as cur:
             cur.execute(
                 "WITH latest AS ("
@@ -143,7 +158,8 @@ class PlannerDecisionPostgresRepository(DecisionReads):
                 "FROM latest "
                 "LEFT JOIN item_sites AS sites "
                 "  ON sites.item_code = latest.item_code "
-                " AND sites.site_code = latest.site_code",
+                " AND sites.site_code = latest.site_code" + where,
+                params,
             )
             row = cur.fetchone()
         return dict(row)

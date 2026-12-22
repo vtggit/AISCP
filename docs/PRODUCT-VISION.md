@@ -216,6 +216,10 @@ below is an instance setting with this value, not a constant buried in code.
 - **Effect.** Stock position = on hand + the counted open supply; P(stockout) and expected
   units short use the position instead of on hand alone. Each row names the counted supply
   (units and the latest promised date) instead of "open purchase orders not included".
+- **Run-out date (decided by Claude under delegation, 2026-12-18).** An order extends the
+  run-out date only when it arrives in time; a line expected later comes too late, and an
+  overdue line counts once it is received; Expedite lists a line as "after stockout"
+  against that date, so a line that earlier arrivals already cover is not chased.
 - **Evidence.** On the reference ERP's demo data all 20 open purchase lines are service lines
   or a 2015 blanket order, so the at-risk list is unchanged there (30 at risk, 10 likely). The
   rules exist for a live ERP, where open replenishment orders are routine and a list that
@@ -270,7 +274,7 @@ Planner decisions on reorder-point drift (above) gave AIERP a memory for one lis
     - `dispose`: scrap or sell it. AIERP records the intent, and carries out only `stop_replenishing`, through the parameter write-back (AIERP-D-231); any write-down belongs to finance, inside the accounting boundary above.
   - `dismissed` requires a reason, for example seasonal stock or strategic spares.
   - `snoozed` lasts at most 90 days.
-  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
+  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. An accepted `stop_replenishing` counts as applied as soon as the ERP no longer buys the item: its reorder point and max are 0 or not set, and nothing is on order (decided by Claude under delegation, 2026-12-18). The stock that is left can keep the item-site on the list for years. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
 - **Stockout risk.** One decision per item-site listed as at risk.
   - `accepted` names an action:
     - `expedite`: speed up an open order;
@@ -335,6 +339,7 @@ The replenishment wedge reads the past: twelve 30-day buckets, their average and
   - On `forecast`, the daily demand is the effective forecast (override, else statistical) over the lead-time window, and the demand variability is the forecast's backtest error rather than the historical spread.
     - The lead-time window is the first whole days of the lead time after the as-of date (the lead time rounded up, at least 1 day and at most 360). Each day takes one day's share of its forecast period's effective quantity, and the daily demand is the window's total divided by its days (delegated decision, 2026-10-13).
     - The backtest error becomes a daily standard deviation as 1.2533 times the mean absolute error, divided by the square root of 30. For errors that are roughly normal the standard deviation is 1.2533 times the mean absolute error, and the error is measured per 30-day period, as the historical spread is. A forecast with no backtest uses the historical spread and says so (delegated decision, 2026-10-13).
+    - The standard deviation is built from the backtest's unseen error, not the winner's own: on each of the 6 backtest periods the error of the method that had the lowest total error on the other five periods counts (a tie goes to the earlier method in the tie-break order), and the unseen mean absolute error is the mean of the six. The winner's own error was 11 to 22 percent too low, while the error on unseen periods lay between 1 percent below the truth and 7 percent above it (decided by Claude under delegation, 2026-12-18).
   - The default stays `history`: a reorder point that moves because the method changed, without anyone deciding so, would break the trust the wedge depends on. An admin switches the basis after reviewing realised accuracy.
   - Whichever basis is active, each recommendation shows what the other basis would give.
   - Intermittent and lumpy items are not recommended by this formula. Their `sba` forecast is shown, and the section "Intermittent and lumpy demand" below covers how they get a reorder point.
@@ -390,7 +395,7 @@ The plan only matters once it becomes purchase orders, and those orders only mat
 
   Days waiting count from the order date while awaiting approval, and days late from the earliest late line's expected date.
 - **In-flight supply.** The ERP's purchase-line feed shows an order only once it is approved (On Hold and Pending Approval orders are left out). Until then, a released order counts as on-order supply from the release audit, arriving in its plan month, so the plan never proposes it twice. From the order number's first appearance in the feed it counts from the feed alone.
-- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines), and an Overview card (counts and the oldest wait).
+- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines — when the read of Acumatica fails, the order's last stored read-back, or the order as it was sent when it was never read back, with the reason and the time of the newest read-back instead of an error), and an Overview card (counts and the oldest wait).
 - **Not in this stage.** Changing or cancelling an order already in the ERP, approving it on the ERP's behalf, and receiving goods all stay in the ERP.
 
 ## Order quantities (wedge capability 2; method defaults decided by Claude under delegation, 2026-10-26)
@@ -536,7 +541,7 @@ item-site. It covers BOTH ERPs (operator decision): Acumatica and Odoo.
   Pushes of an accepted reorder-point decision and of DDMRP buffer levels are counted apart. AIERP
   keeps no history of the ERP's values between syncs, so a value changed and changed back between
   two syncs counts as unchanged.
-- **A buffered item-site is DDMRP-managed** (decided by Claude under delegation, 2026-11-23). A designated item-site whose buffer zones can be computed (its zone row's status is ok) is written from its buffer: the top of yellow as the reorder point and the top of green as the max. Its accepted reorder-point decision is never listed or written, whether or not the buffer's levels are already in the ERP, so the two pushes never undo each other. A designated item-site whose zones cannot be computed keeps its decision push.
+- **A buffered item-site is DDMRP-managed** (decided by Claude under delegation, 2026-11-23). A designated item-site whose buffer zones can be computed (its zone row's status is ok) is written from its buffer: the top of yellow as the reorder point and the top of green as the max. Nobody is asked for its reorder point: the reorder-point list has no row for it, and an earlier decision on it counts neither as applied nor as still outstanding. Its accepted reorder-point decision is never listed or written, whether or not the buffer's levels are already in the ERP, so the two pushes never undo each other. A designated item-site whose zones cannot be computed keeps its row, as it keeps its decision push.
 - **Stop replenishing is carried out in the ERP** (decided by Claude under delegation, 2026-11-23). For an item-site whose current excess decision is accepted with the action `stop_replenishing`, while the item-site is on the dead-and-excess list, the parameter write-back proposes a reorder point of 0 and a max of 0 in the ERP that owns it, so the ERP's own replenishment raises no more orders. An admin confirms each push, as for every parameter push (AIERP-D-2). The push is outstanding while the ERP's reorder point or max is above 0: an item-site whose values are 0 or not set has nothing to stop. While the decision stands and the item-site is listed, this push replaces the item-site's reorder-point and buffer pushes, so neither undoes it; once the item-site leaves the list, or a later decision replaces this one, they return. Open orders are not cancelled (AIERP-D-101). The actions `reduce` and `dispose` change nothing in the ERP here: a transfer is released from the transfer suggestions, and scrapping, selling, returns and any write-down stay in the ERP and finance (AIERP-D-50). Each push records what it carried out (an accepted reorder-point decision, buffer levels, or a stop), and the record of pushes counts the three apart; a stop push is unchanged while the ERP holds 0 and 0.
 - **Slices:** #714–#719, then the planner screen.
 
@@ -589,8 +594,13 @@ for the item-sites a planner chooses to buffer.
   works first.
 - **Recalculation and ERP fit.**
   - **Dynamic buffers:** zones recompute on every read from the rolling ADU, so they follow
-    demand after each daily sync. Planned adjustment factors (seasonal or promotional ramps) are a
-    later slice.
+    demand after each daily sync.
+  - **Planned adjustment factors:** a stored adjustment (a seasonal or promotional ramp) lifts
+    the days of the buffer's coming lead time it covers, and the factor the buffer's ADU is
+    scaled by is the average of that window: the day after the as-of date first, one day per
+    lead-time day, a part of a day counting as a day, at least one — no lead time, one day —
+    each day the item-site's own adjustment covering it, else the all-buffer one, else the
+    ADU standing unchanged.
   - **ERP fit:** a min/max ERP cannot hold the zones directly. The documented approximation is
     top of yellow as the reorder point and top of green as the max. That is pushed through the
     parameter write-back, which is a later slice, and only for designated item-sites.
@@ -745,6 +755,7 @@ A domain review of the planning methods (2026-11-24) judged the simplifications 
 
 - **Demand variability.** It is the standard deviation of 30-day buckets over 12 equally weighted months, divided by √30. Trend and seasonality count as variability, so on the history basis a trending or seasonal item gets more safety stock.
 - **Demand classification.** ADI and CV² are computed on monthly buckets, not on individual demands.
+- **Forecast error.** The forecast basis' variability rests on 6 backtest periods, so it differs from one item-site to the next by chance. With a yearly season it was 10 to 14 percent too high on made-up demand with two to three years of history, and 14 percent too low with one year.
 - **Lead time.** It is pooled per item across suppliers and sites, with only the upper 3 × IQR fence applied. A main-supplier option exists.
 - **The reorder point.** It follows a continuous-review policy, so no review period is added. The position is on hand plus on order, with nothing deducted for backorders or allocations.
 - **Intermittent items.** The empirical reorder point is a quantile of overlapping sums of demand over one lead time. It ignores lead-time variance, and a long lead time leaves few independent spans.
@@ -756,8 +767,6 @@ A domain review of the planning methods (2026-11-24) judged the simplifications 
   - the variability category comes from the monthly CV.
 - **Currency.** Amounts are never converted. A currency mismatch raises a high-severity exception instead of being summed.
 - **S&OP and the projection.** Units are summed across unlike items per site, so one item's surplus can mask another's shortage. Intermittent items are left out.
-
-One known error is not fixed yet. On the forecast basis, demand variability is 1.2533 × the MAE ÷ √30, where the MAE is the lowest of 12 candidate methods on the same 6 backtest points. Picking the best of 12 on so few points makes the error look smaller than it is, so safety stock is understated. The forecast basis is off by default (`replenishment.demand_basis` is `history`).
 
 ## Comparative-research method (when no decision exists)
 

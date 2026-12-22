@@ -86,7 +86,7 @@ RESULT_KEYS = {
     "arithmetic",
     "backtest",
 }
-BACKTEST_KEYS = {"mae", "baseline_mae", "wape", "bias"}
+BACKTEST_KEYS = {"mae", "unseen_mae", "baseline_mae", "wape", "bias"}
 
 
 def test_issue308_freeform():

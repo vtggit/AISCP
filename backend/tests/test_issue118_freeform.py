@@ -365,7 +365,7 @@ def test_issue118_freeform(client, monkeypatch, user_token):
         assert response.status_code == 200
         assert response.headers["content-type"] == "application/json"
         body = response.json()
-        assert body["@odata.context"] == f"$metadata#{set_name}"
+        assert body["@odata.context"] == f"http://testserver/odata/$metadata#{set_name}"
         assert "@odata.nextLink" not in body
         rows = body["value"]
         assert [(row["item_code"], row["site_code"]) for row in rows] == (
@@ -519,7 +519,7 @@ def test_issue118_freeform(client, monkeypatch, user_token):
         )
         assert response.status_code == 200
         assert response.json() == {
-            "@odata.context": f"$metadata#{set_name}",
+            "@odata.context": f"http://testserver/odata/$metadata#{set_name}",
             "value": default_rows[set_name],
         }
 
@@ -573,7 +573,7 @@ def test_issue118_freeform(client, monkeypatch, user_token):
     )
     assert response.status_code == 200
     assert response.json() == {
-        "@odata.context": "$metadata#Stockout",
+        "@odata.context": "http://testserver/odata/$metadata#Stockout",
         "value": [],
     }
     # Leading zeros carry no weight: the same value spelled with zero
@@ -603,7 +603,7 @@ def test_issue118_freeform(client, monkeypatch, user_token):
     assert padded_skip.status_code == 200
     assert padded_skip.status_code != 422
     assert padded_skip.json() == {
-        "@odata.context": "$metadata#Drift",
+        "@odata.context": "http://testserver/odata/$metadata#Drift",
         "value": default_rows["Drift"],
     }
     padded_skip_one = client.get("/odata/Drift", params={"$skip": "001"}, headers=good)

@@ -2,18 +2,21 @@
 
 The module holds one seeder per table a proof seeds —
 ``item_sites``, ``planner_decisions``, ``demand_events``,
-``lead_time_observations``, ``on_hand``, ``plan_releases`` and
-``transfer_releases`` — and
-``delete_seeded`` / ``delete_release_rows``, which remove a proof's
-rows again.  Each seeder writes through the caller's open cursor, its
-first argument, and does not commit: the caller owns the transaction
-and commits when its seeding is done.
+``ddmrp_buffers``, ``lead_time_observations``, ``on_hand``,
+``open_purchase_lines``, ``suppliers``, ``plan_releases`` and
+``transfer_releases`` — and ``delete_seeded`` /
+``delete_release_rows``, which remove a proof's rows again.  Each
+seeder writes through the caller's open cursor, its first argument,
+and does not commit: the caller owns the transaction and commits when
+its seeding is done.
 
 Every seeder takes the proof's ``tag`` keyword-only, with no default,
 and stamps it into each row's id — and into the row's ``business_key``
-where the table has one.  The tag is how a proof keeps its rows apart
-from every other test's: it locates them, and ``delete_seeded`` deletes
-exactly the rows carrying it, from all five tables.
+where the table has one — and, for the one table that has neither
+(``ddmrp_buffers``), into the row's ``designated_by``.  The tag is how
+a proof keeps its rows apart from every other test's: it locates them,
+and ``delete_seeded`` deletes exactly the rows carrying it, from all
+eight tables.
 The release seeders take the proof's ``origin`` keyword-only the same
 way and stamp it into the row's origin column — the release tables'
 ids are identity columns a seeder cannot stamp — and
@@ -30,13 +33,18 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
 # The tables the seeders write, and the id prefix each seeder stamps
-# into its rows, in the order ``delete_seeded`` works through them.
+# into its rows (the column it stamps, ``id`` except for
+# ``ddmrp_buffers``, whose rows have no id), in the order
+# ``delete_seeded`` works through them.
 _SEEDER_TABLES = (
-    ("item_sites", "id-is-"),
-    ("planner_decisions", "id-pd-"),
-    ("demand_events", "id-de-"),
-    ("lead_time_observations", "id-lt-"),
-    ("on_hand", "id-oh-"),
+    ("item_sites", "id-is-", "id"),
+    ("planner_decisions", "id-pd-", "id"),
+    ("demand_events", "id-de-", "id"),
+    ("ddmrp_buffers", "id-buf-", "designated_by"),
+    ("lead_time_observations", "id-lt-", "id"),
+    ("on_hand", "id-oh-", "id"),
+    ("open_purchase_lines", "id-ol-", "id"),
+    ("suppliers", "id-sup-", "id"),
 )
 
 
@@ -144,6 +152,37 @@ def insert_planner_decision(
     return row_id
 
 
+def insert_ddmrp_buffer(
+    cur,
+    item_code: str,
+    site_code: str,
+    *,
+    tag: str,
+    designated_by: str | None = None,
+    designated_by_name: str | None = None,
+    note: str | None = None,
+) -> tuple[str, str]:
+    """Store one ddmrp_buffers designation stamped with the tag and
+    return its (item_code, site_code) key.
+
+    The table keys on the pair and has no id or business_key to
+    stamp, so the tag goes into ``designated_by`` (a seeder subject,
+    never a token) — ``delete_seeded`` removes the row by it.
+    """
+    cur.execute(
+        "INSERT INTO ddmrp_buffers (item_code, site_code, designated_by, "
+        "designated_by_name, note) VALUES (%s, %s, %s, %s, %s)",
+        (
+            item_code,
+            site_code,
+            designated_by or f"id-buf-{tag}",
+            designated_by_name,
+            note,
+        ),
+    )
+    return item_code, site_code
+
+
 def insert_demand_events(
     cur,
     item_code: str,
@@ -240,14 +279,81 @@ def insert_on_hand(
     return row_id
 
 
+def insert_open_purchase_line(
+    cur,
+    item_code: str,
+    site_code: str,
+    business_key: str,
+    *,
+    tag: str,
+    supplier_code: str | None = None,
+    order_type: str = "po",
+    open_units: float,
+    promised_on: date | None = None,
+    ordered_on: date | None = None,
+    as_of: datetime,
+    source_system: str = "test",
+) -> str:
+    """Store one open_purchase_lines row stamped with the tag and
+    return its id.
+
+    The id is stamped from the row's ``business_key`` — the table's
+    own unique column — so a proof's lines stay apart by the tag
+    alone.
+    """
+    row_id = f"id-ol-{tag}-{business_key}"
+    cur.execute(
+        "INSERT INTO open_purchase_lines (id, business_key, item_code, "
+        "site_code, supplier_code, order_type, open_units, promised_on, "
+        "ordered_on, as_of, source_system) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            row_id,
+            business_key,
+            item_code,
+            site_code,
+            supplier_code,
+            order_type,
+            open_units,
+            promised_on,
+            ordered_on,
+            as_of,
+            source_system,
+        ),
+    )
+    return row_id
+
+
+def insert_supplier(
+    cur,
+    supplier_code: str,
+    *,
+    tag: str,
+    vendor_code: str | None = None,
+    name: str | None = None,
+    status: str | None = None,
+    source_system: str = "test",
+) -> str:
+    """Store one suppliers row stamped with the tag and return its
+    id.  ``name`` is null for a supplier the read model holds
+    without one."""
+    row_id = f"id-sup-{tag}-{supplier_code}"
+    cur.execute(
+        "INSERT INTO suppliers (id, supplier_code, vendor_code, name, "
+        "status, source_system) VALUES (%s, %s, %s, %s, %s, %s)",
+        (row_id, supplier_code, vendor_code, name, status, source_system),
+    )
+    return row_id
+
+
 def delete_seeded(cur, *, tag: str) -> int:
-    """Delete the rows the seeders stamped with ``tag`` — from all five
-    tables — and return the number of rows deleted."""
+    """Delete the rows the seeders stamped with ``tag`` — from all
+    eight tables — and return the number of rows deleted."""
     escaped = tag.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     deleted = 0
-    for table, prefix in _SEEDER_TABLES:
+    for table, prefix, column in _SEEDER_TABLES:
         cur.execute(
-            "DELETE FROM " + table + " WHERE id LIKE %s ESCAPE '\\'",
+            "DELETE FROM " + table + " WHERE " + column + " LIKE %s ESCAPE '\\'",
             (f"{prefix}{escaped}-%",),
         )
         deleted += cur.rowcount
@@ -265,6 +371,9 @@ def insert_plan_release(
     order_nbr: str | None = None,
     outcome: str = "created",
     erp_status: str | None = None,
+    erp_lines: list[dict] | None = None,
+    erp_checked_at: datetime | str | None = None,
+    created_at: datetime | str | None = None,
     value: float | None = None,
     actor: str = "test",
 ) -> None:
@@ -272,8 +381,13 @@ def insert_plan_release(
 
     ``order_nbr`` is null without one and ``erp_status`` until the
     ERP reads the order back: the read the row answers to decides
-    which rows it takes from the table.  ``value`` is the sum of the
-    lines' stored values when None.
+    which rows it takes from the table.  ``erp_lines`` is the
+    order's lines as the ERP last returned them — null until the
+    readback stores them, whatever ``erp_status`` is — and
+    ``erp_checked_at`` the instant that readback was stored, null
+    until then; ``created_at`` the instant the release row was
+    written, left to the column's now() default without one.
+    ``value`` is the sum of the lines' stored values when None.
     """
     if value is None:
         value = 0.0
@@ -283,23 +397,44 @@ def insert_plan_release(
                 line_value, (int, float)
             ):
                 value += float(line_value)
+    columns = [
+        "month",
+        "site_code",
+        "supplier_code",
+        "origin",
+        "order_nbr",
+        "outcome",
+        "line_count",
+        "value",
+        "lines",
+        "actor",
+        "erp_status",
+        "erp_lines",
+    ]
+    values = [
+        month,
+        site_code,
+        supplier_code,
+        origin,
+        order_nbr,
+        outcome,
+        len(lines),
+        value,
+        json.dumps(lines),
+        actor,
+        erp_status,
+        json.dumps(erp_lines) if erp_lines is not None else None,
+    ]
+    if erp_checked_at is not None:
+        columns.append("erp_checked_at")
+        values.append(erp_checked_at)
+    if created_at is not None:
+        columns.append("created_at")
+        values.append(created_at)
     cur.execute(
-        "INSERT INTO plan_releases (month, site_code, supplier_code, "
-        "origin, order_nbr, outcome, line_count, value, lines, actor, "
-        "erp_status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            month,
-            site_code,
-            supplier_code,
-            origin,
-            order_nbr,
-            outcome,
-            len(lines),
-            value,
-            json.dumps(lines),
-            actor,
-            erp_status,
-        ),
+        "INSERT INTO plan_releases (" + ", ".join(columns) + ") "
+        "VALUES (" + ", ".join(["%s"] * len(columns)) + ")",
+        values,
     )
 
 

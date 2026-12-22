@@ -44,6 +44,7 @@ import pytest
 import app.sync.odoo as odoo_sync
 from app.feed.odoo_client import OdooClient, OdooError
 from app.sync.odoo import run_sync
+from tests.odoo_names import fields_get_result
 
 AS_OF = "2026-10-15T08:00:00Z"
 DATETIME_AS_OF = datetime(2026, 10, 15, 8, 0, 0, tzinfo=UTC)
@@ -268,6 +269,23 @@ def _odoo_server(records_by_model):
         service = body["params"]["service"]
         method = body["params"]["method"]
         args = body["params"]["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                content=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": fields_get_result(args[3]),
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}]
             result = 9

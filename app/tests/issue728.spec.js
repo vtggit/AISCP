@@ -31,8 +31,9 @@
 // ([data-testid="writeback-push"]) is disabled until at least one row
 // is selected, and pressing it does not write — it opens the inline
 // confirm panel ([data-testid="writeback-confirm-panel"]) reading
-// "Write <n> reorder point(s) into the ERP? This changes the ERP's
-// planning parameters.". Cancel closes it and sends nothing; Confirm
+// "Write the reorder point and max of <n> item-site(s) into the ERP?
+// This changes the ERP's planning parameters.". Cancel closes it and
+// sends nothing; Confirm
 // ([data-testid="writeback-confirm"], disabled while the request is
 // out) sends ONE POST /api/parameter-writeback/confirm with the
 // selected pairs. The result list
@@ -600,7 +601,7 @@ test('issue728 freeform', async ({ page }) => {
     localDateTime('2026-10-28T14:30:00Z'),
   );
   await expect(histRow.locator('td').nth(1)).toHaveText('OLDITEM / WHOLESALE · Acumatica');
-  await expect(histRow.locator('td').nth(2)).toHaveText('12 → —');
+  await expect(histRow.locator('td').nth(2)).toHaveText('12 → 16 asked for');
   await expect(histRow.locator('td').nth(3)).toHaveText('Failed');
   await expect(histRow.locator('td').nth(4)).toHaveText('Admin User');
   await expect(histRow.locator('td').nth(5)).toHaveText('writer_error');
@@ -623,7 +624,7 @@ test('issue728 freeform', async ({ page }) => {
   await pushBtn.click();
   await expect(confirmPanel).toBeVisible();
   await expect(confirmMsg).toHaveText(
-    "Write 2 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 2 item-sites into the ERP? This changes the ERP's planning parameters.",
   );
   expect(ctrl.confirmBodies).toEqual([]);
 
@@ -789,7 +790,7 @@ test('issue728 freeform', async ({ page }) => {
   await expect(pushBtn).toBeEnabled();
   await pushBtn.click();
   await expect(confirmMsg).toHaveText(
-    "Write 1 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 1 item-site into the ERP? This changes the ERP's planning parameters.",
   );
   await confirmBtn.click();
   await expect.poll(() => ctrl.confirmBodies.length).toBe(4);

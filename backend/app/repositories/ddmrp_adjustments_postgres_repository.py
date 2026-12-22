@@ -8,8 +8,10 @@ the windows of one scope disjoint — its store takes a transactional
 advisory lock on the scope, and the overlap check and the insert
 hold one transaction (an overlapping window of the same scope
 answers 409), so a scope holds at most one row whose window contains
-a given date, and the zone rows read exactly one active factor per
-scope per as-of date.
+a given date, and the zone rows read once per call the rows whose
+window ends after the as-of date — the only rows that can cover a
+day of a coming lead-time window — and take each day's factor from
+the row covering it.
 
 created_by stores the token subject and created_by_name the
 caller's display name (null when the caller has none), the way
@@ -80,15 +82,15 @@ class DdmrpAdjustmentPostgresRepository:
             )
             return [dict(row) for row in cur.fetchall()]
 
-    def list_active_on(self, day: date) -> list[dict]:
-        """Every stored adjustment whose window contains ``day``
-        (start_on and end_on inclusive), newest start first."""
+    def list_ending_after(self, day: date) -> list[dict]:
+        """Every stored adjustment whose window ends after ``day``
+        (end_on strictly after ``day``), newest start first."""
         with get_cursor() as cur:
             cur.execute(
                 "SELECT * FROM ddmrp_adjustments "
-                "WHERE start_on <= %s AND end_on >= %s "
+                "WHERE end_on > %s "
                 "ORDER BY start_on DESC, end_on DESC",
-                (day, day),
+                (day,),
             )
             return [dict(row) for row in cur.fetchall()]
 

@@ -1,11 +1,14 @@
 """The rows of the exceptions triage list.
 
 The kind order and the title of every kind, the ``ExceptionProposal``
-and ``ExceptionRow`` models the sources build and the two date
-readings the sources apply: ``as_date`` (a source as-of value as a
-date, else None) and ``aware_utc`` (a row timestamp as an aware UTC
-datetime, else None).  ``app.api.exceptions`` gathers the rows and
-answers them.
+and ``ExceptionRow`` models the sources build (the proposal carries
+the record that already answers the row — the item-site's stockout
+decision, or, for a failed release, transfer or push, the first
+later success of the same audit), and the two date readings the
+sources apply: ``as_date`` (a source as-of value as a date, else
+None) and ``aware_utc`` (a row timestamp as an aware UTC datetime,
+else None).  ``app.api.exceptions`` gathers the rows and answers
+them.
 """
 
 from datetime import UTC, date, datetime
@@ -78,19 +81,25 @@ TITLES = {
 
 
 class ExceptionProposal(BaseModel):
-    """The stockout decision that already chose the row's remedy.
+    """The record that already answers the row.
 
-    The item-site's current decision of the ``stockout_decisions``
-    read model that answers the row: ``record_kind`` is
-    ``stockout_decision``, the only record kind of this slice,
-    ``record_id`` the decision's id, ``decision`` and ``action`` the
-    decision's own (``action`` null when it has none), ``recorded_at``
-    its ``decided_at`` in UTC, ``recorded_by_name`` its
-    ``decided_by_name`` (null when it has none) and ``reason`` the
-    one line of text for why the decision answers the row.
+    ``record_kind`` is the answering record's kind:
+    ``stockout_decision``, the item-site's current decision of the
+    ``stockout_decisions`` read model; ``plan_release``,
+    ``transfer_release`` and ``parameter_writeback``, the later row
+    of the release, transfer or push audit that reached the ERP and
+    answered the row's failed one.  ``record_id`` is the record's id
+    as text, ``decision`` the record's decision or outcome,
+    ``action`` the decision's own (null when the record has none),
+    ``recorded_at`` the record's time in UTC, ``recorded_by_name``
+    who recorded it (a release's record holds only an account, so
+    its name is null) and ``reason`` the one line of text for why
+    the record answers the row.
     """
 
-    record_kind: Literal["stockout_decision"]
+    record_kind: Literal[
+        "stockout_decision", "plan_release", "transfer_release", "parameter_writeback"
+    ]
     record_id: str
     decision: str
     action: str | None = None
@@ -132,18 +141,31 @@ class ExceptionRow(BaseModel):
     # validator below and kept as private state, so it is part of
     # neither the model's fields nor its schema, let alone the answer.
     _include_proposal: bool = PrivateAttr(default=False)
+    # The ranked stockout row's chance of a stockout, read off the
+    # row's dict (a key the validation ignores) by the validator
+    # below and kept as private state, so it is part of neither the
+    # model's fields nor its schema, let alone the answer.  Only the
+    # stockout rows carry one.
+    _p_stockout: float | None = PrivateAttr(default=None)
 
     @model_validator(mode="wrap")
     def _remember_include_proposal(cls, value, handler):
-        """Remember the route's include_proposal parameter from the
-        answered row's dict, so the serializer can drop the proposal
-        key while it is false."""
+        """Remember the route's include_proposal parameter and the
+        ranked stockout row's chance of a stockout from the row's
+        dict, so the serializer can drop the proposal key while it
+        is false and a dismissal can be judged against the chance."""
         if isinstance(value, dict):
             include_proposal = value.get("include_proposal", False)
+            p_stockout = value.get("p_stockout", value.get("_p_stockout"))
         else:
             include_proposal = getattr(value, "_include_proposal", False)
+            p_stockout = getattr(value, "_p_stockout", None)
         row = handler(value)
         row._include_proposal = bool(include_proposal)
+        try:
+            row._p_stockout = None if p_stockout is None else float(p_stockout)
+        except (TypeError, ValueError):
+            row._p_stockout = None
         return row
 
     @model_serializer(mode="wrap")

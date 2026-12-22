@@ -302,6 +302,18 @@
   color: var(--color-ink-2);
 }
 
+/* The Promised cell's expected note: rendered only when the
+   promise is the ERP default (promise_is_default exactly true)
+   and the answer carries a non-empty expected_on — "expected
+   <date>" on its own line beneath the promised date, in the
+   secondary ink token at 12px. A block of its own; the cell's
+   nowrap keeps the date on one line. */
+.ex-promised-expected {
+  display: block;
+  color: var(--color-ink-2);
+  font-size: 12px;
+}
+
 /* The on-time rate follows the supplier code: the secondary ink by
    default, the risk colour tokens below the risk rate. */
 .ex-supplier-rate {

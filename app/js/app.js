@@ -81,15 +81,19 @@
   };
   var DEFAULT_VIEW = 'overview';
 
-  function viewFromHash() {
+  function viewFromHashString(hash) {
     // The hash may carry a query string (e.g. #/queue?kind=excess&item=...):
     // the view is the part before the "?".
-    var base = (global.location.hash || '').split('?')[0];
+    var base = (hash || '').split('?')[0];
     var match = /^#\/([a-z0-9]+)$/.exec(base);
-    if (match && VIEWS[match[1]]) {
+    if (match && Object.prototype.hasOwnProperty.call(VIEWS, match[1])) {
       return match[1];
     }
     return null;
+  }
+
+  function viewFromHash() {
+    return viewFromHashString(global.location.hash);
   }
 
   function currentViewHash() {
@@ -303,6 +307,7 @@
     appObserver.observe(appEl, { attributes: true, attributeFilter: ['hidden'] });
 
     document.getElementById('signout-button').addEventListener('click', function () {
+      global.Shared.forgetPlaces();
       if (global.Overview) {
         global.Overview.reset();
       }
@@ -379,32 +384,68 @@
       global.Auth.startSignIn(reason);
     });
 
-    // Record the default view in the URL hash on a fresh load (a token
-    // hash, #access_token=..., is left alone for Auth to consume).
-    if (!global.location.hash) {
-      global.history.replaceState(null, '', currentViewHash());
+    // On a load without a hash, put the return address the sign-in
+    // stored back into the URL before the first screen loads — the
+    // default screen's when there is none — so a way back does not
+    // open the Overview first. A token hash, #access_token=..., is
+    // left alone for Auth to consume. A load that is the way back
+    // from the provider (a `code` in the address) is the exception:
+    // Auth restores the return address only after the state matches
+    // and the code exchange succeeds, so the first screen waits for
+    // Auth.bootstrap() instead of opening the Overview first.
+    var initialHash = global.location.hash || '';
+    var deferView = false;
+    try {
+      deferView =
+        !initialHash && new URLSearchParams(global.location.search || '').has('code');
+    } catch (error) {
+      deferView = false;
+    }
+    if (!initialHash && !deferView) {
+      var restored = null;
+      if (global.Auth && typeof global.Auth.takeReturnAddress === 'function') {
+        try {
+          restored = global.Auth.takeReturnAddress();
+        } catch (error) {
+          restored = null;
+        }
+      }
+      initialHash = restored || currentViewHash();
+      global.history.replaceState(null, '', initialHash);
     }
 
     // Show the view named by the hash before the sign-in state resolves,
     // so the shell is already correct the moment it becomes visible.
-    var initialView = viewFromHash() || DEFAULT_VIEW;
-    setView(initialView);
+    if (deferView) {
+      var showDeferredView = function () {
+        if (!global.location.hash) {
+          global.history.replaceState(null, '', currentViewHash());
+        }
+        setView(viewFromHash() || DEFAULT_VIEW);
+      };
+      Promise.resolve(global.Auth.bootstrap()).then(showDeferredView, showDeferredView);
+    } else {
+      var initialView = viewFromHash() || DEFAULT_VIEW;
+      setView(initialView);
 
-    global.Auth.bootstrap();
+      global.Auth.bootstrap();
 
-    // Auth.bootstrap() runs synchronously up to its first await and
-    // rewrites any non-route hash (a token fragment or anything else) to
-    // #/overview. When it does that to a hash we have already resolved to
-    // a view, the URL drifts from the view the shell is showing and the
-    // next nav click can go nowhere: put the hash back so the URL and
-    // the view stay one source of truth.
-    if (initialView !== DEFAULT_VIEW && viewFromHash() !== initialView) {
-      global.history.replaceState(null, '', '#/' + initialView);
+      // Auth.bootstrap() runs synchronously up to its first await and
+      // rewrites any non-route hash (a token fragment or anything else) to
+      // #/overview. When it does that to a hash we have already resolved to
+      // a view, the URL drifts from the view the shell is showing and the
+      // next nav click can go nowhere: put the hash back so the URL and
+      // the view stay one source of truth.
+      // Put the whole address back, query and all, for every screen.
+      if (viewFromHashString(initialHash) && global.location.hash !== initialHash) {
+        global.history.replaceState(null, '', initialHash);
+      }
     }
   }
 
   global.App = {
     init: init,
+    setView: setView,
     currentViewHash: currentViewHash,
     VIEWS: VIEWS,
     DEFAULT_VIEW: DEFAULT_VIEW,

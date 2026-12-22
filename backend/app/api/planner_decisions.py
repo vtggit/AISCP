@@ -25,6 +25,7 @@ from app.api.validation import require_storable_subject
 from app.auth.authorization import require_any_authenticated_user, require_role
 from app.auth.display_name import display_name
 from app.auth.models import AuthUser
+from app.ddmrp.zone_rows import buffer_managed_pairs
 from app.recommend.drift import drift_ranked
 from app.repositories.planner_decisions_postgres_repository import (
     PlannerDecisionPostgresRepository,
@@ -195,6 +196,12 @@ def decision_summary() -> dict:
     answers with ``accepted``, ``applied``, ``outstanding``,
     ``dismissed`` and ``snoozed`` buckets.
 
+    The decisions on the item-sites the buffers manage (``app.ddmrp.
+    zone_rows.buffer_managed_pairs()`` — the designated item-sites
+    whose zone row has the status "ok") are left out of every bucket:
+    an earlier decision on one counts neither as applied nor as
+    still outstanding.
+
     An accepted decision is applied when the item-site's current
     ``item_sites.reorder_point`` is not null and differs from the
     decision's ``recommended_reorder_point_units`` by at most 1; every
@@ -205,7 +212,7 @@ def decision_summary() -> dict:
     snapshotted money at stake and ``without_money`` counts the
     decisions whose snapshot is null.
     """
-    row = _repo.decision_summary()
+    row = _repo.decision_summary(without=buffer_managed_pairs())
     return {
         "accepted": {
             "count": row["accepted_count"],

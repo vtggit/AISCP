@@ -1376,22 +1376,25 @@ input {
   flex-direction: column;
 }
 
-/* Sticky column header and rows (at least 52px tall, each a button) */
+/* Sticky column header and rows (at least 52px tall, each a button):
+   each is a grid of its own over one fixed template, so no column
+   takes its width from what stands in it. --space-2 above and below
+   the text, --space-4 at the sides, head and rows alike. */
 
 .q-row-head,
 .q-row {
   display: grid;
   grid-template-columns:
-    var(--target-min)
-    minmax(0, 1.8fr)
-    minmax(0, 1.6fr)
-    minmax(0, 1fr)
-    minmax(120px, max-content);
+    2.25rem
+    minmax(0, 2fr)
+    minmax(0, 1.25fr)
+    minmax(6.5rem, 0.95fr)
+    6.75rem;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   min-height: var(--row-min);
-  padding: 0 var(--space-5);
+  padding: var(--space-2) var(--space-4);
 }
 
 .q-row-head {
@@ -1438,7 +1441,7 @@ input {
    user-select is off, so it is not selectable either. */
 .q-group {
   width: 100%;
-  padding: var(--space-2) var(--space-5);
+  padding: 0 var(--space-4);
   background: var(--color-surface-head);
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink-3);
@@ -1454,19 +1457,29 @@ input {
   font-style: italic;
 }
 
+/* The cell's first line: the "CODE · SITE" text and the row's ERP
+   tag in one flex row that wraps — the tag stands beside the codes
+   while both fit, and drops beneath them when they do not. A long
+   code takes a second line here, never cut. */
+.q-item-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .q-item-site {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
 
-/* The item/site cell: the "CODE · SITE" line and, when the API
-   lists an item_description for the row, the free-form description
-   on its own line beneath it (secondary ink colour token). A flex
-   column inside the row's unchanged grid — not a new grid column;
-   a long description wraps and never widens the list. */
+/* The item/site cell: a flex column — its first line, the
+   .q-item-line above, and, when the API lists an item_description
+   for the row, the free-form description on its second line
+   (secondary ink colour token). Not a new grid column; long codes
+   and descriptions wrap and never widen the list. */
 .q-item-cell {
   display: flex;
   flex-direction: column;
@@ -1484,21 +1497,31 @@ input {
 
 .q-figure {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-family: var(--font-figures);
 }
 
 .q-money {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-figures);
   font-weight: 500;
-  white-space: nowrap;
 }
 
 .q-row-badge {
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
+}
+
+/* A long badge takes two lines inside its fixed column: the badge
+   may shrink and wrap, its text centred, --space-2 at its sides. */
+.q-row-badge .badge {
+  min-width: 0;
+  flex-shrink: 1;
+  padding: var(--space-1) var(--space-2);
+  white-space: normal;
+  text-align: center;
 }
 
 /* Status badges (the design doc's badge table) */
@@ -1962,7 +1985,7 @@ input {
 
   .q-row-head,
   .q-row {
-    grid-template-columns: var(--target-min) minmax(0, 1fr) minmax(110px, max-content);
+    grid-template-columns: 2.25rem minmax(0, 1fr) 6.75rem;
   }
 
   /* The figure and money columns drop off; the decision badge keeps

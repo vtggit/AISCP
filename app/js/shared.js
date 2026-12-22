@@ -3,7 +3,10 @@
 // Shared.isFiniteNumber, Shared.wholeNumber,
 // Shared.parsedWholeNumber, Shared.moneyLabel,
 // Shared.parsedMoneyLabel, Shared.isAdmin,
-// Shared.loadErrorText and Shared.emptyStateHtml.
+// Shared.isReturnAddress,
+// Shared.loadErrorText, Shared.emptyStateHtml,
+// Shared.erpLabel, Shared.erpSourceIndex and
+// Shared.placeKeeper and Shared.forgetPlaces.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
 // the fifteen views used to carry its own copy of this function; now
@@ -96,6 +99,92 @@
 // goes through Shared.esc, so markup in any of them — title, text,
 // link.href, link.label and testid — shows as text.
 //
+// Shared.erpLabel is the display name of an ERP source code: it
+// answers "Acumatica" for acumatica, "Odoo" for odoo, and
+// otherwise the code itself — the reading the ERP tags and the ERP
+// filters share, so the two known spellings live in exactly one
+// place.
+//
+// Shared.erpSourceIndex indexes the answer of GET /api/erp-sources
+// for the views that tag their rows by source: it answers
+// {sources, sourceOf}, or null when the payload is not an object —
+// an array included — or when the payload's sources name fewer
+// than two ERPs. sources holds one {code, label} for each entry of
+// the payload's sources whose source_system is a non-empty string,
+// in the payload's order, the label Shared.erpLabel of the code;
+// a malformed entry is skipped. sourceOf(itemCode, siteCode)
+// answers that item-site's source code, or null when the
+// payload's item_sites does not list it or lists it without a
+// source; a malformed item-site entry is skipped, and a call with
+// a non-string or empty argument answers null. No payload makes it
+// throw.
+//
+// Shared.placeKeeper is the scroll-and-focus keeper the list views
+// share across their rebuilds: placeKeeper(root, scroller, others)
+// takes the view's root element and a CSS selector and answers a
+// redraw(rebuild, listKey) function. others, when given, is an
+// array of further selectors; each selector names boxes that
+// scroll — the elements it finds inside root (more than one may
+// be found there), the root itself when it matches, or the box
+// around the root that root.closest(selector) finds. redraw runs
+// rebuild() — the caller's rebuild of root's contents — and then
+// puts the boxes' places and the keyboard focus back.
+//
+// Every box keeps its place down and across, its scrollTop and
+// scrollLeft. The first selector's boxes start at their tops when
+// the listKey changes, and any box starts at its top when its
+// data-list attribute changes; the other boxes keep their places.
+// A place that has no room for a while, because a placeholder or a
+// shorter list stands there, is not lost: the box gets it back as
+// soon as a redraw leaves room for it, and a place the user has
+// scrolled to in the meantime counts instead. While an element
+// with "skel" in its class is inside the root a placeholder shows
+// and the places and the focus wait for a later redraw. A hidden
+// screen, where every box reads 0, changes nothing: a redraw
+// while root's getClientRects() is empty captures and applies
+// nothing, and a box around the root is left alone while the root
+// is hidden.
+//
+// The keyboard focus. The control inside root that held it gets
+// it back, without scrolling (preventScroll), unless the rebuild
+// left that control itself in place, in which case it and its
+// caret are left alone. It is known by its tag, its id, its name
+// attribute, its data-* attributes, the data-row of the row it
+// stands in, and the nearest ancestor around it that has an id or
+// a data-testid (its id, or else its data-testid), so two forms of
+// one screen can have a field of the same name and two rows whose
+// controls look alike keep their own focus apart. A text field
+// also gets its caret back, its selectionStart and selectionEnd,
+// when they still fit its value; a number field, which does not
+// report its caret, gets the caret at the end of its number. A
+// control that the rebuild disables where it stands waits for a
+// later redraw that has enabled it; a focus the user has moved to
+// another control in the meantime stays there.
+//
+// A control that is gone takes the focus through the first of
+// these that applies, given a tabindex of -1 when it needs one:
+// the element the selector finds that the caller gave to
+// redraw.passOn(selector) before the redraw, which counts until
+// the focus has been given the next time, whoever got it; then
+// the row it stood in, or the row now in its place among the rows
+// of the nearest part around it — the nearest ancestor with an id
+// or a data-testid that is still there, or else the root — or its
+// last row, so a list that has lost its last row does not hand
+// the focus to the next list; then the most recent of the last
+// five controls that still stands in that part; then that part
+// itself. A named element takes the focus of a control that is
+// still there but disabled too. While a placeholder shows, the
+// fallbacks wait as a disabled control waits, so the control may
+// come back.
+//
+// Shared.forgetPlaces tells every place keeper that the session
+// has ended. Each keeper then knows none of its places, no
+// control that is owed the focus, no named element and none of
+// the last five controls, and the first redraw while its root
+// shows puts each box to its top, down and across; a control
+// that has the focus at that redraw keeps it. A redraw while the
+// root is hidden does not spend that first redraw.
+//
 // index.html loads this script immediately after js/api.js and before
 // every view script, so the Shared helpers exist before any view
 // binds them.
@@ -168,6 +257,17 @@
       me.user.roles.indexOf('admin') !== -1;
   };
 
+  // The shape of a stored return address: a hash route of small
+  // letters and digits, with an optional query string. Anything
+  // else — an absolute or external URL, a bare path, a token
+  // fragment, control characters — is not a return address.
+  global.Shared.isReturnAddress = function (value) {
+    return (
+      typeof value === 'string' &&
+      /^#\/[a-z0-9]+(\?[^?#\s\u0000-\u001f\u007f]+)?$/.test(value)
+    );
+  };
+
   global.Shared.loadErrorText = function (what, failure) {
     var message =
       typeof failure === 'string'
@@ -217,5 +317,863 @@
         '</a>';
     }
     return html + '</div>';
+  };
+
+  global.Shared.erpLabel = function (code) {
+    if (code === 'acumatica') {
+      return 'Acumatica';
+    }
+    if (code === 'odoo') {
+      return 'Odoo';
+    }
+    return code;
+  };
+
+  global.Shared.erpSourceIndex = function (payload) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return null;
+    }
+    var entries = Array.isArray(payload.sources) ? payload.sources : [];
+    var sources = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        continue; // a malformed entry is skipped, never a throw
+      }
+      var code = Shared.nonEmptyString(entry.source_system);
+      if (code === null) {
+        continue; // no source named: the entry feeds nothing
+      }
+      sources.push({ code: code, label: Shared.erpLabel(code) });
+    }
+    if (sources.length < 2) {
+      return null; // one ERP or none: the view reads as without the answer
+    }
+    // The key of an item-site pair: each part first escapes its
+    // backslashes and its NULs before the two join on a raw NUL, so
+    // a code that carries either character can never run into the
+    // other part's key — two different pairs never share a key.
+    function sourceKey(item, site) {
+      function part(text) {
+        return text.replace(/\\/g, '\\\\').replace(/\u0000/g, '\\0');
+      }
+      return part(item) + '\u0000' + part(site);
+    }
+    var byItemSite = {};
+    var sites = Array.isArray(payload.item_sites) ? payload.item_sites : [];
+    for (var j = 0; j < sites.length; j++) {
+      var site = sites[j];
+      if (!site || typeof site !== 'object' || Array.isArray(site)) {
+        continue; // a malformed entry is skipped, never a throw
+      }
+      var item = Shared.nonEmptyString(site.item_code);
+      var siteCode = Shared.nonEmptyString(site.site_code);
+      if (item === null || siteCode === null) {
+        continue; // no usable pair: the entry lists nothing
+      }
+      byItemSite[sourceKey(item, siteCode)] =
+        Shared.nonEmptyString(site.source_system);
+    }
+    return {
+      sources: sources,
+      sourceOf: function (itemCode, siteCode) {
+        var item = Shared.nonEmptyString(itemCode);
+        var site = Shared.nonEmptyString(siteCode);
+        if (item === null || site === null) {
+          return null;
+        }
+        var key = sourceKey(item, site);
+        if (!Object.prototype.hasOwnProperty.call(byItemSite, key)) {
+          return null;
+        }
+        return byItemSite[key];
+      },
+    };
+  };
+
+  var placeKeepers = []; // the forget functions of every keeper made
+
+  global.Shared.forgetPlaces = function () {
+    for (var i = 0; i < placeKeepers.length; i++) {
+      placeKeepers[i]();
+    }
+  };
+
+  global.Shared.placeKeeper = function (root, scroller, others) {
+    var selectors = [scroller];
+    if (Array.isArray(others)) {
+      for (var o = 0; o < others.length; o++) {
+        if (typeof others[o] === 'string' && others[o] !== '') {
+          selectors.push(others[o]);
+        }
+      }
+    }
+    var lastKey = null; // the listKey of the last redraw that applied places
+    var hasAppliedKey = false;
+    var boxState = {}; // "selectorIndex:ordinal" -> {top, left, dataList, hasPlace}
+    var heldFocus = null; // focus identity waiting for a later redraw
+    var pendingPassOn = null; // selector from redraw.passOn, until focus is given
+    var recent = []; // the last five focused controls, most recent first
+    var freshPending = false; // forgetPlaces: the next visible redraw resets
+    if (!root) {
+      var noopRedraw = function (rebuild) {
+        if (typeof rebuild === 'function') rebuild();
+      };
+      noopRedraw.passOn = function () {};
+      return noopRedraw;
+    }
+
+    function forget() {
+      boxState = {};
+      lastKey = null;
+      hasAppliedKey = false;
+      heldFocus = null;
+      pendingPassOn = null;
+      recent = [];
+      freshPending = true;
+    }
+    placeKeepers.push(forget);
+
+    // An element's data-* attributes, as a plain object.
+    function dataMap(node) {
+      var data = {};
+      if (node && node.attributes) {
+        for (var i = 0; i < node.attributes.length; i++) {
+          var attr = node.attributes[i];
+          if (attr && attr.name.indexOf('data-') === 0) {
+            data[attr.name] = attr.value;
+          }
+        }
+      }
+      return data;
+    }
+
+    function sameData(a, b) {
+      var name;
+      for (name in a) {
+        if (
+          Object.prototype.hasOwnProperty.call(a, name) &&
+          (!Object.prototype.hasOwnProperty.call(b, name) || a[name] !== b[name])
+        ) {
+          return false;
+        }
+      }
+      for (name in b) {
+        if (
+          Object.prototype.hasOwnProperty.call(b, name) &&
+          !Object.prototype.hasOwnProperty.call(a, name)
+        ) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function isVisible(node) {
+      return !!(node && node.getClientRects && node.getClientRects().length > 0);
+    }
+
+    // A placeholder shows while any element inside root carries
+    // "skel" in its class.
+    function hasSkel() {
+      var all = root.querySelectorAll('*');
+      for (var i = 0; i < all.length; i++) {
+        var cls = all[i].getAttribute ? all[i].getAttribute('class') : null;
+        if (typeof cls === 'string' && cls.indexOf('skel') !== -1) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // The nearest ancestor around node, up to and including root,
+    // that has an id or a data-testid and is not the row the node
+    // stands in: {kind, value}, or null.
+    function scopeOf(node) {
+      var current = node ? node.parentElement : null;
+      while (current) {
+        if (current.hasAttribute && current.hasAttribute('data-row')) {
+          // The row itself is named by its data-row, not its part.
+          if (current === root) break;
+          current = current.parentElement;
+          continue;
+        }
+        var id = current.id || null;
+        if (id) {
+          return { kind: 'id', value: id };
+        }
+        var testid = current.hasAttribute && current.hasAttribute('data-testid')
+          ? current.getAttribute('data-testid')
+          : null;
+        if (testid) {
+          return { kind: 'testid', value: testid };
+        }
+        if (current === root) {
+          break;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    }
+
+    function sameScope(a, b) {
+      if (!a || !b) {
+        return a === b;
+      }
+      return a.kind === b.kind && a.value === b.value;
+    }
+
+    // The element a scope names, root itself included, or null.
+    function findScopeElement(scope) {
+      if (!scope) {
+        return null;
+      }
+      if (scope.kind === 'id' && root.id === scope.value) {
+        return root;
+      }
+      var attr = scope.kind === 'id' ? 'id' : 'data-testid';
+      var all = root.querySelectorAll('[' + attr + ']');
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].getAttribute(attr) === scope.value) {
+          return all[i];
+        }
+      }
+      return null;
+    }
+
+    function needsTabindex(node) {
+      if (!node || !node.hasAttribute || node.hasAttribute('tabindex')) {
+        return false;
+      }
+      if (node.isContentEditable) {
+        return false;
+      }
+      var tag = node.tagName;
+      if (tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        return false;
+      }
+      if (tag === 'A' && node.hasAttribute('href')) {
+        return false;
+      }
+      return true;
+    }
+
+    // Every box the selectors name, in selector order: the matches
+    // inside root, else the root itself, else root.closest(selector).
+    function findBoxes() {
+      var boxes = [];
+      for (var s = 0; s < selectors.length; s++) {
+        var inside = [];
+        try {
+          inside = root.querySelectorAll(selectors[s]);
+        } catch (error) {
+          inside = [];
+        }
+        if (inside.length > 0) {
+          for (var i = 0; i < inside.length; i++) {
+            boxes.push({
+              selectorIndex: s,
+              ordinal: i,
+              el: inside[i],
+              key: s + ':' + i,
+              dataList: inside[i].hasAttribute('data-list')
+                ? inside[i].getAttribute('data-list')
+                : null,
+            });
+          }
+          continue;
+        }
+        var matched = false;
+        try {
+          matched = !!root.matches(selectors[s]);
+        } catch (error) {
+          matched = false;
+        }
+        if (matched) {
+          boxes.push({
+            selectorIndex: s,
+            ordinal: 0,
+            el: root,
+            key: s + ':0',
+            dataList: root.hasAttribute('data-list')
+              ? root.getAttribute('data-list')
+              : null,
+          });
+          continue;
+        }
+        var around = null;
+        try {
+          around = root.closest ? root.closest(selectors[s]) : null;
+        } catch (error) {
+          around = null;
+        }
+        if (around) {
+          boxes.push({
+            selectorIndex: s,
+            ordinal: 0,
+            el: around,
+            key: s + ':0',
+            dataList: around.hasAttribute('data-list')
+              ? around.getAttribute('data-list')
+              : null,
+          });
+        }
+      }
+      return boxes;
+    }
+
+    function snapshotBox(box) {
+      return {
+        top: box.el.scrollTop,
+        left: box.el.scrollLeft,
+        maxTop: box.el.scrollHeight - box.el.clientHeight,
+        maxLeft: box.el.scrollWidth - box.el.clientWidth,
+        dataList: box.dataList,
+      };
+    }
+
+    function hasRoom(node, top, left) {
+      return node.scrollHeight - node.clientHeight >= top && node.scrollWidth - node.clientWidth >= left;
+    }
+
+    // The place a redraw should give a box: the place captured just
+    // before the rebuild, when the box before the rebuild had room
+    // for the stored place or the user scrolled it to a new one,
+    // and the stored place otherwise — a box with no room reads 0
+    // without the user having moved it.
+    function desiredFor(pre, stored) {
+      if (!stored || !stored.hasPlace) {
+        return { top: pre.top, left: pre.left };
+      }
+      if (!stored.applied && pre.top === 0 && pre.left === 0) {
+        // The box before the rebuild was held, so its 0 is the
+        // rebuild's, not the user's: keep the stored place.
+        return { top: stored.top, left: stored.left };
+      }
+      if (pre.maxTop >= stored.top && pre.maxLeft >= stored.left) {
+        return { top: pre.top, left: pre.left };
+      }
+      if (pre.top !== 0 || pre.left !== 0) {
+        return { top: pre.top, left: pre.left };
+      }
+      return { top: stored.top, left: stored.left };
+    }
+
+    function recordFocus(identity) {
+      if (!identity) {
+        return;
+      }
+      for (var i = 0; i < recent.length; i++) {
+        if (sameIdentity(recent[i], identity)) {
+          recent.splice(i, 1);
+          break;
+        }
+      }
+      recent.unshift(identity);
+      if (recent.length > 5) {
+        recent.length = 5;
+      }
+    }
+
+    // The row an element stands in: the nearest ancestor within root
+    // (itself included) with a data-row attribute, or null.
+    function rowOf(node) {
+      var current = node;
+      while (current && current !== root) {
+        if (current.hasAttribute && current.hasAttribute('data-row')) {
+          return current;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    }
+
+    // The rows root draws, in document order.
+    function drawnRows() {
+      return root.querySelectorAll('[data-row]');
+    }
+
+    // The control holding the keyboard focus inside root, by the
+    // name that survives a rebuild: its tag, id, name and data-*
+    // attributes, the data-row of the row it stands in and that
+    // row's place among the drawn rows, and its scope. Null when
+    // the focus is on the document or on a control root does not
+    // hold. Answers {identity, node}; node is the live element.
+    function captureFocus() {
+      var active = document.activeElement;
+      if (!active || !root.contains(active) || !active.tagName) {
+        return null;
+      }
+      var identity = {
+        tag: active.tagName,
+        id: active.id || null,
+        name: active.hasAttribute('name') ? active.getAttribute('name') : null,
+        data: dataMap(active),
+        row: null,
+        rowIndex: null,
+        scope: scopeOf(active),
+        selStart: null,
+        selEnd: null,
+      };
+      var row = rowOf(active);
+      if (row) {
+        identity.row = row.getAttribute('data-row');
+        var part = identity.scope ? findScopeElement(identity.scope) : null;
+        var rows = (part || root).querySelectorAll('[data-row]');
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i] === row) {
+            identity.rowIndex = i;
+            break;
+          }
+        }
+      }
+      if (
+        typeof active.selectionStart === 'number' &&
+        typeof active.selectionEnd === 'number'
+      ) {
+        identity.selStart = active.selectionStart;
+        identity.selEnd = active.selectionEnd;
+      }
+      return { identity: identity, node: active };
+    }
+
+    function sameIdentity(a, b) {
+      if (!a || !b) {
+        return false;
+      }
+      return (
+        a.tag === b.tag &&
+        a.id === b.id &&
+        a.name === b.name &&
+        a.row === b.row &&
+        a.rowIndex === b.rowIndex &&
+        sameScope(a.scope, b.scope) &&
+        sameData(a.data, b.data)
+      );
+    }
+
+    function matches(candidate, identity) {
+      if (candidate.tagName !== identity.tag) {
+        return false;
+      }
+      if ((candidate.id || null) !== identity.id) {
+        return false;
+      }
+      if (
+        (candidate.hasAttribute('name') ? candidate.getAttribute('name') : null) !==
+        identity.name
+      ) {
+        return false;
+      }
+      if (!sameData(dataMap(candidate), identity.data)) {
+        return false;
+      }
+      var row = rowOf(candidate);
+      return (
+        (row ? row.getAttribute('data-row') : null) === identity.row &&
+        sameScope(scopeOf(candidate), identity.scope)
+      );
+    }
+
+    // The row with a data-row value inside container, or null.
+    function findRowIn(container, value) {
+      var rows = container.querySelectorAll('[data-row]');
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-row') === value) {
+          return rows[i];
+        }
+      }
+      return null;
+    }
+
+    function findRow(value) {
+      return findRowIn(root, value);
+    }
+
+    // The rebuilt control an identity names, or null when it is
+    // gone. A control in a scope can only come back in that scope,
+    // and a control that stood in a row can only come back in the
+    // row with the same data-row.
+    function findControl(identity) {
+      var scopeEl = identity.scope ? findScopeElement(identity.scope) : null;
+      var row = null;
+      if (identity.row !== null) {
+        row = findRowIn(scopeEl || root, identity.row);
+        if (!row) {
+          return null; // the row is gone from its part, so is the control
+        }
+      }
+      var candidates = (row || scopeEl || root).querySelectorAll(identity.tag);
+      for (var i = 0; i < candidates.length; i++) {
+        if (matches(candidates[i], identity)) {
+          return candidates[i];
+        }
+      }
+      // The focus may have stood on the row itself.
+      if (row && row.tagName === identity.tag && matches(row, identity)) {
+        return row;
+      }
+      return null;
+    }
+
+    // Focus a node without scrolling, giving it a tabindex of -1
+    // when it needs one — a rebuilt row or list without one is not
+    // focusable, and the focus would land nowhere.
+    function placeTarget(node) {
+      if (!node || node.disabled === true) {
+        return false;
+      }
+      if (node.hasAttribute && node.hasAttribute('data-row')) {
+        node.setAttribute('tabindex', '-1');
+      } else if (needsTabindex(node)) {
+        node.setAttribute('tabindex', '-1');
+      }
+      node.focus({ preventScroll: true });
+      return true;
+    }
+
+    // Focus a rebuilt node without scrolling. A row that takes the
+    // focus gets its tabindex of -1 back with it. A text field
+    // also gets its caret back when it still fits its value; a
+    // number field gets the caret at the end of its number.
+    function placeFocus(node, identity) {
+      placeTarget(node);
+      if (node.type === 'number' && typeof node.value === 'string' && node.setSelectionRange) {
+        try {
+          node.setSelectionRange(node.value.length, node.value.length);
+        } catch (error) {
+          // A number field that refuses a caret keeps the focus.
+        }
+      } else if (
+        identity.selStart !== null &&
+        identity.selEnd !== null &&
+        node.setSelectionRange &&
+        typeof node.value === 'string' &&
+        identity.selStart >= 0 &&
+        identity.selEnd >= identity.selStart &&
+        identity.selStart <= node.value.length &&
+        identity.selEnd <= node.value.length
+      ) {
+        try {
+          node.setSelectionRange(identity.selStart, identity.selEnd);
+        } catch (error) {
+          // A field that refuses a caret keeps the focus.
+        }
+      }
+    }
+
+    // The element a pending passOn names, root itself included.
+    function findPassOnTarget() {
+      if (!pendingPassOn) {
+        return null;
+      }
+      var found = null;
+      try {
+        found = root.querySelector(pendingPassOn);
+      } catch (error) {
+        found = null;
+      }
+      if (found) {
+        return found;
+      }
+      try {
+        if (root.matches(pendingPassOn)) {
+          return root;
+        }
+      } catch (error) {
+        // An unusable selector finds nothing.
+      }
+      return null;
+    }
+
+    function placePassOn() {
+      var target = findPassOnTarget();
+      if (target && target.disabled !== true && placeTarget(target)) {
+        pendingPassOn = null;
+        return true;
+      }
+      return false;
+    }
+
+    // The most recent of the last five controls that still stands
+    // in part, or null.
+    function findHistoryTarget(identity, part) {
+      for (var i = 0; i < recent.length; i++) {
+        if (sameIdentity(recent[i], identity)) {
+          continue;
+        }
+        var candidate = findControl(recent[i]);
+        if (
+          candidate &&
+          candidate.disabled !== true &&
+          (candidate === part || part.contains(candidate))
+        ) {
+          return candidate;
+        }
+      }
+      return null;
+    }
+
+    // The fallback for a control that is gone: its row when it
+    // stood in one — the row itself when still drawn, the row now
+    // in its place among the rows of the nearest part around it,
+    // or its last row — then the most recent previous control in
+    // that part, then that part itself. The part is the nearest
+    // ancestor with an id or a data-testid that is still there,
+    // or else the root. Landing on a row or a part, never on one
+    // of its controls, keeps a second press of Enter from acting.
+    function placeFallback(identity) {
+      var part = (identity.scope && findScopeElement(identity.scope)) || root;
+      if (identity.row !== null) {
+        var rows = part.querySelectorAll('[data-row]');
+        var target = findRowIn(part, identity.row);
+        if (!target && identity.rowIndex !== null && identity.rowIndex < rows.length) {
+          target = rows[identity.rowIndex];
+        }
+        if (!target && rows.length > 0) {
+          target = rows[rows.length - 1];
+        }
+        if (target) {
+          return placeTarget(target);
+        }
+      }
+      var previous = findHistoryTarget(identity, part);
+      if (previous) {
+        return placeTarget(previous);
+      }
+      return placeTarget(part);
+    }
+
+    var redraw = function (rebuild, listKey) {
+      if (typeof rebuild !== 'function') {
+        return;
+      }
+      var hidden = !isVisible(root);
+      var preFocus = null;
+      var focusNode = null;
+      var preMap = {};
+      if (!hidden) {
+        var captured = captureFocus();
+        if (captured) {
+          preFocus = captured.identity;
+          focusNode = captured.node;
+          recordFocus(preFocus);
+        }
+        var preBoxes = findBoxes();
+        for (var p = 0; p < preBoxes.length; p++) {
+          preMap[preBoxes[p].key] = snapshotBox(preBoxes[p]);
+        }
+      }
+      rebuild();
+      if (hidden) {
+        // A hidden screen reads 0 everywhere: capture nothing,
+        // apply nothing, and spend no first redraw after a forget.
+        // The boxes the rebuild made were never given their places,
+        // so the next visible redraw restores the stored places
+        // instead of trusting their 0s.
+        var hiddenBoxes = findBoxes();
+        for (var h = 0; h < hiddenBoxes.length; h++) {
+          var storedHidden = boxState[hiddenBoxes[h].key];
+          if (storedHidden) {
+            storedHidden.applied = false;
+          }
+        }
+        return;
+      }
+      var staying = !!(focusNode && document.activeElement === focusNode);
+      var isFresh = freshPending;
+      if (isFresh) {
+        freshPending = false;
+        heldFocus = null;
+        var freshBoxes = findBoxes();
+        for (var f = 0; f < freshBoxes.length; f++) {
+          freshBoxes[f].el.scrollTop = 0;
+          freshBoxes[f].el.scrollLeft = 0;
+          boxState[freshBoxes[f].key] = {
+            top: 0,
+            left: 0,
+            dataList: freshBoxes[f].dataList,
+            hasPlace: true,
+            applied: true,
+          };
+        }
+        lastKey = listKey;
+        hasAppliedKey = true;
+        if (staying) {
+          pendingPassOn = null;
+          return;
+        }
+        if (hasSkel()) {
+          if (preFocus) heldFocus = preFocus;
+          return;
+        }
+        if (preFocus) {
+          var freshNode = findControl(preFocus);
+          if (freshNode && freshNode.disabled !== true) {
+            placeFocus(freshNode, preFocus);
+            pendingPassOn = null;
+          } else if (freshNode) {
+            if (!placePassOn()) heldFocus = preFocus;
+          } else if (placePassOn()) {
+            // A named element takes it.
+          } else if (placeFallback(preFocus)) {
+            pendingPassOn = null;
+          } else {
+            heldFocus = preFocus;
+          }
+        }
+        return;
+      }
+      if (staying) {
+        heldFocus = null;
+        pendingPassOn = null;
+        // Places still come back; only the focus is left alone.
+        applyPlaces(preMap, listKey);
+        return;
+      }
+      var skel = hasSkel();
+      // The focus the rebuild owes: a held focus, unless the user
+      // has moved the focus to another control in the meantime.
+      var wanted = heldFocus;
+      if (preFocus && (!wanted || !sameIdentity(preFocus, wanted))) {
+        wanted = preFocus;
+      }
+      if (skel) {
+        // A placeholder shows: a control that is still drawn gets
+        // its focus back, but a gone or disabled control waits for
+        // the placeholder to clear, so it may come back.
+        var skelNode = wanted ? findControl(wanted) : null;
+        if (skelNode && skelNode.disabled !== true) {
+          holdPlaces(preMap);
+          placeFocus(skelNode, wanted);
+          heldFocus = null;
+          pendingPassOn = null;
+          return;
+        }
+        holdPlaces(preMap);
+        if (preFocus) heldFocus = preFocus;
+        return;
+      }
+      var node = wanted ? findControl(wanted) : null;
+      if (node && node.disabled === true) {
+        // Disabled where it stands: a named element takes it, and
+        // otherwise the places and the focus wait for a redraw
+        // that has enabled it.
+        var passTarget = findPassOnTarget();
+        if (passTarget && passTarget.disabled !== true) {
+          placePassOn();
+          heldFocus = null;
+          applyPlaces(preMap, listKey);
+          return;
+        }
+        holdPlaces(preMap);
+        heldFocus = wanted;
+        return;
+      }
+      applyPlaces(preMap, listKey);
+      if (wanted) {
+        if (node) {
+          placeFocus(node, wanted);
+          heldFocus = null;
+          pendingPassOn = null;
+        } else if (placePassOn()) {
+          heldFocus = null;
+        } else if (placeFallback(wanted)) {
+          heldFocus = null;
+          pendingPassOn = null;
+        } else {
+          heldFocus = wanted;
+        }
+        return;
+      }
+      // No focus is owed; a named element still takes the focus
+      // when the screen gave one for this redraw.
+      placePassOn();
+    };
+
+    // Store the desired places without applying them, for a
+    // redraw whose boxes or focus have to wait.
+    function holdPlaces(preMap) {
+      var post = findBoxes();
+      for (var i = 0; i < post.length; i++) {
+        var pre = preMap[post[i].key];
+        if (!pre) continue;
+        var stored = boxState[post[i].key];
+        var desired = desiredFor(pre, stored);
+        boxState[post[i].key] = {
+          top: desired.top,
+          left: desired.left,
+          dataList: stored && stored.hasPlace ? stored.dataList : post[i].dataList,
+          hasPlace: true,
+          applied: false,
+        };
+      }
+    }
+
+    // Put each box back at its place, resetting a first-selector
+    // box when the listKey changed and any box when its data-list
+    // changed, and holding a place that the new box has no room
+    // for. Updates lastKey only when no place had to wait.
+    function applyPlaces(preMap, key) {
+      var post = findBoxes();
+      var anyHeld = false;
+      for (var i = 0; i < post.length; i++) {
+        var box = post[i];
+        var pre = preMap[box.key];
+        var stored = boxState[box.key];
+        if (!pre) {
+          boxState[box.key] = {
+            top: box.el.scrollTop,
+            left: box.el.scrollLeft,
+            dataList: box.dataList,
+            hasPlace: true,
+            applied: true,
+          };
+          continue;
+        }
+        var dataChanged = !!(stored && stored.hasPlace && box.dataList !== stored.dataList);
+        var keyChanged =
+          box.selectorIndex === 0 && hasAppliedKey && key !== lastKey;
+        if (dataChanged || keyChanged) {
+          box.el.scrollTop = 0;
+          box.el.scrollLeft = 0;
+          boxState[box.key] = { top: 0, left: 0, dataList: box.dataList, hasPlace: true, applied: true };
+          continue;
+        }
+        var desired = desiredFor(pre, stored);
+        if (!hasRoom(box.el, desired.top, desired.left)) {
+          anyHeld = true;
+          boxState[box.key] = {
+            top: desired.top,
+            left: desired.left,
+            dataList: stored && stored.hasPlace ? stored.dataList : box.dataList,
+            hasPlace: true,
+            applied: false,
+          };
+          continue;
+        }
+        box.el.scrollTop = desired.top;
+        box.el.scrollLeft = desired.left;
+        boxState[box.key] = {
+          top: desired.top,
+          left: desired.left,
+          dataList: box.dataList,
+          hasPlace: true,
+          applied: true,
+        };
+      }
+      if (!anyHeld) {
+        lastKey = key;
+        hasAppliedKey = true;
+      }
+    };
+
+    redraw.passOn = function (selector) {
+      if (typeof selector === 'string' && selector !== '') {
+        pendingPassOn = selector;
+      }
+    };
+
+    return redraw;
   };
 })(window);

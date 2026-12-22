@@ -42,8 +42,9 @@
 // The "Signal" filter ([data-testid="exceptions-kind-filter"], a
 // select aria-labelled "Signal", next to "New only") offers
 // "All signals" and then one option per distinct kind in the
-// current answer, labelled by the kind map, in the order the kinds
-// first appear. Choosing a kind shows only that kind's rows,
+// current answer, in the order the kinds first appear, each
+// reading the words of that kind's first row and carrying the
+// kind as its value. Choosing a kind shows only that kind's rows,
 // client-side — it makes no request, it combines with "New only"
 // (a row shows only when it passes both), and a combination that
 // leaves no row replaces the table with "No exceptions match these
@@ -74,9 +75,13 @@
 // The table ([data-testid="exceptions-table"]) has one row per
 // exception ([data-testid="exceptions-row"]), in the answer's order:
 // Severity ("High" or "Medium", the raw value on the cell's
-// data-severity attribute), Signal (the kind's label — any other kind
-// shows its raw text — a row whose new is true shows the "New" badge
-// ([data-testid="exceptions-new"]) in the cell, after the label),
+// data-severity attribute), Signal (the words of the row's kind:
+// the kind map's name for a kind it names, whatever the row's
+// title is, any other kind's title, and the raw kind only when
+// that title is missing, empty or holds no text; a row without a
+// kind shows the dash — a row whose new is true shows the "New"
+// badge ([data-testid="exceptions-new"]) in the cell, after the
+// words),
 // Item and Site ("<item> / <site>", an em dash when both are null;
 // a row whose item_code and site_code are both non-empty strings
 // and whose item-site the newest sources answer gives a source
@@ -317,25 +322,41 @@
     return Math.round(counts.new);
   }
 
-  function kindLabel(kind) {
+  // The words of the row's kind, shared by the Signal column and
+  // the Signal filter: a kind named in KIND_LABEL keeps its map
+  // name, whatever the row's title is; any other kind answers the
+  // row's title, and the raw kind only when the title holds no
+  // text — missing, not a string, or only whitespace — so a kind
+  // the screen does not know stays readable. A row without a kind
+  // shows the dash; the words reach the page as text only.
+  function kindLabel(row) {
+    var kind = row ? row.kind : null;
     if (kind === null || kind === undefined) {
       return EM_DASH;
     }
     if (Object.prototype.hasOwnProperty.call(KIND_LABEL, kind)) {
       return KIND_LABEL[kind];
     }
+    var title = nonEmptyString(row ? row.title : null);
+    if (title !== null && title.trim() !== '') {
+      return title;
+    }
     return String(kind);
   }
 
-  // The answer's distinct kinds, in the order they first appear
-  // among its rows — the Signal filter's options apart from "All
-  // signals". A malformed row contributes nothing, and a row whose
-  // kind is absent contributes none either.
-  function distinctKinds(rows) {
-    var kinds = [];
-    var seen = {};
+  // One row per distinct kind in the answer, in the order the
+  // kinds first appear among its rows: the kind's first row, the
+  // row the Signal filter's option for that kind reads its words
+  // from. A malformed row contributes nothing, and a row whose
+  // kind is absent contributes none either. The seen map has a
+  // null prototype: on a plain object a kind named "__proto__"
+  // would hit the prototype's setter, store nothing, and earn
+  // one entry per row.
+  function firstRowPerKind(rows) {
+    var firstRows = [];
+    var seen = Object.create(null);
     if (!Array.isArray(rows)) {
-      return kinds;
+      return firstRows;
     }
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
@@ -349,10 +370,10 @@
       var key = String(kind);
       if (!Object.prototype.hasOwnProperty.call(seen, key)) {
         seen[key] = true;
-        kinds.push(kind);
+        firstRows.push(row);
       }
     }
-    return kinds;
+    return firstRows;
   }
 
   // Does the row pass the Signal filter? "All signals" (the empty
@@ -605,10 +626,10 @@
           // still carries that kind; otherwise it returns to "All
           // signals".
           if (state.kindFilter !== '') {
-            var kinds = distinctKinds(payload.rows);
+            var firstRows = firstRowPerKind(payload.rows);
             var stillPresent = false;
-            for (var k = 0; k < kinds.length; k++) {
-              if (String(kinds[k]) === state.kindFilter) {
+            for (var k = 0; k < firstRows.length; k++) {
+              if (String(firstRows[k].kind) === state.kindFilter) {
                 stillPresent = true;
                 break;
               }
@@ -903,18 +924,21 @@
     newOnlyLabel.appendChild(document.createTextNode(' New only'));
     bar.appendChild(newOnlyLabel);
     // The "Signal" filter: "All signals" first, then one option per
-    // distinct kind in the current answer, labelled by the kind map,
-    // in the order the kinds first appear. Choosing a kind filters
-    // the table client-side — it never makes a request.
+    // distinct kind in the current answer, in the order the kinds
+    // first appear — each option reads the words of that kind's
+    // first row, and its value is the kind. Choosing a kind
+    // filters the table client-side — it never makes a request.
     var kindFilter = el('select', 'ex-kind-filter', null, {
       'data-testid': 'exceptions-kind-filter',
       'aria-label': 'Signal',
     });
     kindFilter.appendChild(el('option', null, 'All signals', { value: '' }));
-    var kinds = distinctKinds(state.answer ? state.answer.rows : null);
-    for (var k = 0; k < kinds.length; k++) {
+    var firstRows = firstRowPerKind(state.answer ? state.answer.rows : null);
+    for (var k = 0; k < firstRows.length; k++) {
       kindFilter.appendChild(
-        el('option', null, kindLabel(kinds[k]), { value: String(kinds[k]) })
+        el('option', null, kindLabel(firstRows[k]), {
+          value: String(firstRows[k].kind),
+        })
       );
     }
     kindFilter.value = state.kindFilter;
@@ -1122,11 +1146,11 @@
     severityCell.setAttribute('data-severity', severity);
     tr.appendChild(severityCell);
 
-    // The Signal cell: the kind's label, and the "New" badge after
-    // the label for a row whose new is true — a missing, false or
-    // non-boolean new renders no badge.
+    // The Signal cell: the words of the row's kind, and the "New"
+    // badge after the words for a row whose new is true — a
+    // missing, false or non-boolean new renders no badge.
     var signalCell = el('td', 'ex-signal');
-    signalCell.appendChild(document.createTextNode(kindLabel(row.kind)));
+    signalCell.appendChild(document.createTextNode(kindLabel(row)));
     if (row.new === true) {
       signalCell.appendChild(document.createTextNode(' '));
       signalCell.appendChild(

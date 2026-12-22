@@ -1036,24 +1036,13 @@
     return block;
   }
 
-  function restoreSuggestFocus() {
-    var inputEl = rootEl
-      ? rootEl.querySelector('[data-testid="service-curve-suggest-target"]')
-      : null;
-    if (inputEl) {
-      inputEl.focus();
-    }
-  }
-
   // One ask: a click on the button or an Enter in the input with a
   // value from 50 to 99.9 sends the one GET — a refused value shows
   // the invalid line and sends nothing. The read is guarded by its
   // own sequence: only the answer to the latest ask is shown, an
   // earlier answer that arrives later is dropped, and a curve
   // re-read or a sign-out (both bump the sequence) drops any answer
-  // still out. While a read is out no result is shown, and after an
-  // Enter the focus comes back to the input when the answer is
-  // shown.
+  // still out. While a read is out no result is shown.
   function askSuggestion() {
     var suggest = state.curve.suggest;
     var value = Number(suggest.target);
@@ -1063,10 +1052,6 @@
       render();
       return;
     }
-    var inputEl = rootEl
-      ? rootEl.querySelector('[data-testid="service-curve-suggest-target"]')
-      : null;
-    var restoreFocus = !!(inputEl && document.activeElement === inputEl);
     suggest.result = null;
     suggest.invalid = false;
     suggest.error = false;
@@ -1080,9 +1065,6 @@
         suggest.invalid = false;
         suggest.error = suggest.result === null;
         render();
-        if (restoreFocus) {
-          restoreSuggestFocus();
-        }
       },
       function () {
         if (seq !== curveSuggestSeq) {
@@ -1092,9 +1074,6 @@
         suggest.invalid = false;
         suggest.error = true;
         render();
-        if (restoreFocus) {
-          restoreSuggestFocus();
-        }
       }
     );
   }

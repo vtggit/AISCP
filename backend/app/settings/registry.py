@@ -245,7 +245,7 @@ register(
         scope="system",
         type="number",
         default=3,
-        description="The fewest compared forecast periods an item-site needs before its bias can appear as an exception.",
+        description="The fewest compared forecast periods an item-site needs before its bias can appear as an exception, and how many of its latest 30-day periods the proposed correction keeps the forecast within.",
         min=1,
         max=120,
     )

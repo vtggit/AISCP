@@ -216,6 +216,10 @@ below is an instance setting with this value, not a constant buried in code.
 - **Effect.** Stock position = on hand + the counted open supply; P(stockout) and expected
   units short use the position instead of on hand alone. Each row names the counted supply
   (units and the latest promised date) instead of "open purchase orders not included".
+- **Run-out date (decided by Claude under delegation, 2026-12-18).** An order extends the
+  run-out date only when it arrives in time; a line expected later comes too late, and an
+  overdue line counts once it is received; Expedite lists a line as "after stockout"
+  against that date, so a line that earlier arrivals already cover is not chased.
 - **Evidence.** On the reference ERP's demo data all 20 open purchase lines are service lines
   or a 2015 blanket order, so the at-risk list is unchanged there (30 at risk, 10 likely). The
   rules exist for a live ERP, where open replenishment orders are routine and a list that
@@ -270,7 +274,7 @@ Planner decisions on reorder-point drift (above) gave AIERP a memory for one lis
     - `dispose`: scrap or sell it. AIERP records the intent, and carries out only `stop_replenishing`, through the parameter write-back (AIERP-D-231); any write-down belongs to finance, inside the accounting boundary above.
   - `dismissed` requires a reason, for example seasonal stock or strategic spares.
   - `snoozed` lasts at most 90 days.
-  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
+  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. An accepted `stop_replenishing` counts as applied as soon as the ERP no longer buys the item: its reorder point and max are 0 or not set, and nothing is on order (decided by Claude under delegation, 2026-12-18). The stock that is left can keep the item-site on the list for years. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
 - **Stockout risk.** One decision per item-site listed as at risk.
   - `accepted` names an action:
     - `expedite`: speed up an open order;
@@ -389,7 +393,7 @@ The plan only matters once it becomes purchase orders, and those orders only mat
 
   Days waiting count from the order date while awaiting approval, and days late from the earliest late line's expected date.
 - **In-flight supply.** The ERP's purchase-line feed shows an order only once it is approved (On Hold and Pending Approval orders are left out). Until then, a released order counts as on-order supply from the release audit, arriving in its plan month, so the plan never proposes it twice. From the order number's first appearance in the feed it counts from the feed alone.
-- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines), and an Overview card (counts and the oldest wait).
+- **Where it shows.** The Aggregate screen's Release to ERP panel (preview and confirm), the Releases screen (every released order, its state and lines — when the read of Acumatica fails, the order's last stored read-back, or the order as it was sent when it was never read back, with the reason and the time of the newest read-back instead of an error), and an Overview card (counts and the oldest wait).
 - **Not in this stage.** Changing or cancelling an order already in the ERP, approving it on the ERP's behalf, and receiving goods all stay in the ERP.
 
 ## Order quantities (wedge capability 2; method defaults decided by Claude under delegation, 2026-10-26)

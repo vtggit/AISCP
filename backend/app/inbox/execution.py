@@ -7,20 +7,28 @@ each kind reads through ``release_detail``, ``transfer_detail`` and
 ``push_detail``, each failure row's ``proposal`` the first later row
 of the same audit that reached the ERP and answers it), the
 in-flight releases still awaiting the ERP's approval
-(``release_awaiting_rows``) and the in-flight transfer releases still
+(``release_awaiting_rows``, only for the ``erp_status`` values in
+``app.recommend.waiting_orders``'s ``_WAITING_ERP_STATUSES``) and
+the in-flight transfer releases still
 awaiting the ERP's release (``transfer_awaiting_rows``, the
 ``erp_status`` that stops one counting in
-``TRANSFER_RELEASED_ERP_STATUSES``) — plus the
+``TRANSFER_RELEASED_ERP_STATUSES``).  An awaiting row whose order
+holds an item of the stockout list given as ``at_risk`` names the
+earliest-running-out such item at its site (the release's
+``site_code``, a transfer's ``to_site_code``) — plus the
 ``RELEASE_APPROVAL_DAYS_KEY`` setting the awaiting windows read.
 The row builders take the current UTC time as the keyword-only
 ``now`` argument and read no clock themselves.
 ``app.api.exceptions`` gathers the rows and answers them.
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.aggregate import projection
-from app.inbox.rows import TITLES, ExceptionProposal, ExceptionRow, aware_utc
+from app.inbox.rows import TITLES, ExceptionProposal, ExceptionRow, as_date, aware_utc
+from app.recommend.waiting_orders import _WAITING_ERP_STATUSES, _order_units
+
+_MIN_DATE = date.min
 
 # The three failure kinds (release, transfer and push failures) are
 # listed only
@@ -79,6 +87,52 @@ def _row_id_key(row_id: object) -> tuple:
     if isinstance(row_id, str):
         return (1, 0, row_id)
     return (2, 0, "")
+
+
+def _at_risk_suffix(row: dict, site_code: object, at_risk: dict | None) -> str:
+    """The at-risk ending of an awaiting row's detail, or "".
+
+    The order's items, by the units ``_order_units`` gives its
+    ``lines`` and ``erp_lines``, that the ``at_risk`` stockout rows
+    carry for ``site_code``: the one with the earliest projected
+    stockout date is named (a row without a date last, then by
+    ``item_code``), followed by a count of the others.  A site that
+    is no text, a malformed ``at_risk`` or a malformed row names
+    nothing, and never raises."""
+    if not isinstance(at_risk, dict) or not isinstance(site_code, str):
+        return ""
+    try:
+        units = _order_units(row.get("lines"), row.get("erp_lines"))
+    except Exception:
+        return ""
+    candidates: list[tuple[str, date | None]] = []
+    for item_code, item_units in units.items():
+        if not isinstance(item_code, str) or not item_code or item_units <= 0:
+            continue
+        risk_row = at_risk.get((item_code, site_code))
+        if not isinstance(risk_row, dict):
+            continue
+        candidates.append((item_code, as_date(risk_row.get("projected_stockout_on"))))
+    if not candidates:
+        return ""
+    candidates.sort(
+        key=lambda candidate: (
+            candidate[1] is None,
+            candidate[1] if candidate[1] is not None else _MIN_DATE,
+            candidate[0],
+        )
+    )
+    item_code, projected = candidates[0]
+    if projected is not None:
+        suffix = (
+            f"; holds {item_code} at {site_code} "
+            f"(projected stockout {projected.isoformat()})"
+        )
+    else:
+        suffix = f"; holds {item_code} at {site_code} (no projected stockout date)"
+    if len(candidates) > 1:
+        suffix += f" and {len(candidates) - 1} more at risk"
+    return suffix
 
 
 def _matches(failed_row: dict, row: dict, fields: tuple[str, ...]) -> bool:
@@ -251,6 +305,7 @@ def release_awaiting_rows(
     days: float,
     *,
     now: datetime,
+    at_risk: dict | None = None,
 ) -> list[ExceptionRow]:
     """The exception rows of the in-flight release rows still
     awaiting the ERP's approval.
@@ -260,12 +315,21 @@ def release_awaiting_rows(
     outcome "created" or "exists" (``projection._IN_FLIGHT_OUTCOMES``),
     a non-null ``order_nbr`` and that order number not among the
     newest open-purchase snapshot's feed order numbers — and its
+    ``erp_status`` is in ``_WAITING_ERP_STATUSES`` of
+    ``app.recommend.waiting_orders`` (null, "On Hold" or
+    "Pending Approval"), and its
     ``updated_at`` is at least ``days`` days before ``now``
     (inclusive of the exact cutoff, as the failure window is); the
     window ends at ``now``.  The ref is the row id, the detail reads
     "<order_nbr> to <vendor_code, else supplier_code, else "an unknown
     supplier"> awaiting approval in the ERP for <n> days" ("1 day" at
-    exactly one whole day; n the whole days since ``updated_at``) and
+    exactly one whole day; n the whole days since ``updated_at``),
+    followed when ``at_risk`` carries an item of the order at the
+    row's ``site_code`` by "; holds <item_code> at <site_code>
+    (projected stockout <date>)" — "(no projected stockout date)"
+    when the stockout row carries no date, and " and <n> more at
+    risk" when the order holds more such items, the earliest
+    projected stockout date named first — and
     ``detected_on`` is the row's date.  Nothing here can raise on a
     hostile row (never a 500).
     """
@@ -275,6 +339,8 @@ def release_awaiting_rows(
         if not isinstance(row, dict):
             continue
         if row.get("outcome") not in projection._IN_FLIGHT_OUTCOMES:
+            continue
+        if row.get("erp_status") not in _WAITING_ERP_STATUSES:
             continue
         order_nbr = row.get("order_nbr")
         if order_nbr is None:
@@ -300,6 +366,7 @@ def release_awaiting_rows(
                 detail=(
                     f"{order_nbr} to {target} awaiting approval "
                     f"in the ERP for {wait}"
+                    f"{_at_risk_suffix(row, row.get('site_code'), at_risk)}"
                 ),
                 view="#/releases",
                 detected_on=updated_at.date(),
@@ -319,6 +386,7 @@ def transfer_awaiting_rows(
     days: float,
     *,
     now: datetime,
+    at_risk: dict | None = None,
 ) -> list[ExceptionRow]:
     """The exception rows of the in-flight transfer releases still
     awaiting the ERP's release.
@@ -335,7 +403,13 @@ def transfer_awaiting_rows(
     ref is the row id, the detail reads "transfer <reference_nbr>
     <from_site_code> → <to_site_code> awaiting release in the ERP
     for <n> days" ("1 day" at exactly one whole day; n the whole days
-    since ``updated_at``), the view is "#/orders" and
+    since ``updated_at``), followed when ``at_risk`` carries an item
+    of the row at its ``to_site_code`` by "; holds <item_code> at
+    <to_site_code> (projected stockout <date>)" — "(no projected
+    stockout date)" when the stockout row carries no date, and
+    " and <n> more at risk" when the row holds more such items, the
+    earliest projected stockout date named first — the view is
+    "#/orders" and
     ``detected_on`` is the row's date.  Nothing here can raise on a
     hostile row (never a 500).
     """
@@ -364,6 +438,7 @@ def transfer_awaiting_rows(
                     f"{row.get('from_site_code')} → "
                     f"{row.get('to_site_code')} awaiting release "
                     f"in the ERP for {wait}"
+                    f"{_at_risk_suffix(row, row.get('to_site_code'), at_risk)}"
                 ),
                 view="#/orders",
                 detected_on=updated_at.date(),

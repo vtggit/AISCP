@@ -93,6 +93,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
   decision reloads history only while the decided row is still selected (`app/js/queue-history.js`,
   `app/js/queue.js`).
+- The Work queue's history lines name the decider's name, falling back to the id when the name is absent,
+  empty or only blanks, and omit the by clause when neither is present (`app/js/queue-history.js`).
 - The Work queue re-reads its lists when it is shown again at least five minutes after its last successful
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
@@ -152,8 +154,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/forecast/accuracy.py`, `snapshots.py`).
 - With `include_correction=true`, the forecast list and by-key reads give a row a correction
   where the forecast bias exception finds its bias persists: a proposed quantity for each forecast
-  period without an override or a demand signal, the forecast scaled by the measured actual over
-  forecast, with the figures it rests on and a one-line reason (`backend/app/api/forecast.py`).
+  period without an override or a demand signal that lies outside what the item-site sold in its
+  latest 30-day periods (3 by default, the system setting `exceptions.forecast_bias_min_periods`)
+  is proposed at the nearer end of that range, with the figures it rests on and a one-line reason
+  (`backend/app/api/forecast.py`).
 - Each live forecast snapshot also keeps the correction proposed for every period that had one,
   so that the corrections can be measured against what sold once their periods complete; a
   backfill keeps none (`backend/app/forecast/snapshots.py`).
@@ -179,6 +183,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - On a screen 900 pixels wide or less, the Demand view scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
   full height (`app/css/demand.css`).
+- The Demand view keeps list and period values whole at laptop widths: item and site codes wrap
+  instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
+  the detail pane names the method of the chosen row; period dates stand in spans that never break
+  (`app/css/demand.css`, `app/js/demand.js`).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
@@ -381,6 +389,14 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When a row has an Open link, it opens the row's screen; for a Work queue view without an item
   parameter, the link adds the row's percent-encoded item and site codes, when both are
   non-empty, so the queue selects the row.
+- While the newest `GET /api/erp-sources` answer names two or more ERPs, rows whose item and
+  site codes are both non-empty and whose item-site is listed with a source show the ERP's
+  label on the row's CODE · SITE line, beside the codes while both fit and beneath them
+  otherwise, and the toolbar's ERP filter narrows the list client-side with the
+  Signal filter and "New only"; otherwise the screen shows no tag or filter.
+- The Signal column shows a row's title as text for a kind the kind map does not name,
+  and the Signal filter labels each such kind by the title of its first row; both fall
+  back to the raw kind only when the title is missing, empty, or has no text.
 - When the list read fails or answers something that is not a list of rows, the screen shows
   a load-error block in place of the table, with the couldn't-load line, the read's message
   when there is one, and a Retry button that re-reads the list.
@@ -400,6 +416,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Overview's Exceptions today card shows for how many of those acknowledgements AISCP had
   proposed the answer, as a count and a percentage, or that none are measured yet. A failed
   read leaves that line out (`app/js/overview-exceptions.js`).
+- When the list redraws, the table keeps its scroll position while the list's filters stay the
+  same and returns keyboard focus to the control or row that had it, without scrolling, unless
+  the user has moved it elsewhere.
 
 ### Suppliers
 
@@ -408,9 +427,16 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The expedite list: open purchase lines that are late or due after the item runs out, ranked
   by urgency (`backend/app/recommend/expedite.py`).
 - The expedite screen has a Request column with a Draft request button that opens a read-only panel holding a plain-text request and a Copy button; the draft sends no request (`app/js/expedite.js`).
+- On the expedite screen, a line whose `order_type` is exactly `purchase` shows its order number
+  alone in the Order cell and as `Order: <order_nbr>` in the draft, with the item code added to the
+  Draft request button's accessible name and the draft heading to tell lines of one order apart
+  (`app/js/expedite.js`).
 - The expedite screen shows an empty state with an Open Releases link when no open purchase line is
   late or due after its item runs out, and the selected chip's note when the list has lines but none
   under that chip (`app/js/expedite.js`).
+- The expedite screen's Promised cell shows an expected date beneath the promised date when the
+  promise is the ERP default and the answer carries an expected date; the note is the date lateness
+  is counted from (`app/js/expedite.js`).
 - A risk rating per supplier (High, Medium or Low) from late deliveries, variable lead times
   and sole sourcing, with the thresholds as settings
   (`backend/app/recommend/supplier_risk.py`).
@@ -424,6 +450,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   suppliers list in the Order minimums form show a load-error line, with the read's own
   message when there is one and a Retry button that re-reads that data
   (`app/js/suppliers.js`, `app/js/suppliers-minimums.js`).
+- The Suppliers screen shows all five sections in one scrolling column, with the window select
+  pinned at the top and the performance table scrolling inside its region.
 
 ### Several ERPs
 
@@ -453,7 +481,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   omit it.
 - Release tracking: where each released order stands in the ERP (open, late, awaiting
   approval, partly received, received, cancelled, missing), with lateness judged by the
-  expected date (`backend/app/aggregate/tracking.py`).
+  expected date (`backend/app/aggregate/tracking.py`). When Acumatica cannot be read, it falls back to each
+  order's last stored read-back, or the order as sent if never read back, and marks the answer with
+  `erp_error` and `checked_at`; a successful read is stored for the next fallback.
 - The Released cell on the Releases screen reads an order released by `standing-grant:<id>`
   (with `<id>` one or more digits) as `by standing grant #<id>` (`app/js/releases.js`).
 - The Releases screen marks a release line whose `source` is exactly `buffer` with a small "Buffer" badge in
@@ -468,8 +498,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   quantity 0) into the ERP that owns the item-site
   (Acumatica item-warehouse settings or Odoo reorder rules): preview first, then an admin
   confirms; every write is read back and audited (`backend/app/api/parameter_writeback.py`).
-- The writeback record, open to any signed-in user, measures what the confirm pushed and what
-  the ERPs kept: for each item-site's latest counted push, how many were read back and unchanged,
+- The writeback record, open to any signed-in user, measures what the confirm pushed and what the
+  ERPs kept: for each item-site's latest counted push, how many were read back and unchanged,
   by reorder-point, buffer and excess kinds (`GET /api/parameter-writeback/record`,
   `backend/app/recommend/push_record.py`).
 - The Push to ERP screen shows the writeback record directly after the bar and before the outstanding pane,
@@ -479,11 +509,17 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   latest preview answer;
   a 403 keeps the selection, while any other push failure reads the preview, history and record again
   (`app/js/writeback.js`).
+- The Push to ERP screen keeps both tables' places and the keyboard focus across redraws, and shows what a
+  push asked for in its confirmation and history, with "asked for" reorder points for failed or pending
+  pushes and a "No answer yet" badge for `pending` (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
-  confirms; a reused draft must hold what is confirmed — its single line must match the
-  confirm's item, supplier and quantity (within 0.005), otherwise the confirm answers 409
-  naming the draft and creates nothing; every confirmed action is audited
-  (`backend/app/api/replenishment_actions.py`).
+  confirms; a reused order in `draft`, `sent` or `to approve` state, alone or merged with
+  other tags, must hold what is confirmed — it must have exactly one line of the item, with
+  the confirm's supplier and quantity (within 0.005), lines of other items not mattering —
+  otherwise the confirm answers 409 naming the order and its state and creates nothing; a
+  preview returns a single such order under `existing` without checking its lines, and a
+  preview or confirm with several such orders answers 409 naming them; every confirmed
+  action is audited (`backend/app/api/replenishment_actions.py`).
 - ERP code mappings translate AISCP item, site and vendor codes to Odoo codes
   (`backend/app/api/erp_mappings.py`).
 - Standing grants: an admin creates or revokes a standing grant for `order_plan_release` or
@@ -551,7 +587,7 @@ another (`backend/app/sync/clashes.py`).
 - **Odoo.** A direct connector reads item-sites with their reorder rules, on hand, demand,
   receipts and open purchase and sales lines, and, where Odoo allows it, supplier terms,
   product names and company currencies (`backend/app/feed/odoo_client.py`,
-  `backend/app/sync/odoo.py`).
+  `backend/app/sync/odoo.py`). The sync reads Odoo 18, 19 and 20.
 - **Acumatica, directly.** Releases, release tracking, transfer orders and their status, the
   parameter write-back and the ledger currencies talk to Acumatica's own entity and OData
   APIs (`backend/app/feed/acumatica_client.py`, `backend/app/sync/currencies.py`).
@@ -571,11 +607,15 @@ views are:
   today's exceptions, this week's supply plan, how often forecast overrides follow the proposed
   corrections, and the decisions that need attention, largest money first.
 - **Exceptions**: the triage list across every planning signal, with the answer under each
-  row's detail when the item-site has already answered it, and acknowledge and snooze for an
-  admin.
+  row's detail when the item-site has already answered it, a row's ERP tag when its
+  item-site has a source, an ERP filter when there is more than one ERP, and acknowledge
+  and snooze for an admin. A redraw keeps the table's scroll position for the same list
+  filters, starts it at the top for another set, and restores the focused control,
+  including a text field's caret, or a row, without scrolling.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
-  downloads, and the Odoo draft purchase order action. A queue whose lists are more than
+  downloads, and the Odoo draft purchase order action. The rows show whole codes and
+  figures, and the history names the decider. A queue whose lists are more than
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
   open is dropped. A re-render keeps the list and detail pane scroll positions when the
@@ -605,7 +645,10 @@ views are:
   admin stores, changes and removes there.
 - **Expedite**: open purchase lines that are late or will arrive after the item runs out.
 - **Push to ERP**: accepted reorder points and buffer levels the ERP does not hold yet, the
-  push, and the history of every write.
+  push, and the history of every write. A redraw keeps both tables' scroll positions and the
+  focused control, the confirmation names the reorder point and max for the selected
+  item-sites, and the history shows the requested reorder point, when one was requested, for
+  failed or unanswered pushes, with pending shown as "No answer yet".
 - **Buffers**: the DDMRP buffers with their zones, net flow, order signals and on-hand alerts,
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
@@ -631,7 +674,11 @@ The sidebar says when the feed last synced, and the header the date the data run
 Sign-in uses an OpenID Connect provider such as Keycloak, with the authorization-code flow
 and PKCE (`app/js/auth.js`). In development mode the screen asks for a development token
 instead. When a user-started call is refused with 401, the page first tries to renew the
-sign-in with the refresh token and, if that succeeds, retries the call once. The design is
+sign-in with the refresh token and, if that succeeds, retries the call once. A production
+sign-in stores the address before leaving for the identity provider and restores it, query
+and all, only after the callback's state and code exchange succeed, reloads keep the whole
+address, and sign-out cuts it back to the screen so the next sign-in starts on the Overview.
+The design is
 specified in [docs/design/planner-screen.md](docs/design/planner-screen.md).
 
 ## API surface
@@ -672,7 +719,9 @@ any write to an ERP. Personal settings and saved scenarios are open to any signe
 The OData feed publishes eight read-only entity sets (Drift, Excess, Stockout, Changes,
 Decisions, ExcessDecisions, StockoutDecisions, Forecast) with `$filter`, `$orderby`, `$top`
 and `$skip`. It uses its own HTTP Basic machine credential, not a user token
-(`backend/app/api/odata.py`).
+(`backend/app/api/odata.py`). To open it in Excel or Power BI, choose Get Data, then
+OData feed, enter the page's own address with `/odata/` after it, and sign in with the
+machine credential as Basic.
 
 The full schema is committed as [backend/openapi.json](backend/openapi.json).
 

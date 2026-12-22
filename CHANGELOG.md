@@ -105,6 +105,12 @@ code is the authority for details.
 - The Aggregate screen now reads the projected-excess multiple from the setting on each activation,
   using it to flag excess months and in the legend, and falling back to the default when the read fails
   or the value is not a usable number (#2156).
+- The Work queue's Stockout risk remedy now reads "Expedite: approve order <order_nbr> from <supplier>
+  in the ERP, <units> units." for an expedite whose order number is present but whose line number is
+  missing, the order being released with no line to name (#2173).
+- The Work queue's Stockout risk remedy now names the oldest released order still waiting for approval
+  in the ERP when no open expedite line is available, showing the order's number, supplier and units,
+  and noting when more orders of the item wait at the same site (#2174).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -227,6 +233,15 @@ code is the authority for details.
 - When an exception's severity kind changes, it keeps the day the condition was first seen, its
   acknowledgement and snooze carry over when it improves, and when it gets worse they do not so it is
   listed again unacknowledged (#2158).
+- A failed release, transfer or push names the later one that reached the ERP (#2169).
+- Each exception row now shows which ERP it comes from as a tag, and the toolbar carries an ERP filter
+  that shows only the rows from the chosen ERP, combining with the Signal filter and "New only"
+  (#2170).
+- The Exceptions screen now keeps its scroll position and keyboard focus when it re-renders the same
+  list, starting at the top when the list changes (#2175).
+- The Exceptions screen's Signal column and Signal filter now show a kind's title when the kind is not
+  named in the kind map, falling back to the raw kind only when the title is missing or holds no text
+  (#2188).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -291,6 +306,9 @@ code is the authority for details.
 - The aggregate projection now counts in-flight transfers between sites in its supply, with the
   receiving site gaining units and the sending site losing them at zero unit cost and no committed
   spend (#2164).
+- The Expedite table's Promised cell now shows the expected date from the supplier's average lead time
+  beneath the promised date when the promise is the ERP default, the date lateness is counted from
+  (#2171).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,
@@ -382,6 +400,9 @@ code is the authority for details.
   while its read is in flight (#2046, #2099).
 - The Demand view's Current overrides section now shows skeleton rows and is marked busy while its read
   is in flight, instead of a loading line (#2101).
+- The Demand view's list columns now have fixed minimums so no column's width depends on its content,
+  the Method column is hidden between 901 and 1365 px (named in the detail pane instead), and period
+  dates never break across lines (#2182).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps
@@ -797,6 +818,29 @@ code is the authority for details.
   Order plan (#2145).
 - The Aggregate view now shows the shared empty state when there is nothing to project, with a link to
   the Order plan (#2147).
+- The Aggregate and Scenario pages now scroll as one page with their control bars pinned at the top,
+  and the Guidance find field keeps its focus and caret when the list re-renders (#2236).
+- The Work queue's rows now show whole codes and figures, wrapping within their columns rather than
+  truncating them, and its history names the person who made each decision instead of showing a raw
+  identifier (#2183).
+- Purchase orders now show only their order number on the Expedite screen and in Work queue remedies,
+  with the item code added to draft names to tell lines of the same order apart (#2198).
+- Forecast corrections now propose the nearer end of what the item-site sold in its latest 30-day
+  periods for forecast periods without an override or a demand signal that lie outside that range,
+  instead of scaling the forecast by the measured actual over forecast (#2216).
+- A dismissed stockout decision now answers its Exceptions row with the planner's reason, until it
+  lapses under the Work queue's lapse rule (#2227).
+- The Push to ERP screen now keeps both tables' scroll and the keyboard focus across refreshes and
+  pushes, states plainly what a push will write and what is being written, and shows requested values
+  and a "No answer yet" badge in its history (#2229).
+- The OData feed now opens in Excel and Power BI, with a standards-shaped metadata document, full
+  context addresses, an `OData-Version: 4.0` header on every answer, and a page-server route that
+  preserves the address the client used (#2241).
+- The Odoo sync now reads Odoo 18, 19 and 20, resolving differing field names from the server instead
+  of assuming Odoo 20 names (#2190).
+- A confirm of an Odoo draft purchase order now also reuses an existing order in draft, sent or
+  to-approve state, alone or merged with other item-sites, when its line matches the confirmed item,
+  supplier and quantity, and otherwise answers 409 naming the order and its state (#2191).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -888,6 +932,18 @@ code is the authority for details.
   it is within 90 days, and drops a line promised more than 90 days before the start (#2155).
 - Acumatica parameter write-back now resolves a numeric site to its warehouse code via INSite before
   any ItemWarehouse request, and fails if the site is not found (#2209).
+- The Suppliers screen now shows all five of its sections in a single scrolling column with the window
+  select pinned at the top, and the first table's region is as high as its rows up to eight, with a
+  longer table scrolling inside it (#2224).
+- A second click from a double-click or a quick tap on a phone no longer fires a different button or
+  link than the one the first click pressed, so a confirmation is not accidentally sent by the second
+  tap (#2233).
+- The Settings screen now keeps the keyboard focus and scroll position when it re-renders after a
+  change, returning focus to the control that held it or to its row when that control is gone (#2237).
+- After signing in, the page now returns to the screen and query it was on before sign-in, instead of
+  opening the Overview (#2213).
+- Release tracking now shows released orders from their last known state, with the ERP error and when
+  each order was last checked, instead of failing when Acumatica cannot be read (#2178).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

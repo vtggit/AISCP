@@ -23,19 +23,25 @@ answers the sorted distinct uppercase currency codes of
 ``res.company``, and
 ``create_draft_purchase_order()`` creates one DRAFT ``purchase.order``
 for an item/site/supplier
-triple, idempotent on an origin tag — a draft already carrying the
-tag is reused only when its single line matches the confirm's
-product, vendor and quantity (within 0.005), otherwise an
-``OdooDraftConflictError`` names the draft and nothing is created —
-and gated by the
+triple, idempotent on an origin tag — an order already carrying the
+tag in ``draft``, ``sent`` or ``to approve`` state, alone or merged
+with other tags, is reused only when it has exactly one line of the
+item whose vendor and quantity match the confirm (within 0.005),
+otherwise an ``OdooDraftConflictError`` names the order and its
+state and nothing is created — and gated by the
 ``ODOO_ALLOW_WRITES`` write switch, and
 ``preview_draft_purchase_order()`` read-only previews that same
-resolution and existing-draft lookup: only ``search_read`` reads,
+resolution and existing-order lookup: only ``search_read`` reads,
 never a create, and it does not consult the write switch.
 ``write_reorder_rule()`` writes the ``product_min_qty`` and
 ``product_max_qty`` of the one active ``stock.warehouse.orderpoint``
 for an item/site, gated by the same write switch, and verifies the
 change by reading the same rule id back.
+
+The sync reads Odoo 18, 19 and 20. Field names that differ between
+those versions are resolved from the server itself with
+``fields_get``, asked once per model for the client's lifetime;
+a product's unit is ``uom_id`` in every version.
 
 Configuration is read from the environment at call time:
 
@@ -109,6 +115,7 @@ _JSONRPC_PATH = "/jsonrpc"
 _REQUEST_TIMEOUT = 30.0
 _REORDER_TOLERANCE = 1e-6
 _DRAFT_LINE_QTY_TOLERANCE = 0.005
+_UNIT_FIELD_CANDIDATES = ("uom_id", "product_uom_id", "product_uom")
 _MODEL_RE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*")
 _BASE_URL_ERROR = (
     f"{BASE_URL_VAR} must be an http(s) origin with no path, query, or fragment"
@@ -155,17 +162,19 @@ class OdooWritesDisabledError(OdooError):
 
 
 class OdooDraftConflictError(OdooError):
-    """An existing draft purchase order does not match the confirm.
+    """An existing purchase order does not match the confirm.
 
-    Raised by ``create_draft_purchase_order`` when exactly one draft
-    ``purchase.order`` carries the origin tag but its lines do not
-    match the confirm — it must have exactly one line whose
-    ``product_id`` is the resolved product, whose ``partner_id`` is
-    the resolved vendor, and whose ``product_qty`` equals the
-    confirm's quantity within 0.005 — and nothing is created,
-    written, or cancelled. The message names the draft's ``name``
-    and tells the operator to change or cancel it in Odoo, then
-    confirm again.
+    Raised by ``create_draft_purchase_order`` when exactly one
+    ``purchase.order`` in ``draft``, ``sent`` or ``to approve`` state
+    carries the origin tag but its lines do not match the confirm —
+    it must have exactly one line of the resolved product, whose
+    ``partner_id`` is the resolved vendor, and whose ``product_qty``
+    equals the confirm's quantity within 0.005 — and nothing is
+    created, written, or cancelled. The message names the order's
+    ``name`` and state and tells the operator to change or cancel it
+    in Odoo, then confirm again. Raised by both the create and the
+    preview when several such orders carry the tag, naming their
+    names sorted.
     """
 
 
@@ -366,6 +375,54 @@ def _draft_po_line_matches(
     )
 
 
+_DRAFT_PO_OPEN_STATES = ("draft", "sent", "to approve")
+
+
+def _draft_po_record_matches_tag(record: dict, tag: str) -> bool:
+    """Whether a search result counts as carrying the origin tag.
+
+    The ``ilike`` search is case-insensitive and treats ``%`` and
+    ``_`` in the tag as wildcards, so it can also return orders for
+    other items or sites. A record counts only in an open state and
+    when its ``origin`` is the tag or has the tag as one of the parts
+    it separates on ``", "`` (a merged order).
+    """
+    state = record.get("state")
+    origin = record.get("origin")
+    return (
+        isinstance(state, str)
+        and state in _DRAFT_PO_OPEN_STATES
+        and isinstance(origin, str)
+        and (origin == tag or tag in origin.split(", "))
+    )
+
+
+def _draft_po_conflict_message(name: str, state: str) -> str:
+    """Return the conflict message naming one existing order and state."""
+    if state == "draft":
+        prefix = f"Draft purchase order {name}"
+    elif state == "sent":
+        prefix = f"Purchase order {name} (sent to the supplier)"
+    elif state == "to approve":
+        prefix = f"Purchase order {name} (waiting for approval)"
+    else:
+        prefix = f"Purchase order {name} ({state})"
+    return (
+        f"{prefix} already exists for this item-site with a different "
+        "supplier, item or quantity. Change or cancel it in Odoo, "
+        "then confirm again."
+    )
+
+
+def _draft_po_several_message(names: list[str]) -> str:
+    """Return the conflict message naming several existing orders."""
+    return (
+        "Several purchase orders already exist for this item-site: "
+        f"{', '.join(sorted(names))}. Cancel all but one in Odoo, "
+        "then try again."
+    )
+
+
 def _usable_unit_factor(factors: dict, unit_id: int | None) -> float | None:
     """Return the unit's factor when it is a usable base-unit factor.
 
@@ -427,6 +484,7 @@ class OdooClient:
         self._owns_client = client is None
         self._uid: int | None = None
         self._request_id = 0
+        self._field_names: dict[str, dict[str, Any]] = {}
 
     def close(self) -> None:
         """Close the owned HTTP client, if one was built. Idempotent."""
@@ -621,6 +679,63 @@ class OdooClient:
             raise OdooError(f"{subject} returned a malformed result")
         return result
 
+    def _fields_get(self, model: str) -> dict[str, Any]:
+        """Ask the server which fields ``model`` has, once per model.
+
+        Posts ``object.execute_kw`` with ``fields_get``, ``[]`` and
+        ``{"attributes": ["type"]}``, the way :meth:`search_read`
+        sends its reads, and returns the answer — a mapping of field
+        name to its description. The answer is cached for the
+        client's lifetime, so a model is asked once. A refused
+        question raises ``OdooError`` naming the model, as a refused
+        read does, and a non-object answer raises ``OdooError`` with
+        the malformed-result message naming the model.
+        """
+        _validate_model(model)
+        if model in self._field_names:
+            return self._field_names[model]
+        uid = self._ensure_uid()
+        origin, db, _login, api_key, ca_bundle, timeout = self._load_config()
+        subject = f"Odoo request for model '{model}'"
+        result = self._rpc(
+            origin,
+            ca_bundle,
+            timeout,
+            "object",
+            "execute_kw",
+            [db, uid, api_key, model, "fields_get", [], {"attributes": ["type"]}],
+            OdooError,
+            subject,
+        )
+        if not isinstance(result, dict):
+            raise OdooError(f"{subject} returned a malformed result")
+        self._field_names[model] = result
+        return result
+
+    def _unit_field_for(self, model: str) -> str:
+        """Return the unit field ``model`` has, from :meth:`_fields_get`.
+
+        The first of ``uom_id``, ``product_uom_id`` and ``product_uom``
+        the model has — the names Odoo 18, 19 and 20 use for a line's
+        or move's unit. A model with none of the three raises
+        ``OdooError`` naming the model.
+        """
+        field_names = self._fields_get(model)
+        for candidate in _UNIT_FIELD_CANDIDATES:
+            if candidate in field_names:
+                return candidate
+        raise OdooError(f"Odoo model '{model}' has no unit of measure field")
+
+    def _factor_field_for_uom(self) -> str:
+        """Return the ``uom.uom`` factor field, from :meth:`_fields_get`.
+
+        ``factor_inv`` when ``uom.uom`` has that field, and ``factor``
+        otherwise.
+        """
+        if "factor_inv" in self._fields_get("uom.uom"):
+            return "factor_inv"
+        return "factor"
+
     def _read_product_code_and_unit(
         self, product_ids: set[int], order: str | None = None
     ) -> tuple[dict[int, str], dict[int, int | None]]:
@@ -635,6 +750,7 @@ class OdooClient:
         product's base unit: :meth:`read_demand_events`,
         :meth:`read_open_purchase_lines` and
         :meth:`read_open_sales_lines`.
+        A product's unit is ``uom_id`` in Odoo 18, 19 and 20.
         """
         product_code: dict[int, str] = {}
         product_unit: dict[int, int | None] = {}
@@ -666,8 +782,10 @@ class OdooClient:
         product's unit, after the method's other reads: the sorted ids
         of those lines' units and their products' units, with the
         active clause, so a deactivated unit still answers its factor.
-        Returns the unit id to raw ``factor`` map (empty when no read
-        was issued).
+        The factor field is ``factor_inv`` when ``uom.uom`` has it,
+        and ``factor`` otherwise, resolved with :meth:`_fields_get`
+        for Odoo 18, 19 and 20. Returns the unit id to raw factor
+        map (empty when no read was issued).
         """
         unit_ids: set[int] = set()
         for line in lines:
@@ -682,6 +800,7 @@ class OdooClient:
                 unit_ids.add(product_unit_id)
         if not unit_ids:
             return {}
+        factor_field = self._factor_field_for_uom()
         factors: dict[int, object] = {}
         for record in self.search_read(
             "uom.uom",
@@ -689,11 +808,11 @@ class OdooClient:
                 ["id", "in", sorted(unit_ids)],
                 ["active", "in", [True, False]],
             ],
-            ["factor"],
+            [factor_field],
         ):
             record_id = _ref_id(record.get("id"))
             if record_id is not None:
-                factors[record_id] = record.get("factor")
+                factors[record_id] = record.get(factor_field)
         return factors
 
     def read_products(self) -> list[dict]:
@@ -1118,19 +1237,25 @@ class OdooClient:
         product, location and warehouse lookups are one ``search_read``
         each over the ids actually seen (an ``id in [...]`` domain),
         each omitted entirely when no id is seen, and the product
-        lookup asks ``default_code`` and ``uom_id``; when at least one
-        move's unit differs from its product's unit, one more
-        ``uom.uom`` lookup (``factor``, with the active clause) is made
-        after the other ones, over the sorted ids of those moves' units
-        and their products' units. The method only reads through
-        :meth:`search_read`; it writes nothing.
+        lookup asks ``default_code`` and ``uom_id``. Before the move
+        read, :meth:`_fields_get` asks ``stock.move`` for its field
+        names (once per model, for Odoo 18, 19 and 20) and the move
+        read asks for the unit field the answer names, with each
+        move's unit taken from it; when at least one move's unit
+        differs from its product's unit, one more ``uom.uom`` lookup
+        of the factor field :meth:`_fields_get` names for ``uom.uom``
+        (with the active clause) is made after the other ones, over
+        the sorted ids of those moves' units and their products'
+        units. The method only reads through :meth:`search_read`; it
+        writes nothing.
         """
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
+        unit_field = self._unit_field_for("stock.move")
         moves = self.search_read(
             "stock.move",
             [["state", "=", "done"], ["location_dest_id.usage", "=", "customer"]],
-            ["product_id", "location_id", "quantity", "date", "uom_id"],
+            ["product_id", "location_id", "quantity", "date", unit_field],
             order="id asc",
         )
 
@@ -1150,7 +1275,7 @@ class OdooClient:
         location_warehouse, warehouse_code = self._resolve_location_warehouse(
             location_ids, order="id asc"
         )
-        factors = self._read_line_unit_factors(moves, "uom_id", product_unit)
+        factors = self._read_line_unit_factors(moves, unit_field, product_unit)
 
         rows: list[dict] = []
         for move in moves:
@@ -1172,7 +1297,7 @@ class OdooClient:
                 continue
             quantity = _to_base_unit(
                 quantity,
-                _ref_id(move.get("uom_id")),
+                _ref_id(move.get(unit_field)),
                 product_unit.get(product_id),
                 factors,
             )
@@ -1238,7 +1363,9 @@ class OdooClient:
         when no id is seen; the product, location and warehouse
         resolution is shared with :meth:`read_on_hand` and
         :meth:`read_demand_events`. The method only reads through
-        :meth:`search_read`; it writes nothing.
+        :meth:`search_read`; it writes nothing, and it reads no unit
+        field, so it sends no unit field name that differs between
+        Odoo 18, 19 and 20.
         """
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
@@ -1407,20 +1534,26 @@ class OdooClient:
         warehouse, vendor and product lookups are one ``search_read``
         each over the ids actually seen (an ``id in [...]`` domain),
         each omitted entirely when no id is seen, and the product
-        lookup asks ``default_code`` and ``uom_id``; when at least one
-        line's unit differs from its product's unit, one more
-        ``uom.uom`` lookup (``factor``, with the active clause) is made
-        after the other ones, over the sorted ids of those lines' units
-        and their products' units; the warehouse and vendor resolution
-        follows the other readers (a warehouse ``code`` lookup, and
-        the vendor's ``ref``-else-``name``). The method only reads
-        through :meth:`search_read`; it writes nothing.
+        lookup asks ``default_code`` and ``uom_id``. Before the line
+        read, :meth:`_fields_get` asks ``purchase.order.line`` for its
+        field names (once per model, for Odoo 18, 19 and 20) and the
+        line read asks for the unit field the answer names, with each
+        line's unit taken from it; when at least one line's unit
+        differs from its product's unit, one more ``uom.uom`` lookup
+        of the factor field :meth:`_fields_get` names for ``uom.uom``
+        (with the active clause) is made after the other ones, over
+        the sorted ids of those lines' units and their products'
+        units; the warehouse and vendor resolution follows the other
+        readers (a warehouse ``code`` lookup, and the vendor's
+        ``ref``-else-``name``). The method only reads through
+        :meth:`search_read`; it writes nothing.
         """
         if not isinstance(as_of, str) or not as_of:
             as_of = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
+        unit_field = self._unit_field_for("purchase.order.line")
         lines = self.search_read(
             "purchase.order.line",
             [["order_id.state", "in", ["purchase", "done"]]],
@@ -1430,7 +1563,7 @@ class OdooClient:
                 "qty_received",
                 "date_planned",
                 "order_id",
-                "uom_id",
+                unit_field,
             ],
         )
 
@@ -1514,7 +1647,7 @@ class OdooClient:
                     partner_code[record_id] = code
 
         product_code, product_unit = self._read_product_code_and_unit(product_ids)
-        factors = self._read_line_unit_factors(lines, "uom_id", product_unit)
+        factors = self._read_line_unit_factors(lines, unit_field, product_unit)
 
         rows: list[dict] = []
         for line in lines:
@@ -1542,7 +1675,7 @@ class OdooClient:
             qty_received = _finite_float(line.get("qty_received"))
             if qty_received is None:
                 qty_received = 0.0
-            line_unit = _ref_id(line.get("uom_id"))
+            line_unit = _ref_id(line.get(unit_field))
             product_qty = _to_base_unit(
                 product_qty, line_unit, product_unit.get(product_id), factors
             )
@@ -1624,22 +1757,30 @@ class OdooClient:
         [...]`` domain), each omitted entirely when no id is seen, and
         the product lookup asks ``default_code`` and ``uom_id``; when
         at least one line's unit differs from its product's unit, one
-        more ``uom.uom`` lookup (``factor``, with the active clause)
-        is made after the other ones, over the sorted ids of those
-        lines' units and their products' units. The method only reads
-        through :meth:`search_read`; it writes nothing.
+        more ``uom.uom`` lookup of the factor field :meth:`_fields_get`
+        names for ``uom.uom`` (with the active clause) is made after
+        the other ones, over the sorted ids of those lines' units and
+        their products' units. Before the line read, :meth:`_fields_get`
+        asks ``sale.order.line`` for its field names (once per model,
+        for Odoo 18, 19 and 20) and the line read asks for the unit
+        field the answer names, with each line's unit taken from it;
+        the read leaves service lines out with
+        ``["product_id.type", "!=", "service"]``, computed from the
+        product's type the same way in every version. The method only
+        reads through :meth:`search_read`; it writes nothing.
         """
         if not isinstance(as_of, str) or not as_of:
             as_of = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
+        unit_field = self._unit_field_for("sale.order.line")
         lines = self.search_read(
             "sale.order.line",
             [
                 ["order_id.state", "in", ["sale", "done", "cancel"]],
                 ["display_type", "=", False],
-                ["is_service", "=", False],
+                ["product_id.type", "!=", "service"],
             ],
             [
                 "order_id",
@@ -1647,7 +1788,7 @@ class OdooClient:
                 "product_uom_qty",
                 "qty_delivered",
                 "warehouse_id",
-                "product_uom_id",
+                unit_field,
             ],
         )
 
@@ -1696,7 +1837,7 @@ class OdooClient:
                 order_commitment[record_id] = _date_part(record.get("commitment_date"))
                 order_expected[record_id] = _date_part(record.get("expected_date"))
 
-        factors = self._read_line_unit_factors(lines, "product_uom_id", product_unit)
+        factors = self._read_line_unit_factors(lines, unit_field, product_unit)
 
         rows: list[dict] = []
         for line in lines:
@@ -1720,7 +1861,7 @@ class OdooClient:
                 qty_delivered = _finite_float(line.get("qty_delivered"))
                 if qty_delivered is None:
                     qty_delivered = 0.0
-                line_unit = _ref_id(line.get("product_uom_id"))
+                line_unit = _ref_id(line.get(unit_field))
                 product_uom_qty = _to_base_unit(
                     product_uom_qty,
                     line_unit,
@@ -2000,23 +2141,28 @@ class OdooClient:
         quote(item_code, safe="") + ":" + quote(site_code, safe="")``
         (each code percent-encoded, so two different
         ``(item_code, site_code)`` pairs never share a tag even when a
-        code contains a colon); the tag is used only as an opaque
-        exact-match key and is never parsed back into fields. Before
-        creating, one ``search_read`` looks for a ``purchase.order``
-        whose ``origin`` equals the tag and whose ``state`` is
-        ``"draft"`` (the fields ``id``, ``name`` and ``state``);
-        multiple such orders fail closed. When exactly one exists, its
-        lines are read with one ``search_read`` of
-        ``purchase.order.line`` (domain ``[["order_id", "=", <the
-        draft's id>]]``, the fields ``product_id``, ``product_qty``
-        and ``partner_id``) and the draft is returned as-is with
-        ``already_existed`` True and no create is issued only when it
-        has exactly one line whose ``product_id`` is the resolved
-        product, whose ``partner_id`` is the resolved vendor, and
-        whose ``product_qty`` equals the confirm's quantity within
-        0.005; any other existing draft raises
-        ``OdooDraftConflictError`` naming the draft's ``name`` and
-        creates nothing. Otherwise one ``purchase.order``
+        code contains a colon); the tag is never parsed back into
+        fields. Before creating, one ``search_read`` looks for a
+        ``purchase.order`` whose ``origin`` matches the tag with
+        ``ilike`` and whose ``state`` is in ``["draft", "sent",
+        "to approve"]`` (the fields ``id``, ``name``, ``state`` and
+        ``origin``); results count only when the origin is the tag
+        or has the tag as a ``", "``-separated part, so merged
+        orders count and wildcard or case matches for other items
+        or sites do not. Several such orders raise
+        ``OdooDraftConflictError`` naming their names sorted and
+        create nothing. When exactly one exists, its lines are read
+        with one ``search_read`` of ``purchase.order.line`` (domain
+        ``[["order_id", "=", <the order's id>]]``, the fields
+        ``product_id``, ``product_qty`` and ``partner_id``) and the
+        order is returned as-is with ``already_existed`` True and
+        no create is issued only when it has exactly one line of
+        the resolved product, whose ``partner_id`` is the resolved
+        vendor, and whose ``product_qty`` equals the confirm's
+        quantity within 0.005; lines of other items do not matter.
+        Any other existing order raises ``OdooDraftConflictError``
+        naming the order's ``name`` and state and creates nothing.
+        Otherwise one ``purchase.order``
         ``create`` posts ``{partner_id, picking_type_id, origin,
         order_line: [(0, 0, {product_id, product_qty, price_unit,
         uom_id})]}`` — the ``uom_id`` is the product's base unit id
@@ -2067,13 +2213,7 @@ class OdooClient:
         partner_id = self._resolve_draft_po_partner(supplier_code)
         picking_type_id = self._resolve_draft_po_picking_type(site_code)
 
-        existing = self.search_read(
-            "purchase.order",
-            [["origin", "=", origin], ["state", "=", "draft"]],
-            ["id", "name", "state"],
-        )
-        if len(existing) > 1:
-            raise OdooError(f"multiple draft purchase orders carry origin '{origin}'")
+        existing = self._find_existing_purchase_orders(origin)
         if existing:
             result = self._draft_po_result(existing[0], already_existed=True)
             lines = self.search_read(
@@ -2081,14 +2221,14 @@ class OdooClient:
                 [["order_id", "=", result["odoo_id"]]],
                 ["product_id", "product_qty", "partner_id"],
             )
-            if len(lines) != 1 or not _draft_po_line_matches(
-                lines[0], product_id, partner_id, quantity_value
+            item_lines = [
+                line for line in lines if _ref_id(line.get("product_id")) == product_id
+            ]
+            if len(item_lines) != 1 or not _draft_po_line_matches(
+                item_lines[0], product_id, partner_id, quantity_value
             ):
                 raise OdooDraftConflictError(
-                    f"Draft purchase order {result['name']} already "
-                    "exists for this item-site with a different "
-                    "supplier, item or quantity. Change or cancel it "
-                    "in Odoo, then confirm again."
+                    _draft_po_conflict_message(result["name"], result["state"])
                 )
             return result
 
@@ -2170,9 +2310,13 @@ class OdooClient:
         ``"AIERP:replenishment:" + quote(item_code, safe="") + ":" +
         quote(site_code, safe="")`` (each code percent-encoded). One
         ``search_read`` then looks for a ``purchase.order`` whose
-        ``origin`` equals the tag and whose ``state`` is ``"draft"``;
-        multiple such orders fail closed with ``OdooError``, and a
-        single one is returned under ``existing``. The result is
+        ``origin`` matches the tag with ``ilike`` and whose ``state``
+        is in ``["draft", "sent", "to approve"]`` (the fields ``id``,
+        ``name``, ``state`` and ``origin``); results count only when
+        the origin is the tag or has the tag as a ``", "``-separated
+        part. Several such orders raise ``OdooDraftConflictError``
+        naming their names sorted, and a single one is returned
+        under ``existing`` without checking its lines. The result is
         ``{"resolved": {"product_id": int, "partner_id": int,
         "picking_type_id": int}, "origin": str, "existing":
         {"odoo_id": int, "name": str, "state": str} | None}``.
@@ -2199,13 +2343,7 @@ class OdooClient:
         partner_id = self._resolve_draft_po_partner(supplier_code)
         picking_type_id = self._resolve_draft_po_picking_type(site_code)
 
-        existing = self.search_read(
-            "purchase.order",
-            [["origin", "=", origin], ["state", "=", "draft"]],
-            ["id", "name", "state"],
-        )
-        if len(existing) > 1:
-            raise OdooError(f"multiple draft purchase orders carry origin '{origin}'")
+        existing = self._find_existing_purchase_orders(origin)
         return {
             "resolved": {
                 "product_id": product_id,
@@ -2492,6 +2630,39 @@ class OdooClient:
             )
         return picking_type_id
 
+    def _find_existing_purchase_orders(self, origin: str) -> list[dict]:
+        """Return the open orders carrying the origin tag.
+
+        One ``search_read`` of ``purchase.order`` with an ``ilike``
+        origin match and ``state`` in ``draft``, ``sent`` or
+        ``to approve``, requesting ``id``, ``name``, ``state`` and
+        ``origin``. Results are kept only when
+        :func:`_draft_po_record_matches_tag` accepts them, so
+        wildcard, case and substring matches for other items or
+        sites do not count. Several matches raise
+        ``OdooDraftConflictError`` naming their names sorted.
+        """
+        records = self.search_read(
+            "purchase.order",
+            [
+                ["origin", "ilike", origin],
+                ["state", "in", list(_DRAFT_PO_OPEN_STATES)],
+            ],
+            ["id", "name", "state", "origin"],
+        )
+        matches = [
+            record for record in records if _draft_po_record_matches_tag(record, origin)
+        ]
+        if len(matches) > 1:
+            names = []
+            for record in matches:
+                name = record.get("name")
+                if not isinstance(name, str):
+                    raise OdooError("the draft purchase order read back is malformed")
+                names.append(name)
+            raise OdooDraftConflictError(_draft_po_several_message(names))
+        return matches
+
     @staticmethod
     def _draft_po_result(record: dict, *, already_existed: bool) -> dict:
         """Shape a read-back ``purchase.order`` row into the result dict.
@@ -2514,7 +2685,7 @@ class OdooClient:
 
     @staticmethod
     def _draft_po_existing(record: dict) -> dict:
-        """Shape a draft ``purchase.order`` row into the preview's
+        """Shape a ``purchase.order`` row into the preview's
         ``existing`` dict.
 
         The row must carry a usable id plus ``name`` and ``state``

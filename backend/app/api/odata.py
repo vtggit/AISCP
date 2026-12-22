@@ -55,8 +55,10 @@ under ``/odata`` for machine consumers:
   row ``GET /api/excess/decisions`` reports as current — one row per
   item-site, with ``status`` ``applied`` for an accepted decision
   whose item-site is no longer in the current dead-and-excess rows
-  (``excess_ranked()``), ``outstanding`` for every other accepted
-  decision and the decision itself otherwise,
+  (``excess_ranked()``) or which ``stopped_in_erp`` names — an
+  accepted ``stop_replenishing`` whose ERP levels are 0 or not set
+  and with nothing on order — ``outstanding`` for every other
+  accepted decision and the decision itself otherwise,
   ``excess_units_at_decision`` the stored ``excess_units``,
   ``excess_units_now`` the item-site's current ``excess_units`` (null
   when it is no longer listed), ``money_tied_up`` the stored value
@@ -117,6 +119,7 @@ no check of its own.
 
 import base64
 import binascii
+import collections.abc
 import hmac
 import logging
 import os
@@ -134,6 +137,7 @@ from fastapi import (
     Security,
 )
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from fastapi.security import HTTPBasic
 from pydantic import BaseModel
 
@@ -150,6 +154,7 @@ from app.odata.query import filterable_properties as _filterable_properties
 from app.odata.query import next_link as _next_link
 from app.odata.query import odata_error as _odata_error
 from app.odata.query import ordered_rows as _ordered_rows
+from app.odata.query import origin as _origin
 from app.odata.query import parse_filter as _parse_filter
 from app.odata.query import parse_orderby as _parse_orderby
 from app.odata.query import parse_page_value as _parse_page_value
@@ -168,7 +173,7 @@ from app.odata.rows import (
 )
 from app.recommend.changes import recommendation_changes
 from app.recommend.drift import drift_ranked
-from app.recommend.excess import excess_ranked
+from app.recommend.excess import excess_ranked, stopped_in_erp
 from app.recommend.stockout import stockout_ranked
 from app.repositories.excess_decisions_postgres_repository import (
     ExcessDecisionPostgresRepository,
@@ -187,6 +192,7 @@ _ODATA_PASSWORD_ENV = "AIERP_ODATA_PASSWORD"
 _ODATA_REALM = 'Basic realm="AIERP OData"'
 _NOT_CONFIGURED = "OData feed not configured"
 _EDM_NAMESPACE = "http://docs.oasis-open.org/odata/ns/edm"
+_EDMX_NAMESPACE = "http://docs.oasis-open.org/odata/ns/edmx"
 _CSDL_NAMESPACE = "AIERP"
 _CONTAINER_NAME = "AIERPService"
 
@@ -306,9 +312,11 @@ def require_odata_credential(
 def _metadata_xml() -> str:
     """The CSDL document for the eight entity sets."""
     ElementTree.register_namespace("", _EDM_NAMESPACE)
-    root = ElementTree.Element(f"{{{_EDM_NAMESPACE}}}Edm", {"Version": "4.0"})
+    ElementTree.register_namespace("edmx", _EDMX_NAMESPACE)
+    root = ElementTree.Element(f"{{{_EDMX_NAMESPACE}}}Edmx", {"Version": "4.0"})
+    data_services = ElementTree.SubElement(root, f"{{{_EDMX_NAMESPACE}}}DataServices")
     schema = ElementTree.SubElement(
-        root, f"{{{_EDM_NAMESPACE}}}Schema", {"Namespace": _CSDL_NAMESPACE}
+        data_services, f"{{{_EDM_NAMESPACE}}}Schema", {"Namespace": _CSDL_NAMESPACE}
     )
     for set_name, row_model in _SETS:
         key_properties = _set_key_properties(set_name)
@@ -329,7 +337,9 @@ def _metadata_xml() -> str:
                 row_model.model_fields[field_name].annotation
             )
             attributes = {"Name": field_name, "Type": edm_type}
-            if nullable:
+            if field_name in key_properties:
+                attributes["Nullable"] = "false"
+            elif nullable:
                 attributes["Nullable"] = "true"
             ElementTree.SubElement(entity, f"{{{_EDM_NAMESPACE}}}Property", attributes)
     container = ElementTree.SubElement(
@@ -351,9 +361,47 @@ def _metadata_xml() -> str:
 
 _METADATA_XML = _metadata_xml()
 
+
+class _ODataRoute(APIRoute):
+    """An OData route: every answer carries ``OData-Version: 4.0``.
+
+    Normal answers get the header added to the response; an
+    ``HTTPException`` raised by a dependency or the endpoint is
+    rendered in the same shape the application handler would render
+    it (its status, ``{"detail": ...}`` body and its own headers),
+    with the version header added.
+    """
+
+    def get_route_handler(
+        self,
+    ) -> collections.abc.Callable[
+        [Request], collections.abc.Coroutine[Any, Any, Response]
+    ]:
+        handler = super().get_route_handler()
+
+        async def wrapped(request: Request) -> Response:
+            try:
+                response = await handler(request)
+            except HTTPException as exc:
+                headers = dict(exc.headers or {})
+                headers["OData-Version"] = "4.0"
+                if exc.status_code in (204, 304):
+                    return Response(status_code=exc.status_code, headers=headers)
+                return JSONResponse(
+                    {"detail": exc.detail},
+                    status_code=exc.status_code,
+                    headers=headers,
+                )
+            response.headers["OData-Version"] = "4.0"
+            return response
+
+        return wrapped
+
+
 router = APIRouter(
     prefix="/odata",
     tags=["odata"],
+    route_class=_ODataRoute,
     dependencies=[
         Depends(require_odata_credential),
         # Documentation only: advertises the machine Basic credential
@@ -366,10 +414,10 @@ router = APIRouter(
 
 
 @router.get("/")
-def service_document() -> dict:
+def service_document(request: Request) -> dict:
     """The OData service document listing the eight entity sets."""
     return {
-        "@odata.context": "$metadata",
+        "@odata.context": f"{_origin(request)}/odata/$metadata",
         "value": [
             {"name": set_name, "kind": "EntitySet", "url": set_name}
             for set_name, _ in _SETS
@@ -441,14 +489,27 @@ def _excess_decisions_ranked() -> list[dict]:
     the same row ``GET /api/excess/decisions`` reports as current),
     flattened by ``_flatten_excess_decision_row``.  The dead-and-excess
     ranked rows are computed once per request, whatever the number of
-    item-sites.
+    item-sites, and ``stopped_in_erp`` is called once with the current
+    decisions, so an accepted ``stop_replenishing`` the ERP already
+    carries out reads ``applied`` even while the row is still listed.
     """
     ranked_by_key = {
         (row["item_code"], row["site_code"]): row for row in excess_ranked()
     }
+    current = _excess_repo.current_all()
+    try:
+        stopped = stopped_in_erp(current)
+    except ValueError as exc:
+        # A failure of the ERP read, not a ranked-function validation:
+        # it must surface as a 500, not the ranked read's 400.
+        raise RuntimeError(str(exc)) from exc
     return [
-        _flatten_excess_decision_row(row, ranked_by_key)
-        for row in _excess_repo.current_all()
+        _flatten_excess_decision_row(
+            row,
+            ranked_by_key,
+            (row["item_code"], row["site_code"]) in stopped,
+        )
+        for row in current
     ]
 
 
@@ -611,7 +672,7 @@ def _make_collection_endpoint(set_name: str, model: type[BaseModel]):
         ordered = _ordered_rows(rows, model, properties, key_properties)
         page = ordered[page_skip : page_skip + page_size]
         body: dict[str, Any] = {
-            "@odata.context": f"$metadata#{set_name}",
+            "@odata.context": f"{_origin(request)}/odata/$metadata#{set_name}",
             "value": page,
         }
         if page_skip + page_size < len(ordered):

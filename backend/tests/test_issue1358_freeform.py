@@ -32,16 +32,18 @@ rows it answers without the parameter.
 
 An answered row gets a correction only when ``_forecast_rows``
 answered a row for its item-site, its figures from the measure's
-``item_sites`` entry with the same codes: ``factor`` the entry's
-actual total over its effective total (null when either is not a
-finite number above 0, there is nothing to scale), one
+``item_sites`` entry with the same codes and its range from one
+``history_for_all`` read at the rows' as-of date: one
 ``ForecastCorrectionPeriod`` per forecast bucket with no override day
-and no demand signal, in order (its proposed quantity
-``max(0, round(quantity x factor, 2))``, null again when no bucket is
-left), ``measured_on`` the exception row's detected date, the entry's
-own ``compared_buckets``, ``effective_total``, ``actual_total`` and
-``effective_bias``, the unrounded ``factor`` and the one-line
-``reason``.  The routes write nothing and call no ERP.
+and no demand signal whose forecast lies outside the latest three
+history buckets' range, in order (its proposed quantity the nearer
+end of that range, rounded to 2 decimals; null when the entry has no
+finite totals, the history has fewer than three periods, or no
+bucket is left), ``measured_on`` the exception row's detected date,
+the entry's own ``compared_buckets``, ``effective_total``,
+``actual_total`` and ``effective_bias``, ``recent_periods``,
+``recent_low`` and ``recent_high`` and the one-line ``reason``.  The
+routes write nothing and call no ERP.
 
 Everything is read through the app's test client, signed in the way
 test 1344 signs in, with every read of the route replaced by a
@@ -93,15 +95,14 @@ key, and ``by-key`` for A at 159 answers A's row plus ``history``
 with no ``correction`` key — neither read was called.  With it the
 same nine rows in the same order, each with exactly one key more,
 ``correction``: A carries the two periods without a signal (proposed
-at 55.6% of its forecast), B the two periods without an override
-(333.3%) and G, at both bounds, all three periods (66.7%, the -3
-bucket floored to 0); the three ``factor``s equal 500/900, 1000/300
-and 100/150 within 1e-12 and every other figure is exact; null for
-C (2 compared periods, fewer than 3), D (a bias of 0.1), E (an
-exception row, but its measured forecast total is 0, so there is
-nothing to scale), F (every period overridden, partly overridden or
-with a signal), H (no entry in the measure) and A at 160 (no entry
-at that site).  The exception agrees: ``_forecast_rows`` from
+120 to 66.67 and 45.9 to 50), B the two periods without an override
+(30 and 0 to 100) and G the two periods outside 0 to 5 (-3 to 0 and
+7.5 to 5); every figure is exact; null for C (2 compared periods,
+fewer than 3), D (a bias of 0.1), E (an exception row, but its
+forecast lies within the 50 it sold in each of its last three
+periods), F (every period overridden, partly overridden or with a
+signal), H (no entry in the measure) and A at 160 (no entry at
+that site).  The exception agrees: ``_forecast_rows`` from
 ``app.api.exceptions``, given the stand-in measure, 0.5 and 3,
 answers rows for exactly A, B, E, F, G and Z at 159, each corrected
 row one of them, its reason beginning with that row's ``detail``,
@@ -394,6 +395,38 @@ class _HistoryRead:
         ]
 
 
+def _history_buckets(quantities):
+    """History buckets, oldest first, ending on the as-of date."""
+    from datetime import timedelta
+
+    return [
+        {
+            "bucket_start": AS_OF - timedelta(days=30 * (len(quantities) - 1 - i) + 29),
+            "bucket_end": AS_OF - timedelta(days=30 * (len(quantities) - 1 - i)),
+            "quantity": float(quantity),
+        }
+        for i, quantity in enumerate(quantities)
+    ]
+
+
+class _HistoryForAllRead:
+    """The stand-in history_for_all: the latest three periods for A
+    and B, and the histories E, F and G need, oldest first."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, as_of):
+        self.calls.append(as_of)
+        return {
+            ("A", "159"): _history_buckets([500, 50, 66.67, 60]),
+            ("B", "159"): _history_buckets([7, 100, 100, 100]),
+            ("E", "159"): _history_buckets([50, 50, 50]),
+            ("F", "159"): _history_buckets([1, 2, 3]),
+            ("G", "159"): _history_buckets([5, 0, 2.5]),
+        }
+
+
 class _BuildRead:
     """The stand-in build_forecast_row: a fresh copy of that
     item-site's row."""
@@ -456,14 +489,16 @@ A_ROW = {
 
 # The three corrections the answer carries: A's (the period with a
 # signal is left out), B's (the overridden period is left out) and
-# G's, at both bounds, all three periods, the -3 bucket floored to 0.
+# G's, at both bounds (its third period, 1, lies within 0 to 5).
 A_CORRECTION = {
     "measured_on": "2026-11-16",
     "compared_buckets": 6,
     "effective_total": 900.0,
     "actual_total": 500.0,
     "effective_bias": 0.8,
-    "factor": 500.0 / 900.0,
+    "recent_periods": 3,
+    "recent_low": 50.0,
+    "recent_high": 66.67,
     "periods": [
         {
             "period_start": "2026-11-17",
@@ -475,13 +510,14 @@ A_CORRECTION = {
             "period_start": "2027-01-16",
             "period_end": "2027-02-14",
             "quantity": 45.9,
-            "proposed_quantity": 25.5,
+            "proposed_quantity": 50.0,
         },
     ],
     "reason": (
-        "Forecast over actual by 80% across 6 periods, so each period "
-        "without an override or a demand signal is proposed at 55.6% "
-        "of its forecast."
+        "Forecast over actual by 80% across 6 periods. It sold between "
+        "50 and 66.67 units in each of its last 3 periods, so each "
+        "period without an override or a demand signal is proposed "
+        "within that range."
     ),
 }
 B_CORRECTION = {
@@ -490,7 +526,9 @@ B_CORRECTION = {
     "effective_total": 300.0,
     "actual_total": 1000.0,
     "effective_bias": -0.7,
-    "factor": 1000.0 / 300.0,
+    "recent_periods": 3,
+    "recent_low": 100.0,
+    "recent_high": 100.0,
     "periods": [
         {
             "period_start": "2026-11-17",
@@ -502,13 +540,13 @@ B_CORRECTION = {
             "period_start": "2027-01-16",
             "period_end": "2027-02-14",
             "quantity": 0.0,
-            "proposed_quantity": 0.0,
+            "proposed_quantity": 100.0,
         },
     ],
     "reason": (
-        "Forecast under actual by 70% across 4 periods, so each period "
-        "without an override or a demand signal is proposed at 333.3% "
-        "of its forecast."
+        "Forecast under actual by 70% across 4 periods. It sold 100 "
+        "units in each of its last 3 periods, so each period without "
+        "an override or a demand signal is proposed at that."
     ),
 }
 G_CORRECTION = {
@@ -517,7 +555,9 @@ G_CORRECTION = {
     "effective_total": 150.0,
     "actual_total": 100.0,
     "effective_bias": 0.5,
-    "factor": 100.0 / 150.0,
+    "recent_periods": 3,
+    "recent_low": 0.0,
+    "recent_high": 5.0,
     "periods": [
         {
             "period_start": "2026-11-17",
@@ -531,17 +571,12 @@ G_CORRECTION = {
             "quantity": 7.5,
             "proposed_quantity": 5.0,
         },
-        {
-            "period_start": "2027-01-16",
-            "period_end": "2027-02-14",
-            "quantity": 1.0,
-            "proposed_quantity": 0.67,
-        },
     ],
     "reason": (
-        "Forecast over actual by 50% across 3 periods, so each period "
-        "without an override or a demand signal is proposed at 66.7% "
-        "of its forecast."
+        "Forecast over actual by 50% across 3 periods. It sold between "
+        "0 and 5 units in each of its last 3 periods, so each period "
+        "without an override or a demand signal is proposed within "
+        "that range."
     ),
 }
 CORRECTIONS = {
@@ -560,14 +595,10 @@ NULL_CORRECTIONS = [
 
 
 def _assert_correction(got, expected):
-    """The correction's figures: the factor within 1e-12, every
-    other figure exact."""
+    """The correction's figures, every one exact."""
     assert got is not None
     for field, value in expected.items():
-        if field == "factor":
-            assert abs(got[field] - value) < 1e-12, (field, got[field], value)
-        else:
-            assert got[field] == value, (field, got[field], value)
+        assert got[field] == value, (field, got[field], value)
     assert set(got) == set(expected)
 
 
@@ -576,9 +607,11 @@ def test_issue1358_freeform(client, monkeypatch):
     rows_read = _ForecastRowsRead()
     settings = _SettingsRead({})
     measure = _MeasureRead()
+    history_for_all = _HistoryForAllRead()
     monkeypatch.setattr(forecast_api, "forecast_rows", rows_read)
     monkeypatch.setattr(forecast_api, "_stored_system_settings", settings)
     monkeypatch.setattr(forecast_api, "_forecast_bias_accuracy", measure)
+    monkeypatch.setattr(forecast_api, "history_for_all", history_for_all)
     monkeypatch.setattr(forecast_api, "demand_stats_for_pair", _StatsRead())
     monkeypatch.setattr(forecast_api, "history_for_pair", _HistoryRead())
     monkeypatch.setattr(forecast_api, "build_forecast_row", _BuildRead())
@@ -886,7 +919,9 @@ def test_issue1358_freeform(client, monkeypatch):
         "effective_total",
         "actual_total",
         "effective_bias",
-        "factor",
+        "recent_periods",
+        "recent_low",
+        "recent_high",
         "periods",
         "reason",
     }

@@ -315,6 +315,11 @@
   color: var(--color-snooze-ink);
 }
 
+.wb-badge--pending {
+  background: var(--color-snooze-soft);
+  color: var(--color-snooze-ink);
+}
+
 .wb-badge--other {
   background: var(--color-neutral-soft);
   color: var(--color-neutral-ink);

@@ -128,7 +128,9 @@ class ExcessDecisionRow(BaseModel):
     — the same row ``GET /api/excess/decisions`` reports as current):
     the decision kind and its ``action``, its ``status`` (``applied``
     for an accepted decision whose item-site is no longer in the
-    current dead-and-excess rows, ``outstanding`` for every other
+    current dead-and-excess rows or which ``stopped_in_erp`` names —
+    an accepted ``stop_replenishing`` whose ERP levels are 0 or not
+    set and with nothing on order — ``outstanding`` for every other
     accepted decision, and the decision itself otherwise), the
     snapshot (``reason``, ``snooze_until``, ``as_of``, ``category``),
     ``excess_units_at_decision`` (the stored ``excess_units``),
@@ -307,26 +309,33 @@ def flatten_decision_row(row: dict, buffered: bool = False) -> dict:
     }
 
 
-def _excess_decision_status(decision: str, listed_now: bool) -> str:
+def _excess_decision_status(
+    decision: str, listed_now: bool, stopped: bool = False
+) -> str:
     """The ExcessDecisions set's ``status`` for one current decision.
 
     ``applied`` for an accepted decision whose item-site is no longer
-    in the current dead-and-excess rows, ``outstanding`` for every
+    in the current dead-and-excess rows or which ``stopped_in_erp``
+    names — an accepted ``stop_replenishing`` whose ERP levels are 0
+    or not set and with nothing on order — ``outstanding`` for every
     other accepted decision, and the decision itself for a dismissal
     or a snooze.
     """
     if decision != "accepted":
         return decision
-    return "outstanding" if listed_now else "applied"
+    return "outstanding" if listed_now and not stopped else "applied"
 
 
-def flatten_excess_decision_row(row: dict, ranked_by_key: dict) -> dict:
+def flatten_excess_decision_row(
+    row: dict, ranked_by_key: dict, stopped: bool = False
+) -> dict:
     """One current excess decision row as the flat row the
     ExcessDecisions set exposes.
 
     Carries the decision kind and its ``action``, its ``status``
     (``_excess_decision_status`` against the item-site's presence in
-    the current dead-and-excess rows), the snapshot columns
+    the current dead-and-excess rows and whether ``stopped_in_erp``
+    names it), the snapshot columns
     (``reason``, ``snooze_until``, ``as_of``, ``category``),
     ``excess_units_at_decision`` (the stored ``excess_units``),
     ``excess_units_now`` (the item-site's current ``excess_units``,
@@ -340,7 +349,7 @@ def flatten_excess_decision_row(row: dict, ranked_by_key: dict) -> dict:
         "site_code": row["site_code"],
         "decision": row["decision"],
         "action": row["action"],
-        "status": _excess_decision_status(row["decision"], ranked is not None),
+        "status": _excess_decision_status(row["decision"], ranked is not None, stopped),
         "reason": row["reason"],
         "snooze_until": row["snooze_until"],
         "as_of": row["as_of"],

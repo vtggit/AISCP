@@ -64,8 +64,9 @@ or the database:
 Proved here:
 
   * without the parameter the answer is the stand-in rows, row for
-    row, each with ``decision`` null, ``decision_lapsed`` false and
-    ``item_description`` null — no row has a ``remedy`` key and
+    row, each with ``decision`` null, ``decision_lapsed`` false,
+    ``decision_applied`` false and ``item_description`` null — no row
+    has a ``remedy`` key and
     neither read was called;
   * with it, the same rows each carry their ``remedy`` and exactly
     one key more than without: A stop_replenishing, 42.25 on order
@@ -96,7 +97,8 @@ Proved here:
     ``ExcessRemedy`` has exactly its five keys with ``kind`` allowing
     exactly ``stop_replenishing``, ``reduce`` and ``dispose``,
     ``ExcessDecisionRow``'s properties are ``ExcessRow``'s plus
-    ``decision``, ``decision_lapsed`` and ``remedy``, ``ExcessRow``
+    ``decision``, ``decision_lapsed``, ``decision_applied`` and
+    ``remedy``, ``ExcessRow``
     has no ``remedy`` property, and ``include_remedy`` is in neither
     ``ExcessDecisionRow``'s fields nor its schema.
 
@@ -352,6 +354,7 @@ def _expected_row(standin: dict) -> dict:
         **standin,
         "decision": None,
         "decision_lapsed": False,
+        "decision_applied": False,
         "item_description": None,
     }
 
@@ -406,6 +409,7 @@ def test_issue1331_freeform(client, monkeypatch):
         assert set(row.keys()) == set(ExcessRow.model_fields) | {
             "decision",
             "decision_lapsed",
+            "decision_applied",
             "remedy",
         }
     assert _remedies_of(remedy_body) == REMEDIES
@@ -499,12 +503,14 @@ def test_issue1331_freeform(client, monkeypatch):
     assert "remedy" not in ExcessRow.model_fields
     # The route's include_remedy parameter is not a property of the
     # row: the row's schema is ExcessRow plus exactly decision,
-    # decision_lapsed and remedy, and the parameter is part of neither
+    # decision_lapsed, decision_applied and remedy, and the parameter
+    # is part of neither
     # the model's fields nor its schema (it rides on the answered row's
     # dict as private state the serializer reads).
     assert set(row_schema["properties"]) == set(ExcessRow.model_fields) | {
         "decision",
         "decision_lapsed",
+        "decision_applied",
         "remedy",
     }
     assert "include_remedy" not in row_schema["properties"]

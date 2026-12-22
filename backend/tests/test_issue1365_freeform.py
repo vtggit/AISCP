@@ -54,21 +54,22 @@ with the two correction reads replaced by stand-ins in
 ``_forecast_bias_accuracy`` answering the as-of 2026-11-16 and two
 ``item_sites`` entries, each with every field ``realised_accuracy``
 answers: A at 159 with 6 compared buckets and totals 900 and 500
-(bias 0.8, factor 500/900) and B at 159 with 4 and totals 300 and
-1000 (bias -0.7, factor 1000/300); C has no entry — while the demand
+(bias 0.8) and B at 159 with 4 and totals 300 and 1000 (bias -0.7);
+C has no entry — and a ``history_for_all`` stand-in answering A
+33.33 and B 100 in each of the latest three periods; while the demand
 events are real: A, B and C at site 159, every day for 401 days
 ending on 2026-11-16, ``date.today`` pinned to 2026-11-17 the way
 test 374 pins it, so the shared default as-of is 2026-11-16: A and C
 2.0 a day (12 forecast periods of 60.0, the first running
-2026-11-17 to 2026-12-16), B 1.0 a day (12 periods of 30.0).  Both
+2026-11-17 to 2026-12-16), B 1.0 a day (12 periods of 30.0).  The
 stand-ins record their calls, and either can be made to raise.
 
 Proved here:
 
 * stored with each override — the admin reads the by-key correction
   for the item-site before each post, and posts, in order, each with
-  a reason: A 2026-11-17 33.33 (the proposed quantity, 60 x 500/900
-  rounded), A 2026-12-17 45, A 2027-01-16 80, B 2026-11-17 100 (the
+  a reason: A 2026-11-17 33.33 (the proposed quantity, the recent
+  high), A 2026-12-17 45, A 2027-01-16 80, B 2026-11-17 100 (the
   proposed quantity), B 2026-12-17 50, C 2026-11-17 70, A 2027-02-15
   20 (which the proof then withdraws), B 2026-11-17 90: each answers
   201 with exactly the keys of ``OverrideRow``, and for every post
@@ -164,13 +165,13 @@ DAILY_A, DAILY_B, DAILY_C = 2.0, 1.0, 2.0
 QTY_A = DAILY_A * 30  # 60.0 — A's and C's statistical period
 QTY_B = DAILY_B * 30  # 30.0 — B's statistical period
 
-# The measure factors: the actual total over the effective total.
-FACTOR_A = 500.0 / 900.0  # A: bias 0.8
-FACTOR_B = 1000.0 / 300.0  # B: bias -0.7
-# The proposed quantities, the periods' statistical quantities at
-# their factors, rounded to 2 decimals.
-PROPOSED_A = round(QTY_A * FACTOR_A, 2)  # 33.33
-PROPOSED_B = round(QTY_B * FACTOR_B, 2)  # 100.0
+# The recent ranges the stand-in history answers: A sold 33.33 and B
+# 100 in each of the latest three periods.
+RECENT_A = 33.33
+RECENT_B = 100.0
+# The proposed quantities: the nearer end of those ranges.
+PROPOSED_A = RECENT_A
+PROPOSED_B = RECENT_B
 
 PERIOD_1_START = AS_OF + timedelta(days=1)  # 2026-11-17
 PERIOD_1_END = AS_OF + timedelta(days=30)  # 2026-12-16
@@ -323,6 +324,32 @@ class _MeasureRead:
         return _measure()
 
 
+class _HistoryForAllRead:
+    """The stand-in history_for_all: A 33.33 and B 100 in each of
+    the latest three periods, oldest first."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, as_of):
+        self.calls.append(as_of)
+
+        def _buckets(quantity):
+            return [
+                {
+                    "bucket_start": AS_OF - timedelta(days=29 + 30 * offset),
+                    "bucket_end": AS_OF - timedelta(days=30 * offset),
+                    "quantity": quantity,
+                }
+                for offset in (2, 1, 0)
+            ]
+
+        return {
+            ("A", SITE): _buckets(RECENT_A),
+            ("B", SITE): _buckets(RECENT_B),
+        }
+
+
 class _InsertDown:
     """The stand-in proposal ``insert``: records every call and
     raises, the way a down store would."""
@@ -343,8 +370,10 @@ def test_issue1365_freeform(client, monkeypatch):
     monkeypatch.setattr("app.forecast.history.date", _fixed_date())
     settings = _SettingsRead()
     measure = _MeasureRead()
+    history_for_all = _HistoryForAllRead()
     monkeypatch.setattr(forecast_api, "_stored_system_settings", settings)
     monkeypatch.setattr(forecast_api, "_forecast_bias_accuracy", measure)
+    monkeypatch.setattr(forecast_api, "history_for_all", history_for_all)
 
     _seed()
 
@@ -374,7 +403,9 @@ def test_issue1365_freeform(client, monkeypatch):
     assert [period["proposed_quantity"] for period in correction["periods"]] == [
         PROPOSED_A
     ] * 12
-    assert correction["factor"] == pytest.approx(FACTOR_A, rel=1e-12)
+    assert correction["recent_periods"] == 3
+    assert correction["recent_low"] == RECENT_A
+    assert correction["recent_high"] == RECENT_A
     assert correction["compared_buckets"] == 6
     assert correction["effective_total"] == 900.0
     assert correction["actual_total"] == 500.0
@@ -386,7 +417,9 @@ def test_issue1365_freeform(client, monkeypatch):
     row = _by_key("B")
     assert [bucket["quantity"] for bucket in row["forecast"]] == [QTY_B] * 12
     correction = row["correction"]
-    assert correction["factor"] == pytest.approx(FACTOR_B, rel=1e-12)
+    assert correction["recent_periods"] == 3
+    assert correction["recent_low"] == RECENT_B
+    assert correction["recent_high"] == RECENT_B
     assert [period["proposed_quantity"] for period in correction["periods"]] == [
         PROPOSED_B
     ] * 12

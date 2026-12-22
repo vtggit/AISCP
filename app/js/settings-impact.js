@@ -325,6 +325,7 @@
   function renderImpactRow(row, showAdopted, showActions) {
     var impact = state.impact;
     var tr = el('tr');
+    tr.setAttribute('data-row', 'impact ' + row.item_code + ' ' + row.site_code);
     tr.appendChild(el('td', 'intermittent-impact-item', text(row.item_code)));
     tr.appendChild(el('td', 'intermittent-impact-site', text(row.site_code)));
     tr.appendChild(el('td', 'intermittent-impact-class', text(row.demand_class)));
@@ -386,6 +387,7 @@
     }
     impact.loading = true;
     impact.data = null;
+    impact.saveError = null;
     render();
     var seq = ++impactLoadSeq;
     // The same /api/auth/me roles check the mappings card uses: only a

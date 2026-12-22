@@ -369,6 +369,7 @@
     var budgetRow = el('div', 'settings-row purchase-budget-row');
     budgetRow.setAttribute('data-testid', 'purchase-budget-row');
     budgetRow.setAttribute('data-month', row.month);
+    budgetRow.setAttribute('data-row', 'budget ' + row.month);
 
     budgetRow.appendChild(el('span', 'purchase-budget-month', formatBudgetMonth(row.month)));
     budgetRow.appendChild(el('span', 'purchase-budget-amount', formatBudgetAmount(row.amount)));
@@ -444,6 +445,7 @@
     var proposalRow = el('div', 'settings-row purchase-budget-row purchase-budget-proposal');
     proposalRow.setAttribute('data-testid', 'purchase-budget-proposal');
     proposalRow.setAttribute('data-month', entry.month);
+    proposalRow.setAttribute('data-row', 'proposal ' + entry.month);
 
     proposalRow.appendChild(el('span', 'purchase-budget-month', formatBudgetMonth(entry.month)));
     proposalRow.appendChild(

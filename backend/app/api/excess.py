@@ -10,7 +10,7 @@ from app.api import queue_rows
 from app.api.excess_decisions import ExcessDecision
 from app.db.connection import get_cursor
 from app.numeric import parsed_finite_number as _finite_number
-from app.recommend.excess import excess_ranked
+from app.recommend.excess import excess_ranked, stopped_in_erp
 from app.recommend.export import excess_csv
 from app.repositories.excess_decisions_postgres_repository import (
     ExcessDecisionPostgresRepository,
@@ -114,10 +114,15 @@ class ExcessDecisionRow(ExcessRow):
     and 10% of the decision's ``excess_units``.  A snooze never lapses,
     and neither does anything else (accepted decisions, or no decision
     at all).
+    ``decision_applied`` is true when ``stopped_in_erp`` names the
+    row's current decision — an accepted ``stop_replenishing`` whose
+    ERP levels are 0 or not set and with nothing on order — and false
+    for every other row.
     """
 
     decision: ExcessDecision | None = None
     decision_lapsed: bool = False
+    decision_applied: bool = False
     remedy: ExcessRemedy | None = None
     # The route's include_remedy parameter for this row: read off the
     # answered row's dict (a key the validation ignores) by the
@@ -351,7 +356,12 @@ def list_excess(
     """List excess and dead stock ranked by money tied up, unknown money last.
 
     Every row carries its current excess decision (``decision``, or
-    null) and ``decision_lapsed``.  While ``include_decided`` is false,
+    null), ``decision_lapsed`` and ``decision_applied`` — true when
+    ``stopped_in_erp`` names the row's current decision (an accepted
+    ``stop_replenishing`` the ERP already carries out: its levels are
+    0 or not set and nothing is on order), false for every other row.
+    ``stopped_in_erp`` is called once for the page, with the decisions
+    of the rows on it.  While ``include_decided`` is false,
     a row whose current decision is a not-yet-lapsed dismissal, or a
     snooze whose ``snooze_until`` is after today (the server's UTC
     date), is left out of the list; accepted, lapsed, undecided and
@@ -391,9 +401,17 @@ def list_excess(
         paged = [row for row, _hidden in enriched][offset : offset + limit]
     else:
         paged = [row for row, hidden in enriched if not hidden][offset : offset + limit]
+    stopped = stopped_in_erp(
+        [
+            row["decision"].model_dump()
+            for row in paged
+            if row.get("decision") is not None
+        ]
+    )
     answered = [
         {
             **row,
+            "decision_applied": (row["item_code"], row["site_code"]) in stopped,
             "item_description": descriptions.get(row["item_code"]),
             "include_remedy": include_remedy,
         }

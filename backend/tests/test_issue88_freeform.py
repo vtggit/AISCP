@@ -166,6 +166,7 @@ def test_issue88_freeform(client, monkeypatch):
         "item_description",
         "decision",
         "decision_lapsed",
+        "decision_applied",
     }
     assert all(set(row) == expected_fields for row in listed)
     assert all(row["as_of"] == AS_OF for row in listed)

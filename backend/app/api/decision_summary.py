@@ -13,7 +13,10 @@ For excess and stockout an accepted decision is applied when the
 item-site is no longer in the current ranked rows (``excess_ranked()``
 and ``stockout_ranked()`` respectively), with the money from the
 stored ``money_tied_up`` / ``money_at_risk``; every other accepted
-decision is outstanding.  In every kind ``accepted`` equals
+decision is outstanding, except an accepted excess decision that
+``stopped_in_erp`` names — an accepted ``stop_replenishing`` whose
+ERP levels are 0 or not set and with nothing on order — which is
+also applied.  In every kind ``accepted`` equals
 ``applied`` plus ``outstanding`` in count and money, and a decision
 whose stored money is null counts in ``without_money`` and adds
 nothing to ``money``.
@@ -33,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.auth.authorization import require_any_authenticated_user
-from app.recommend.excess import excess_ranked
+from app.recommend.excess import excess_ranked, stopped_in_erp
 from app.recommend.reorder import recommendations_memo
 from app.recommend.stockout import stockout_ranked
 from app.repositories.excess_decisions_postgres_repository import (
@@ -116,23 +119,30 @@ def _money_bucket(rows: list[dict], money_field: str) -> dict:
 
 
 def _kind_summary(
-    current: list[dict], listed_keys: set[tuple[str, str]], money_field: str
+    current: list[dict],
+    listed_keys: set[tuple[str, str]],
+    money_field: str,
+    stopped: set[tuple[str, str]] | None = None,
 ) -> dict:
     """The five buckets of one kind.
 
     ``current`` is the current decision (the latest by ``decided_at``,
     ``id`` breaking ties) of every item-site that has one; ``listed_keys``
-    the item-sites of the current ranked rows.  An accepted decision is
-    applied when its item-site is no longer listed, outstanding
-    otherwise; every accepted decision lands in exactly one of the two,
-    so ``accepted`` equals ``applied`` plus ``outstanding`` in count and
-    money.
+    the item-sites of the current ranked rows; ``stopped`` the
+    item-sites ``stopped_in_erp`` names for an excess decision (empty
+    for the other kinds).  An accepted decision is applied when its
+    item-site is no longer listed or when ``stopped`` names it,
+    outstanding otherwise; every accepted decision lands in exactly one
+    of the two, so ``accepted`` equals ``applied`` plus ``outstanding``
+    in count and money.
     """
     accepted = [row for row in current if row["decision"] == "accepted"]
     applied: list[dict] = []
     outstanding: list[dict] = []
+    stopped_keys = stopped or set()
     for row in accepted:
-        if (row["item_code"], row["site_code"]) in listed_keys:
+        key = (row["item_code"], row["site_code"])
+        if key in listed_keys and key not in stopped_keys:
             outstanding.append(row)
         else:
             applied.append(row)
@@ -177,8 +187,11 @@ def decision_summary() -> dict:
     resolved as-of) share the memo's single computation, and an
     accepted decision of those kinds is applied when its item-site is
     no longer in the current ranked rows, with the money from the
-    stored ``money_tied_up`` / ``money_at_risk``.  ``total`` sums the
-    three kinds bucket by bucket, and nothing changes data.
+    stored ``money_tied_up`` / ``money_at_risk``; an accepted excess
+    decision is also applied when ``stopped_in_erp`` names it, an
+    accepted ``stop_replenishing`` whose ERP levels are 0 or not set
+    and with nothing on order.  ``total`` sums the three kinds bucket
+    by bucket, and nothing changes data.
     """
     # The drift buckets, exactly as GET /api/drift/decisions/summary
     # defines them: the same current-decision selection and applied
@@ -214,9 +227,10 @@ def decision_summary() -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     excess = _kind_summary(
-        _excess_repo.current_all(),
+        excess_current := _excess_repo.current_all(),
         {(row["item_code"], row["site_code"]) for row in excess_rows},
         "money_tied_up",
+        stopped=stopped_in_erp(excess_current),
     )
     stockout = _kind_summary(
         _stockout_repo.current_all(),

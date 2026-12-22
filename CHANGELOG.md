@@ -841,6 +841,8 @@ code is the authority for details.
 - A confirm of an Odoo draft purchase order now also reuses an existing order in draft, sent or
   to-approve state, alone or merged with other item-sites, when its line matches the confirmed item,
   supplier and quantity, and otherwise answers 409 naming the order and its state (#2191).
+- Expedite now extends the projected stockout date by arrivals expected in time, so a line already
+  covered by earlier arrivals is no longer flagged as after stockout (#2168).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

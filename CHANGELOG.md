@@ -843,6 +843,9 @@ code is the authority for details.
   supplier and quantity, and otherwise answers 409 naming the order and its state (#2191).
 - Expedite now extends the projected stockout date by arrivals expected in time, so a line already
   covered by earlier arrivals is no longer flagged as after stockout (#2168).
+- An accepted stop replenishing decision now counts as applied in the excess list, decision summary and
+  feed as soon as the ERP no longer buys the item, with reorder point and max at 0 or unset and nothing
+  on order (#2217).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

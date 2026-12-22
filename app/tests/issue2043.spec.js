@@ -31,7 +31,7 @@
 //   * a push that fails — ITEM-A and ITEM-B ticked, the confirm set
 //     to answer 500 and the preview set to list ITEM-B and ITEM-C
 //     only, as after ITEM-A was written — opens the panel with
-//     "Write 2 reorder point(s) into the ERP?", confirms exactly the
+//     "Write the reorder point and max of 2 item-sites into the ERP?", confirms exactly the
 //     two ticked pairs, then reads the preview, the history and the
 //     record each exactly once more, and shows two rows, none for
 //     ITEM-A, the message "The push could not be completed.",
@@ -39,12 +39,13 @@
 //   * a row blocked — ITEM-C ticked, the preview set to show ITEM-B
 //     blocked, Refresh reading it once — ITEM-B's row shows "No ERP
 //     mapping for this item" and has no checkbox, ITEM-C is ticked,
-//     the panel reads "Write 1 reorder point(s) into the ERP?", and
+//     the panel reads "Write the reorder point and max of 1 item-site into the ERP?", and
 //     Cancel closes it;
 //   * writable again — the preview set to show ITEM-B writable,
 //     Refresh reading it once — ITEM-B's row reads "Ready" with its
-//     checkbox not ticked, ITEM-C is ticked, the panel reads "Write 1
-//     reorder point(s) into the ERP?", and Confirm sends exactly
+//     checkbox not ticked, ITEM-C is ticked, the panel reads "Write the
+//     reorder point and max of 1 item-site into the ERP?", and Confirm
+//     sends exactly
 //     ITEM-C's pair; the page raises no error.
 //
 // The test is TOP-LEVEL and its title is the full proof name
@@ -225,7 +226,7 @@ test('issue2043 freeform', async ({ page }) => {
   await pushBtn.click();
   await expect(confirmPanel).toBeVisible();
   await expect(confirmMsg).toHaveText(
-    "Write 2 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 2 item-sites into the ERP? This changes the ERP's planning parameters.",
   );
   // ... and Confirm sends exactly the two ticked pairs.
   await confirmBtn.click();
@@ -276,7 +277,7 @@ test('issue2043 freeform', async ({ page }) => {
   // Push opens the panel with the one ticked row ...
   await pushBtn.click();
   await expect(confirmMsg).toHaveText(
-    "Write 1 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 1 item-site into the ERP? This changes the ERP's planning parameters.",
   );
   // ... and Cancel closes it.
   await cancelBtn.click();
@@ -303,7 +304,7 @@ test('issue2043 freeform', async ({ page }) => {
   // Push opens the panel with the one ticked row ...
   await pushBtn.click();
   await expect(confirmMsg).toHaveText(
-    "Write 1 reorder point(s) into the ERP? This changes the ERP's planning parameters.",
+    "Write the reorder point and max of 1 item-site into the ERP? This changes the ERP's planning parameters.",
   );
   // ... and Confirm sends exactly the ticked pair.
   await confirmBtn.click();

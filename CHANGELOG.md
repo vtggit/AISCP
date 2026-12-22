@@ -863,6 +863,8 @@ code is the authority for details.
   the displayed monthly demand stays the whole month's (#2166).
 - Intermittent and lumpy forecasts are now halved for every empty bucket after the last sale beyond the
   longest gap between two sales, in the forecast and its backtest alike (#2222).
+- Failed ERP pushes now name the item and site and the requested values, and give a plain reason for
+  the failure in the confirm answer, history, and Exceptions inbox (#2226).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

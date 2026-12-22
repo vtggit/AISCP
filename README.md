@@ -396,6 +396,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   each exception was first seen, and an admin can acknowledge or snooze one; with
   `include_proposal=true`, a row can carry a `proposal` naming the current stockout decision
   that already answers it, or null when nothing answers it (`backend/app/api/exceptions.py`).
+- A failed parameter push row carries the stored row's item and site codes, and its detail
+  adds the requested reorder point and max when stored, followed by a fixed phrase for the
+  failure — `writer_error` when no phrase fits — never the stored error.
 - When a row has an Open link, it opens the row's screen; for a Work queue view without an item
   parameter, the link adds the row's percent-encoded item and site codes, when both are
   non-empty, so the queue selects the row.

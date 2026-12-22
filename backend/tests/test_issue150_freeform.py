@@ -157,7 +157,7 @@ def test_issue150_freeform(client, monkeypatch):
         return client.get(f"/odata/{set_name}", params=params, headers=good)
 
     def body_for(set_name: str) -> dict:
-        return {"@odata.context": f"$metadata#{set_name}"}
+        return {"@odata.context": f"http://testserver/odata/$metadata#{set_name}"}
 
     # 1. Without a filter the set answers all three rows in key-tuple
     #    order, so the filter assertions below really filter.

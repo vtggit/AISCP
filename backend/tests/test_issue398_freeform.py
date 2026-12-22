@@ -39,6 +39,7 @@ import httpx
 
 from app.feed.odoo_client import OdooClient
 from app.models.demand_events import DemandEventUpsert
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -203,12 +204,26 @@ class _OdooServer:
         self.bodies: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
         body = json.loads(request.content)
-        self.bodies.append(body)
         service = body["params"]["service"]
         method = body["params"]["method"]
         args = body["params"]["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": body["id"],
+                    "result": fields_get_result(args[3]),
+                },
+            )
+        self.requests.append(request)
+        self.bodies.append(body)
         result = None
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}]

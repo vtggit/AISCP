@@ -93,9 +93,13 @@ class DdmrpZoneRow(BaseModel):
 
     The zone fields (those of ``app.ddmrp.zones.buffer_zones``) are
     null for a row whose status is not "ok".  ``adu_base`` is the
-    unadjusted ADU and ``adjustment_factor`` the active adjustment
-    factor on the as-of date (1.0 when no adjustment window covers
-    it); ``adu`` is ``adu_base`` times that factor, and the zone
+    unadjusted ADU and ``adjustment_factor`` the planned factor of
+    the row's own lead time: the average of the factors of the days
+    of the coming lead time (the day after the as-of date first, one
+    day per lead-time day, a part of a day counted as a day, at
+    least one; a day's factor the pair's own item-site adjustment
+    covering it, else the all-buffer adjustment covering it, else
+    1.0); ``adu`` is ``adu_base`` times that factor, and the zone
     fields are the ``buffer_zones`` of the adjusted ADU, with ``moq``
     the value they took as their minimum order quantity (0.0 when
     none applied, null with the other zone fields for a row whose
@@ -140,7 +144,9 @@ class DdmrpZoneResponse(BaseModel):
 class DdmrpPlanRowWithAdjustment(DdmrpPlanRow):
     """A plan row that keeps the fields the zones route added to
     the shared zone row: ``adu_base`` (the unadjusted ADU) and
-    ``adjustment_factor`` (the active factor applied to it), so the
+    ``adjustment_factor`` (the planned factor of the row's own lead
+    time, the average of the factors of the days of the coming lead
+    time, as the zones route computes it), so the
     plan route returns them without omission.  The zones route's own
     fields — its ``moq`` included — pass through with the shared
     zone rows the plan row is built from; the ``moq`` field carries

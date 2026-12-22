@@ -141,18 +141,31 @@ class ExceptionRow(BaseModel):
     # validator below and kept as private state, so it is part of
     # neither the model's fields nor its schema, let alone the answer.
     _include_proposal: bool = PrivateAttr(default=False)
+    # The ranked stockout row's chance of a stockout, read off the
+    # row's dict (a key the validation ignores) by the validator
+    # below and kept as private state, so it is part of neither the
+    # model's fields nor its schema, let alone the answer.  Only the
+    # stockout rows carry one.
+    _p_stockout: float | None = PrivateAttr(default=None)
 
     @model_validator(mode="wrap")
     def _remember_include_proposal(cls, value, handler):
-        """Remember the route's include_proposal parameter from the
-        answered row's dict, so the serializer can drop the proposal
-        key while it is false."""
+        """Remember the route's include_proposal parameter and the
+        ranked stockout row's chance of a stockout from the row's
+        dict, so the serializer can drop the proposal key while it
+        is false and a dismissal can be judged against the chance."""
         if isinstance(value, dict):
             include_proposal = value.get("include_proposal", False)
+            p_stockout = value.get("p_stockout", value.get("_p_stockout"))
         else:
             include_proposal = getattr(value, "_include_proposal", False)
+            p_stockout = getattr(value, "_p_stockout", None)
         row = handler(value)
         row._include_proposal = bool(include_proposal)
+        try:
+            row._p_stockout = None if p_stockout is None else float(p_stockout)
+        except (TypeError, ValueError):
+            row._p_stockout = None
         return row
 
     @model_serializer(mode="wrap")

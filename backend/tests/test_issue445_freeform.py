@@ -63,6 +63,7 @@ from app.feed.odoo_client import (
     OdooError,
     OdooWritesDisabledError,
 )
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -128,6 +129,23 @@ class _OdooStub:
         service = body["params"]["service"]
         method = body["params"]["method"]
         args = body["params"]["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                content=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": fields_get_result(args[3]),
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
         self.calls.append((service, method, args))
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}], f"unexpected authenticate {args}"
@@ -183,7 +201,7 @@ class _OdooStub:
             }.get(model)
             assert pool is not None, f"unexpected in-domain model {model}"
             return [record for record in pool if record.get("id") in value]
-        assert op == "=", f"unexpected operator {op!r}"
+        assert op in ("=", "ilike"), f"unexpected operator {op!r}"
         if model == "stock.quant":
             assert domain == [["location_id.usage", "=", "internal"]]
             return self.quants
@@ -208,18 +226,20 @@ class _OdooStub:
                 return [record for record in pool if record.get("id") == value]
             assert (
                 key == "origin"
+                and op == "ilike"
                 and len(domain) == 2
                 and domain[1]
                 == [
                     "state",
-                    "=",
-                    "draft",
+                    "in",
+                    ["draft", "sent", "to approve"],
                 ]
             )
             return [
                 record
                 for record in pool
-                if record.get("origin") == value and record.get("state") == "draft"
+                if record.get("origin") == value
+                and record.get("state") in ("draft", "sent", "to approve")
             ]
         elif model == "purchase.order.line":
             assert key == "order_id"
@@ -456,12 +476,15 @@ def test_issue445_freeform(monkeypatch):
     ]
     po_searches = _search_domains(happy_stub, "purchase.order")
     assert po_searches == [
-        [["origin", "=", DEFAULT_TAG], ["state", "=", "draft"]],
+        [
+            ["origin", "ilike", DEFAULT_TAG],
+            ["state", "in", ["draft", "sent", "to approve"]],
+        ],
         [["id", "=", 701]],
     ]
     idempotency_call = _object_calls(happy_stub, "purchase.order", "search_read")[0]
     readback_call = _object_calls(happy_stub, "purchase.order", "search_read")[1]
-    assert idempotency_call[6]["fields"] == ["id", "name", "state"]
+    assert idempotency_call[6]["fields"] == ["id", "name", "state", "origin"]
     assert readback_call[6]["fields"] == ["id", "name", "state"]
     assert _create_values(happy_stub) == [
         {

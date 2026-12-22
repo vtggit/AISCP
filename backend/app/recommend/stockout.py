@@ -20,11 +20,13 @@ from __future__ import annotations
 import math
 import statistics
 from datetime import date, timedelta
-from decimal import ROUND_FLOOR, Decimal, localcontext
+from decimal import Decimal
 
 from app.db.connection import get_cursor
 from app.db.read_cache import cached_read
 from app.recommend.reorder import recommendations_for_all
+from app.recommend.run_out import STALE_WINDOW_DAYS as _STALE_WINDOW_DAYS
+from app.recommend.run_out import floor_days as _floor_days
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
 )
@@ -38,27 +40,9 @@ _COST_MISSING_NOTE = "unit cost missing"
 _NO_ON_HAND_NOTE = "no on-hand record; treated as 0"
 _NO_OPEN_SUPPLY_NOTE = "no open purchase orders due in the lead time"
 
-#: Open purchase lines promised more than this many days before the
-#: as-of are stale and excluded from the open supply.
-_STALE_WINDOW_DAYS = 90
-
 _on_hand_repo = OnHandPostgresRepository()
 _item_site_repo = ItemSitePostgresRepository()
 _open_po_repo = OpenPurchaseLinePostgresRepository()
-
-
-def _floor_days(on_hand_units: float, d: float) -> int:
-    """floor(on_hand_units / d) taken over the decimal values.
-
-    Binary float division can land a last-ulp below an exact whole
-    number of days (0.3 / 0.1 is 2.9999999999999996), which would pull
-    the projected stockout date one day early; dividing the decimal
-    representations at high precision keeps the floor exact (3).
-    """
-    with localcontext() as ctx:
-        ctx.prec = 60
-        quotient = Decimal(str(on_hand_units)) / Decimal(str(d))
-    return int(quotient.to_integral_value(rounding=ROUND_FLOOR))
 
 
 def _at_or_below_acceptable(p_stockout: float, service_level: float) -> bool:

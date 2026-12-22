@@ -481,7 +481,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   omit it.
 - Release tracking: where each released order stands in the ERP (open, late, awaiting
   approval, partly received, received, cancelled, missing), with lateness judged by the
-  expected date (`backend/app/aggregate/tracking.py`).
+  expected date (`backend/app/aggregate/tracking.py`). When Acumatica cannot be read, it falls back to each
+  order's last stored read-back, or the order as sent if never read back, and marks the answer with
+  `erp_error` and `checked_at`; a successful read is stored for the next fallback.
 - The Released cell on the Releases screen reads an order released by `standing-grant:<id>`
   (with `<id>` one or more digits) as `by standing grant #<id>` (`app/js/releases.js`).
 - The Releases screen marks a release line whose `source` is exactly `buffer` with a small "Buffer" badge in

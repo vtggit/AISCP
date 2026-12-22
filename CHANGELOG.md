@@ -939,6 +939,8 @@ code is the authority for details.
   change, returning focus to the control that held it or to its row when that control is gone (#2237).
 - After signing in, the page now returns to the screen and query it was on before sign-in, instead of
   opening the Overview (#2213).
+- Release tracking now shows released orders from their last known state, with the ERP error and when
+  each order was last checked, instead of failing when Acumatica cannot be read (#2178).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

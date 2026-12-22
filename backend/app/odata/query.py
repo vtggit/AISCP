@@ -362,6 +362,19 @@ def filterable_properties(model: type[BaseModel]) -> dict[str, str]:
     return properties
 
 
+def origin(request: Request) -> str:
+    """The scheme, host and port the client used for this request.
+
+    ``https`` when the first value of ``X-Forwarded-Proto`` is
+    ``https`` (in any case), the request's own scheme otherwise.
+    """
+    forwarded = request.headers.get("x-forwarded-proto")
+    scheme = request.url.scheme
+    if forwarded is not None and forwarded.split(",", 1)[0].strip().lower() == "https":
+        scheme = "https"
+    return f"{scheme}://{request.url.netloc}"
+
+
 def next_link(request: Request, next_skip: int) -> str:
     """The same URL on the same origin with ``$skip`` advanced.
 
@@ -375,4 +388,4 @@ def next_link(request: Request, next_skip: int) -> str:
     ]
     items.append(("$skip", str(next_skip)))
     query = "&".join(f"{name}={value}" for name, value in items)
-    return f"{request.url.scheme}://{request.url.netloc}" f"{request.url.path}?{query}"
+    return f"{origin(request)}{request.url.path}?{query}"

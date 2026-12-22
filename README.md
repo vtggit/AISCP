@@ -674,7 +674,9 @@ any write to an ERP. Personal settings and saved scenarios are open to any signe
 The OData feed publishes eight read-only entity sets (Drift, Excess, Stockout, Changes,
 Decisions, ExcessDecisions, StockoutDecisions, Forecast) with `$filter`, `$orderby`, `$top`
 and `$skip`. It uses its own HTTP Basic machine credential, not a user token
-(`backend/app/api/odata.py`).
+(`backend/app/api/odata.py`). To open it in Excel or Power BI, choose Get Data, then
+OData feed, enter the page's own address with `/odata/` after it, and sign in with the
+machine credential as Basic.
 
 The full schema is committed as [backend/openapi.json](backend/openapi.json).
 

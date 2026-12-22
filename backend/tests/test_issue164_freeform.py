@@ -308,7 +308,7 @@ def test_issue164_freeform(client, monkeypatch):
     assert service.status_code == 200
     assert service.headers["content-type"] == "application/json"
     document = service.json()
-    assert document["@odata.context"] == "$metadata"
+    assert document["@odata.context"] == "http://testserver/odata/$metadata"
     assert document["value"] == [
         {"name": name, "kind": "EntitySet", "url": name} for name in SET_NAMES
     ]
@@ -319,8 +319,8 @@ def test_issue164_freeform(client, monkeypatch):
     assert metadata.status_code == 200
     assert metadata.headers["content-type"].startswith("application/xml")
     root = ElementTree.fromstring(metadata.text)
-    assert root.tag == f"{{{EDM}}}Edm"
-    schema = root.find(f"{{{EDM}}}Schema")
+    assert root.tag == "{http://docs.oasis-open.org/odata/ns/edmx}Edmx"
+    schema = root.find(f".//{{{EDM}}}Schema")
     assert schema is not None
     assert schema.get("Namespace") == "AIERP"
     entity_types = schema.findall(f"{{{EDM}}}EntityType")
@@ -388,7 +388,10 @@ def test_issue164_freeform(client, monkeypatch):
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/json"
     body = response.json()
-    assert body == {"@odata.context": "$metadata#Changes", "value": [expected]}
+    assert body == {
+        "@odata.context": "http://testserver/odata/$metadata#Changes",
+        "value": [expected],
+    }
     row = body["value"][0]
     # AC-5: unit_cost and money are JSON numbers (float()), not strings
     # or null.
@@ -442,7 +445,7 @@ def test_issue164_freeform(client, monkeypatch):
         response = client.get("/odata/Changes", params={"$filter": value}, headers=good)
         assert response.status_code == 200
         assert response.json() == {
-            "@odata.context": "$metadata#Changes",
+            "@odata.context": "http://testserver/odata/$metadata#Changes",
             "value": [expected],
         }
     response = client.get(
@@ -451,7 +454,10 @@ def test_issue164_freeform(client, monkeypatch):
         headers=good,
     )
     assert response.status_code == 200
-    assert response.json() == {"@odata.context": "$metadata#Changes", "value": []}
+    assert response.json() == {
+        "@odata.context": "http://testserver/odata/$metadata#Changes",
+        "value": [],
+    }
     response = client.get(
         "/odata/Changes", params={"$filter": "item_code eq 'X'"}, headers=good
     )
@@ -464,7 +470,7 @@ def test_issue164_freeform(client, monkeypatch):
     response = client.get("/odata/Changes", params={"$format": "json"}, headers=good)
     assert response.status_code == 200
     assert response.json() == {
-        "@odata.context": "$metadata#Changes",
+        "@odata.context": "http://testserver/odata/$metadata#Changes",
         "value": [expected],
     }
     for option in ("$select", "$expand"):
@@ -493,7 +499,7 @@ def test_issue164_freeform(client, monkeypatch):
         response = client.get(f"/odata/{set_name}", headers=good)
         assert response.status_code == 200
         body = response.json()
-        assert body["@odata.context"] == f"$metadata#{set_name}"
+        assert body["@odata.context"] == f"http://testserver/odata/$metadata#{set_name}"
         for row in body["value"]:
             assert set(row) == declared[set_name]
 

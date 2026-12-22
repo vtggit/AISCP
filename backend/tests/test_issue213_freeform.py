@@ -393,7 +393,7 @@ def test_issue213_freeform(client, admin_token, monkeypatch):
     assert service.status_code == 200
     assert service.headers["content-type"] == "application/json"
     document = service.json()
-    assert document["@odata.context"] == "$metadata"
+    assert document["@odata.context"] == "http://testserver/odata/$metadata"
     assert document["value"] == [
         {"name": name, "kind": "EntitySet", "url": name} for name in SET_NAMES
     ]
@@ -405,8 +405,8 @@ def test_issue213_freeform(client, admin_token, monkeypatch):
     assert metadata.status_code == 200
     assert metadata.headers["content-type"].startswith("application/xml")
     root = ElementTree.fromstring(metadata.text)
-    assert root.tag == f"{{{EDM}}}Edm"
-    schema = root.find(f"{{{EDM}}}Schema")
+    assert root.tag == "{http://docs.oasis-open.org/odata/ns/edmx}Edmx"
+    schema = root.find(f".//{{{EDM}}}Schema")
     assert schema is not None
     assert schema.get("Namespace") == "AIERP"
     entity_types = schema.findall(f"{{{EDM}}}EntityType")
@@ -449,7 +449,9 @@ def test_issue213_freeform(client, admin_token, monkeypatch):
     assert response.status_code == 200, response.text
     assert response.headers["content-type"] == "application/json"
     body = response.json()
-    assert body["@odata.context"] == "$metadata#StockoutDecisions"
+    assert body["@odata.context"] == (
+        "http://testserver/odata/$metadata#StockoutDecisions"
+    )
     rows = body["value"]
     assert [(row["item_code"], row["site_code"]) for row in rows] == [
         (code, SITE_CODE) for code in (ACC_ITEM, DIS_ITEM, OUT_ITEM, SNO_ITEM)

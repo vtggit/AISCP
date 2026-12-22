@@ -148,7 +148,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 
 - A statistical forecast per item-site for the next 12 buckets, chosen by backtest among
   mean, exponential smoothing, damped trend, seasonal and Syntetos-Boylan methods
-  (`backend/app/forecast/`).
+  (`backend/app/forecast/`). For intermittent and lumpy item-sites, the forecast is
+  halved for every empty bucket after the last sale beyond the longest gap between two
+  sales. An intermittent item that has sold nothing for longer than it ever did between
+  two sales loses half its forecast with every further bucket.
 - Forecast accuracy: backtest error with every forecast, and realised accuracy against stored
   forecast snapshots, with the effect of overrides and of demand signals measured separately
   (`backend/app/forecast/accuracy.py`, `snapshots.py`).

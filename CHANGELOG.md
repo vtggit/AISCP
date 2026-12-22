@@ -855,6 +855,9 @@ code is the authority for details.
   summaries, and an accepted decision on one shows as buffered in the OData Decisions set (#2180).
 - Forecast-basis safety stock now rests on the backtest's unseen error, shown as `unseen_mae` alongside
   `mae`, instead of the winner's own error (#2186).
+- The aggregate projection now counts only the days from its start date on in the first month for
+  projected on-hand, shortfall and planned orders, dating first-month orders from the start date, while
+  the displayed monthly demand stays the whole month's (#2166).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

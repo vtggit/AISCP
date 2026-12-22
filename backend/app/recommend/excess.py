@@ -27,6 +27,9 @@ from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
 )
 from app.repositories.on_hand_postgres_repository import OnHandPostgresRepository
+from app.repositories.open_purchase_lines_postgres_repository import (
+    OpenPurchaseLinePostgresRepository,
+)
 from app.stats.demand import default_as_of
 
 EXCESS_COVER_MONTHS_ENV = "EXCESS_COVER_MONTHS"
@@ -37,6 +40,7 @@ _COST_MISSING_NOTE = "unit cost missing"
 
 _on_hand_repo = OnHandPostgresRepository()
 _item_site_repo = ItemSitePostgresRepository()
+_open_po_repo = OpenPurchaseLinePostgresRepository()
 
 
 def _coerce_cover_months(cover_months) -> int:
@@ -304,3 +308,62 @@ def excess_ranked(as_of: date | None = None) -> list[dict]:
     for rank, row in enumerate(results, start=1):
         row["rank"] = rank
     return results
+
+
+def stopped_in_erp(decisions) -> set[tuple[str, str]]:
+    """The item-sites whose accepted stop the ERP already carries out.
+
+    ``decisions`` are raw decision dicts, each carrying ``item_code``,
+    ``site_code``, ``decision`` and ``action``.  A pair counts when its
+    decision is ``accepted`` with the action ``stop_replenishing``,
+    neither ``reorder_point`` nor ``max_qty`` of the pair's
+    ``item_sites`` row is above 0 (a level of 0 or null, and a missing
+    row, all count as not bought) and none of the pair's purchase
+    lines in the newest sync of its ERP, as
+    ``OpenPurchaseLinePostgresRepository.list_latest(pairs=...)``
+    answers them, has ``open_units`` above 0.
+
+    The accepted-stop pairs are deduplicated first, each pair's levels
+    are read once with ``get_by_key`` and the purchase lines are read
+    once for all of them, so nothing is read when no decision is an
+    accepted stop.
+    """
+    pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for decision in decisions or []:
+        if not isinstance(decision, dict):
+            continue
+        if decision.get("decision") != "accepted":
+            continue
+        if decision.get("action") != "stop_replenishing":
+            continue
+        item_code = decision.get("item_code")
+        site_code = decision.get("site_code")
+        if item_code is None or site_code is None:
+            continue
+        key = (item_code, site_code)
+        if key not in seen:
+            seen.add(key)
+            pairs.append(key)
+    if not pairs:
+        return set()
+
+    not_bought: set[tuple[str, str]] = set()
+    for item_code, site_code in pairs:
+        row = _item_site_repo.get_by_key(item_code, site_code)
+        if row is None:
+            not_bought.add((item_code, site_code))
+            continue
+        if any(
+            (value := _as_float(row.get(level))) is not None and value > 0
+            for level in ("reorder_point", "max_qty")
+        ):
+            continue
+        not_bought.add((item_code, site_code))
+
+    on_order: set[tuple[str, str]] = set()
+    for line in _open_po_repo.list_latest(pairs=tuple(pairs)):
+        units = _as_float(line.get("open_units"))
+        if units is not None and units > 0:
+            on_order.add((line.get("item_code"), line.get("site_code")))
+    return not_bought - on_order

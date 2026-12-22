@@ -7,7 +7,8 @@ The proof covers, in one test:
   item-site's current ``excess_decisions`` row — the latest by
   ``decided_at``, ``id`` breaking ties, exactly what
   ``GET /api/excess/decisions`` reports — with every stored column, or
-  null when the item-site has none) and ``decision_lapsed`` (boolean);
+  null when the item-site has none), ``decision_lapsed`` (boolean)
+  and ``decision_applied`` (boolean);
   ``ExcessRow`` itself is unchanged, so the OData ``Excess`` set, its
   ``$metadata`` and the CSV export are unchanged,
 * the dismissal lapse rule: a dismissal lapses when the row's
@@ -30,7 +31,8 @@ The proof covers, in one test:
   of ``GET /api/excess/decisions`` is still returned with its decision
   (not null),
 * the OpenAPI schema carries the ``ExcessDecisionRow`` model (with the
-  nullable ``ExcessDecision`` and the boolean ``decision_lapsed``) and
+  nullable ``ExcessDecision`` and the boolean ``decision_lapsed`` and
+  ``decision_applied``) and
   the ``include_decided`` query parameter on ``GET /api/excess``.
 
 Six item-sites are seeded on fixed past dates: 10/day-free demand of
@@ -133,7 +135,11 @@ DECISION_COLUMNS = {
     "decided_at",
 }
 
-ROW_COLUMNS = set(ExcessRow.model_fields) | {"decision", "decision_lapsed"}
+ROW_COLUMNS = set(ExcessRow.model_fields) | {
+    "decision",
+    "decision_lapsed",
+    "decision_applied",
+}
 
 CSV_HEADERS = [
     "rank",
@@ -613,16 +619,19 @@ def test_issue207_freeform(client, admin_token, monkeypatch):
     decision_row = spec["components"]["schemas"]["ExcessDecisionRow"]
     properties = decision_row["properties"]
     assert properties["decision_lapsed"]["type"] == "boolean"
+    assert properties["decision_applied"]["type"] == "boolean"
     decision_schema = properties["decision"]
     assert {"$ref": "#/components/schemas/ExcessDecision"} in decision_schema.get(
         "anyOf", []
     ), decision_schema
     assert {"type": "null"} in decision_schema.get("anyOf", []), decision_schema
-    # ExcessDecisionRow is ExcessRow plus exactly the two new properties;
+    # ExcessDecisionRow is ExcessRow plus exactly decision,
+    # decision_lapsed, decision_applied and remedy;
     # ExcessRow itself is unchanged (the OData assertions above prove the
     # $metadata side of it).
     assert set(properties) == set(ExcessRow.model_fields) | {
         "decision",
         "decision_lapsed",
+        "decision_applied",
         "remedy",
     }

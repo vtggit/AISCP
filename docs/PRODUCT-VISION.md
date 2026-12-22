@@ -270,7 +270,7 @@ Planner decisions on reorder-point drift (above) gave AIERP a memory for one lis
     - `dispose`: scrap or sell it. AIERP records the intent, and carries out only `stop_replenishing`, through the parameter write-back (AIERP-D-231); any write-down belongs to finance, inside the accounting boundary above.
   - `dismissed` requires a reason, for example seasonal stock or strategic spares.
   - `snoozed` lasts at most 90 days.
-  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
+  - An accepted decision counts as **applied** when the item-site no longer appears in the dead-and-excess list. An accepted `stop_replenishing` counts as applied as soon as the ERP no longer buys the item: its reorder point and max are 0 or not set, and nothing is on order (decided by Claude under delegation, 2026-12-18). The stock that is left can keep the item-site on the list for years. A dismissal lapses when the row's excess units grow by at least the larger of 1 unit and 10% of the units it was dismissed at.
 - **Stockout risk.** One decision per item-site listed as at risk.
   - `accepted` names an action:
     - `expedite`: speed up an open order;

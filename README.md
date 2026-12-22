@@ -498,8 +498,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   quantity 0) into the ERP that owns the item-site
   (Acumatica item-warehouse settings or Odoo reorder rules): preview first, then an admin
   confirms; every write is read back and audited (`backend/app/api/parameter_writeback.py`).
-- The writeback record, open to any signed-in user, measures what the confirm pushed and what
-  the ERPs kept: for each item-site's latest counted push, how many were read back and unchanged,
+- The writeback record, open to any signed-in user, measures what the confirm pushed and what the
+  ERPs kept: for each item-site's latest counted push, how many were read back and unchanged,
   by reorder-point, buffer and excess kinds (`GET /api/parameter-writeback/record`,
   `backend/app/recommend/push_record.py`).
 - The Push to ERP screen shows the writeback record directly after the bar and before the outstanding pane,
@@ -513,10 +513,13 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   push asked for in its confirmation and history, with "asked for" reorder points for failed or pending
   pushes and a "No answer yet" badge for `pending` (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
-  confirms; a reused draft must hold what is confirmed — its single line must match the
-  confirm's item, supplier and quantity (within 0.005), otherwise the confirm answers 409
-  naming the draft and creates nothing; every confirmed action is audited
-  (`backend/app/api/replenishment_actions.py`).
+  confirms; a reused order in `draft`, `sent` or `to approve` state, alone or merged with
+  other tags, must hold what is confirmed — it must have exactly one line of the item, with
+  the confirm's supplier and quantity (within 0.005), lines of other items not mattering —
+  otherwise the confirm answers 409 naming the order and its state and creates nothing; a
+  preview returns a single such order under `existing` without checking its lines, and a
+  preview or confirm with several such orders answers 409 naming them; every confirmed
+  action is audited (`backend/app/api/replenishment_actions.py`).
 - ERP code mappings translate AISCP item, site and vendor codes to Odoo codes
   (`backend/app/api/erp_mappings.py`).
 - Standing grants: an admin creates or revokes a standing grant for `order_plan_release` or

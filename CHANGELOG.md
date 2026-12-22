@@ -838,6 +838,9 @@ code is the authority for details.
   preserves the address the client used (#2241).
 - The Odoo sync now reads Odoo 18, 19 and 20, resolving differing field names from the server instead
   of assuming Odoo 20 names (#2190).
+- A confirm of an Odoo draft purchase order now also reuses an existing order in draft, sent or
+  to-approve state, alone or merged with other item-sites, when its line matches the confirmed item,
+  supplier and quantity, and otherwise answers 409 naming the order and its state (#2191).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

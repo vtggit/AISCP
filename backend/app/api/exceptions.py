@@ -95,8 +95,11 @@ percentage part only when the plan reports one);
   release-awaiting-approval rows);
 * the failed ERP pushes — the ``parameter_writebacks`` rows with
   outcome "failed" whose ``written_at`` is within the last 14 days:
-  kind "erp_push_failed" (high), the ref is the row id, the detail
-  reads "push to <source_system> failed" (never the stored error);
+  kind "erp_push_failed" (high), the ref is the row id, ``item_code``
+  and ``site_code`` are the stored row's, and the detail reads "push
+  to <source_system> failed", with "(reorder point <n>, max <n>)"
+  when the requested values are stored and ": <phrase>" when the
+  stored error maps to a fixed phrase (never the stored error);
 * the forecast bias — the item-sites of
   ``app.forecast.accuracy.realised_accuracy``, read with its
   default as-of, with ``bucket_index=1`` (the forecast one period

@@ -22,11 +22,18 @@ The row builders take the current UTC time as the keyword-only
 ``app.api.exceptions`` gathers the rows and answers them.
 """
 
+import math
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
+import app.feed.acumatica_client as _acumatica_client_module
+import app.feed.odoo_client as _odoo_client_module
 from app.aggregate import projection
+from app.feed.acumatica_client import AcumaticaError
+from app.feed.odoo_client import OdooError
 from app.inbox.rows import TITLES, ExceptionProposal, ExceptionRow, as_date, aware_utc
 from app.recommend.waiting_orders import _WAITING_ERP_STATUSES, _order_units
+from app.writeback.reasons import failure_reason
 
 _MIN_DATE = date.min
 
@@ -41,6 +48,25 @@ FAILURE_WINDOW_DAYS = 14
 # (a missing or out-of-range stored value falls back to the
 # registry default).
 RELEASE_APPROVAL_DAYS_KEY = "exceptions.release_approval_days"
+
+
+def _writer_error_names() -> frozenset:
+    """The exception class names the writers record in the audit
+    ``error`` column: every class defined in the two ERP client
+    modules that derives from ``AcumaticaError`` or ``OdooError``."""
+    names = set()
+    for module in (_acumatica_client_module, _odoo_client_module):
+        for value in vars(module).values():
+            if (
+                isinstance(value, type)
+                and issubclass(value, (AcumaticaError, OdooError))
+                and value.__module__ == module.__name__
+            ):
+                names.add(value.__name__)
+    return frozenset(names)
+
+
+_WRITER_ERROR_NAMES = _writer_error_names()
 
 
 # The later rows of the same audit that answer each failure kind:
@@ -274,13 +300,21 @@ def failure_rows(
             view = "#/orders"
         else:
             view = "#/writeback"
+        if kind == "erp_push_failed":
+            item_code = row.get("item_code")
+            site_code = row.get("site_code")
+            item_code = item_code if isinstance(item_code, str) else None
+            site_code = site_code if isinstance(site_code, str) else None
+        else:
+            item_code = None
+            site_code = None
         rows.append(
             ExceptionRow(
                 kind=kind,
                 severity="high",
                 key=f"{kind}:{row_id}",
-                item_code=None,
-                site_code=None,
+                item_code=item_code,
+                site_code=site_code,
                 title=TITLES[kind],
                 detail=detail_for(row),
                 view=view,
@@ -454,6 +488,35 @@ def transfer_detail(row: dict) -> str:
 
 
 def push_detail(row: dict) -> str:
-    """The failed push's public detail: the source system — never
-    the stored error."""
-    return f"push to {row.get('source_system')} failed"
+    """The failed push's public detail: the source system, the
+    requested values when stored, and the fixed phrase for the
+    stored error when one fits — "writer_error" when a writer's
+    error fits no phrase — never the stored error itself."""
+    detail = f"push to {row.get('source_system')} failed"
+    parts: list[str] = []
+    for label, key in (
+        ("reorder point", "requested_reorder_point"),
+        ("max", "requested_max_qty"),
+    ):
+        value = row.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+            continue
+        try:
+            if not math.isfinite(float(value)):
+                continue
+        except (OverflowError, ValueError):
+            continue
+        parts.append(f"{label} {value:,.10g}")
+    if parts:
+        detail += f" ({', '.join(parts)})"
+    error = row.get("error") if isinstance(row, dict) else None
+    reason = failure_reason(error) if isinstance(error, str) else None
+    if (
+        reason is None
+        and isinstance(error, str)
+        and any(error.startswith(f"{name}: ") for name in _WRITER_ERROR_NAMES)
+    ):
+        reason = "writer_error"
+    if reason is not None:
+        detail += f": {reason}"
+    return detail

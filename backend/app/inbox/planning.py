@@ -3,7 +3,9 @@
 The rows the planning sources build: one per DDMRP buffer whose
 ``on_hand_status`` is "stocked_out" or "critical" (``ddmrp_rows``),
 one per ranked stockout-risk row whose category is "likely" or
-"at_risk" (``stockout_rows``) and one per expedite line whose
+"at_risk" (``stockout_rows``, naming the oldest of the item-site's
+waiting orders, when given, at the end of its detail) and one per
+expedite line whose
 reasons name "after_stockout" or "late" (``expedite_rows``, with the
 source's as-of date).  ``app.api.exceptions`` gathers the rows and
 answers them.
@@ -59,10 +61,20 @@ def ddmrp_rows(as_of: date, plan_rows: list[dict]) -> list[ExceptionRow]:
     return rows
 
 
-def stockout_rows(source_rows: list[dict]) -> list[ExceptionRow]:
-    """The exception rows of the ranked stockout-risk rows."""
+def stockout_rows(
+    source_rows: list[dict], waiting: dict | None = None
+) -> list[ExceptionRow]:
+    """The exception rows of the ranked stockout-risk rows.
+
+    ``waiting`` is the answer of ``app.recommend.waiting_orders``,
+    when given: a row whose item-site it carries waiting orders for
+    ends its detail with "; order <order_nbr> waits for approval in
+    the ERP", naming the oldest of them by its first day
+    (``released_on``)."""
     rows: list[ExceptionRow] = []
     for row in source_rows:
+        if not isinstance(row, dict):
+            continue
         category = row.get("category")
         if category == "likely":
             kind = "stockout_likely"
@@ -84,6 +96,9 @@ def stockout_rows(source_rows: list[dict]) -> list[ExceptionRow]:
             detail = "no projected stockout date"
         else:
             detail = f"no projected stockout date, {pct}% chance"
+        order_nbr = _oldest_waiting_order(waiting, item_code, site_code)
+        if order_nbr is not None:
+            detail += f"; order {order_nbr} waits for approval in the ERP"
         rows.append(
             ExceptionRow(
                 kind=kind,
@@ -99,6 +114,36 @@ def stockout_rows(source_rows: list[dict]) -> list[ExceptionRow]:
             )
         )
     return rows
+
+
+def _oldest_waiting_order(
+    waiting: dict | None, item_code: object, site_code: object
+) -> str | None:
+    """The oldest waiting order's number for one item-site, or None.
+
+    The oldest by ``released_on`` — the first day — among the
+    orders ``waiting`` carries for the item-site, in the order
+    given breaking a tie of days; a malformed ``waiting`` or entry
+    names nothing, and never raises."""
+    if not isinstance(waiting, dict):
+        return None
+    orders = waiting.get((item_code, site_code))
+    if not isinstance(orders, (list, tuple)):
+        return None
+    best: tuple[date, int] | None = None
+    best_order: str | None = None
+    for index, order in enumerate(orders):
+        if not isinstance(order, dict):
+            continue
+        order_nbr = order.get("order_nbr")
+        if not isinstance(order_nbr, str) or not order_nbr:
+            continue
+        released_on = as_date(order.get("released_on"))
+        rank = (released_on if released_on is not None else date.max, index)
+        if best is None or rank < best:
+            best = rank
+            best_order = order_nbr
+    return best_order
 
 
 def expedite_rows(payload: dict) -> tuple[date | None, list[ExceptionRow]]:

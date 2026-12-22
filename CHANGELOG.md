@@ -849,6 +849,8 @@ code is the authority for details.
 - Exception rows for waiting orders and transfers now name the item at risk of stockout they hold, and
   stockout rows name the oldest waiting order, while orders in other ERP statuses are no longer listed
   as waiting (#2176).
+- DDMRP buffer adjustment factors now average the factors covering each day of the coming lead time,
+  rather than using only the factor active on the as-of date (#2177).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

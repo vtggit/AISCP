@@ -851,6 +851,8 @@ code is the authority for details.
   as waiting (#2176).
 - DDMRP buffer adjustment factors now average the factors covering each day of the coming lead time,
   rather than using only the factor active on the as-of date (#2177).
+- Item-sites managed by a DDMRP buffer no longer appear in the reorder-point drift list or decision
+  summaries, and an accepted decision on one shows as buffered in the OData Decisions set (#2180).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -88,6 +88,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Accept, dismiss (with a reason) or snooze each drift, excess and stockout row; decisions
   are append-only history (`backend/app/api/planner_decisions.py`,
   `excess_decisions.py`, `stockout_decisions.py`).
+- An item-site the DDMRP buffers manage (designated with a zone row of status "ok") has no drift row,
+  so nobody is asked for its reorder point and a read by key or a decision on it answers 404; an earlier
+  drift decision on it counts in neither decision summary, and in the OData Decisions set an accepted
+  decision on one is `buffered` (`backend/app/ddmrp/zone_rows.py`, `backend/app/recommend/drift.py`).
 - The Work queue's snooze date is today plus the chosen days as YYYY-MM-DD on the UTC calendar, the server's
   own date (`app/js/queue.js`).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved

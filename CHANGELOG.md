@@ -846,6 +846,20 @@ code is the authority for details.
 - An accepted stop replenishing decision now counts as applied in the excess list, decision summary and
   feed as soon as the ERP no longer buys the item, with reorder point and max at 0 or unset and nothing
   on order (#2217).
+- Exception rows for waiting orders and transfers now name the item at risk of stockout they hold, and
+  stockout rows name the oldest waiting order, while orders in other ERP statuses are no longer listed
+  as waiting (#2176).
+- DDMRP buffer adjustment factors now average the factors covering each day of the coming lead time,
+  rather than using only the factor active on the as-of date (#2177).
+- Item-sites managed by a DDMRP buffer no longer appear in the reorder-point drift list or decision
+  summaries, and an accepted decision on one shows as buffered in the OData Decisions set (#2180).
+- Forecast-basis safety stock now rests on the backtest's unseen error, shown as `unseen_mae` alongside
+  `mae`, instead of the winner's own error (#2186).
+- The aggregate projection now counts only the days from its start date on in the first month for
+  projected on-hand, shortfall and planned orders, dating first-month orders from the start date, while
+  the displayed monthly demand stays the whole month's (#2166).
+- Intermittent and lumpy forecasts are now halved for every empty bucket after the last sale beyond the
+  longest gap between two sales, in the forecast and its backtest alike (#2222).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -949,6 +963,12 @@ code is the authority for details.
   opening the Overview (#2213).
 - Release tracking now shows released orders from their last known state, with the ERP error and when
   each order was last checked, instead of failing when Acumatica cannot be read (#2178).
+- Aggregate, Across ERPs, Guidance and Scenario now keep the keyboard focus and scroll positions when
+  they redraw, and move focus to the relevant confirmation, loading, summary or error message after an
+  action (#2239).
+- Codes, amounts and buttons now stay on one line on Exceptions, Across ERPs, Settings and the
+  Overview, with figure heads aligned to their figures and no sideways scrolling where the view owns
+  its scroll (#2181).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

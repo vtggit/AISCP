@@ -88,6 +88,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Accept, dismiss (with a reason) or snooze each drift, excess and stockout row; decisions
   are append-only history (`backend/app/api/planner_decisions.py`,
   `excess_decisions.py`, `stockout_decisions.py`).
+- An item-site the DDMRP buffers manage (designated with a zone row of status "ok") has no drift row,
+  so nobody is asked for its reorder point and a read by key or a decision on it answers 404; an earlier
+  drift decision on it counts in neither decision summary, and in the OData Decisions set an accepted
+  decision on one is `buffered` (`backend/app/ddmrp/zone_rows.py`, `backend/app/recommend/drift.py`).
 - The Work queue's snooze date is today plus the chosen days as YYYY-MM-DD on the UTC calendar, the server's
   own date (`app/js/queue.js`).
 - The Work queue's History block follows the selected row and never shows another row's history; a saved
@@ -285,6 +289,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - A failed S&OP review read, or an answer that is not an object, shows the "Couldn't load the S&OP
   review" line with the read's own message when there is one, in place of the figures, and a Retry
   button that re-reads the review (`app/js/sop.js`).
+- Aggregate and Scenario redraw through `Shared.placeKeeper`, keeping focus (including caret) and
+  scroll positions across rebuilds; a release preview for another month starts at its top
+  (`app/js/aggregate.js`, `app/js/scenario.js`).
 
 ### Supply planning
 
@@ -668,6 +675,8 @@ views are:
   each service level.
 - **Guidance**: the guidance AISCP is built under, by type and area, with each item's history
   and a find box that also looks up a stamp.
+
+Aggregate, Across ERPs, Guidance and Scenario preserve focus, including a text field's caret, and scroll positions across rebuilds, hold focus for a disabled or placeholder control until a later redraw, reset only the affected list when its key changes, and hand the keyboard to the relevant control after actions such as confirming a release or deleting a saved scenario.
 
 The Work queue and Decision log say when a list is cut at 1,000 rows.
 

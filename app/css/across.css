@@ -252,12 +252,12 @@
 .across-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .across-table th,
 .across-table td {
-  padding: var(--space-1) var(--space-1);
+  padding: var(--space-1) var(--space-2);
   text-align: left;
   border-bottom: 1px solid var(--color-border-soft);
 }

@@ -456,21 +456,29 @@ is answered when its item-site's current decision is ``accepted``
 with an action of ``expedite``, ``raise_order`` or ``transfer``, a
 row of kind ``expedite_late`` or ``expedite_after_stockout`` only
 when the decision is ``accepted`` with the action ``expedite``, and
-the decision must be recorded on or after the day the row was first
+a stockout row — one carrying the ranked row's chance of a stockout
+— is answered when its item-site's current decision is ``dismissed``
+and has not lapsed against that chance under ``_decision_lapsed``
+in ``app.api.stockout``, the Work queue's own lapse rule (a
+dismissal answers with its reason, its ``action`` null); a row
+without a chance, such as a buffer or expedite row, is never
+answered by a dismissal.  The decision must be recorded on or after
+the day the row was first
 seen — the UTC date of its ``decided_at`` (read through the module's
 ``_aware_utc``, a value with no time zone taken as UTC) on or after
 the row's ``first_seen_on``.  A row with a null ``item_code`` or
 ``site_code``, a null ``first_seen_on``, a kind no rule answers, an
-item-site with no current decision, a dismissed or snoozed decision,
-an action that does not answer the row's kind or is none of the
-three, a decision recorded before the first-seen day, or a decision
-whose ``decided_at`` carries no time has no decision answer, and the
-row's own acknowledgement is looked at not at all: an acknowledged
-row carries its proposal like any other row.  With no row returned
-the decisions are not read, and a read that raises is caught: every
-row the source did not answer has its ``proposal`` null then, and
-the route still answers 200 with the rows, the counts and the
-``sources_failed`` it answers without the parameter.  Nothing is
+item-site with no current decision, a snoozed decision, a dismissal
+that has lapsed, a dismissal of a row without a chance or with no
+reason, an action that does not answer the row's kind or is none of
+the three, a decision recorded before the first-seen day, or a
+decision whose ``decided_at`` carries no time has no decision answer,
+and the row's own acknowledgement is looked at not at all: an
+acknowledged row carries its proposal like any other row.  With no
+row returned the decisions are not read, and a read that raises is
+caught: every row the source did not answer has its ``proposal`` null
+then, and the route still answers 200 with the rows, the counts and
+the ``sources_failed`` it answers without the parameter.  Nothing is
 written and no ERP client is called.
 
 ``PUT /api/exceptions/ack`` (admin only — the same
@@ -540,6 +548,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.aggregate import projection
+from app.api.stockout import _decision_lapsed
 from app.api.supply_plan import build_supply_plan
 from app.auth.authorization import require_role
 from app.auth.models import AuthUser
@@ -1423,20 +1432,23 @@ def _row_proposal(
     item-site's current decision; it is None when the read raised, in
     which case no row has a decision answer.  The decision rule
     answers a row only when the row's kind is one the decision
-    answers (``_PROPOSAL_KIND_ACTIONS``), the decision is
-    ``accepted`` with an action that answers the kind, and the
-    decision was recorded on or after the day the row was first seen
-    — the UTC date of its ``decided_at``, read through the module's
-    ``_aware_utc`` (a value with no time zone taken as UTC), on or
-    after the row's ``first_seen_on``.  A row with a null
-    ``item_code`` or ``site_code``, a null ``first_seen_on``, a kind
-    no rule answers, an item-site with no current decision, a
-    dismissed or snoozed decision, an action that does not answer the
-    row's kind or is none of the three, a decision recorded before
-    the first-seen day, or a decision whose ``decided_at`` carries no
-    time has no decision answer.  The row's own acknowledgement is
-    looked at not at all: an acknowledged row carries its proposal
-    like any other row.
+    answers (``_PROPOSAL_KIND_ACTIONS``), the decision was recorded
+    on or after the day the row was first seen — the UTC date of its
+    ``decided_at``, read through the module's ``_aware_utc`` (a value
+    with no time zone taken as UTC), on or after the row's
+    ``first_seen_on`` — and either the decision is ``accepted`` with
+    an action that answers the kind, or the decision is ``dismissed``
+    and has not lapsed against the chance the row carries under
+    ``_decision_lapsed`` in ``app.api.stockout``, the Work queue's
+    own lapse rule.  A row with a null ``item_code`` or ``site_code``,
+    a null ``first_seen_on``, a kind no rule answers, an item-site
+    with no current decision, a snoozed decision, a dismissal that
+    has lapsed, a dismissal of a row without a chance or with no
+    reason, an action that does not answer the row's kind or is none
+    of the three, a decision recorded before the first-seen day, or
+    a decision whose ``decided_at`` carries no time has no decision
+    answer.  The row's own acknowledgement is looked at not at all:
+    an acknowledged row carries its proposal like any other row.
     """
     if row.proposal is not None:
         return row.proposal
@@ -1450,16 +1462,39 @@ def _row_proposal(
     if answering is None:
         return None
     decision = by_item_site.get((row.item_code, row.site_code))
-    if decision is None or decision.get("decision") != "accepted":
-        return None
-    action = decision.get("action")
-    if action not in answering:
+    if decision is None:
         return None
     decided_at = _aware_utc(decision.get("decided_at"))
     if decided_at is None or decided_at.date() < row.first_seen_on:
         return None
     record_id = decision.get("id")
     if not record_id:
+        return None
+    if decision.get("decision") == "dismissed":
+        if row._p_stockout is None or decision.get("p_stockout") is None:
+            return None
+        reason = decision.get("reason")
+        if not reason:
+            return None
+        if _decision_lapsed({"p_stockout": row._p_stockout}, decision):
+            return None
+        return ExceptionProposal(
+            record_kind="stockout_decision",
+            record_id=record_id,
+            decision=decision["decision"],
+            action=None,
+            recorded_at=decided_at,
+            recorded_by_name=decision.get("decided_by_name"),
+            reason=(
+                "This item-site's stockout decision, dismissed on "
+                f"{decided_at.date().isoformat()} with the reason "
+                f'"{reason}".'
+            ),
+        )
+    if decision.get("decision") != "accepted":
+        return None
+    action = decision.get("action")
+    if action not in answering:
         return None
     return ExceptionProposal(
         record_kind="stockout_decision",
@@ -1682,17 +1717,26 @@ def list_exceptions(
     its item-site's current decision is ``accepted`` with an action
     of ``expedite``, ``raise_order`` or ``transfer``, a row of kind
     ``expedite_late`` or ``expedite_after_stockout`` only when the
-    decision is ``accepted`` with the action ``expedite``, and the
-    decision must be recorded on or after the day the row was first
+    decision is ``accepted`` with the action ``expedite``, and a
+    stockout row — one carrying the ranked row's chance of a stockout
+    — is answered when its item-site's current decision is
+    ``dismissed`` and has not lapsed against that chance under
+    ``_decision_lapsed`` in ``app.api.stockout``, the Work queue's
+    own lapse rule (a dismissal answers with its reason, its
+    ``action`` null); a row without a chance, such as a buffer or
+    expedite row, is never answered by a dismissal.  The decision
+    must be recorded on or after the day the row was first
     seen — the UTC date of its ``decided_at`` (read through the
     module's ``_aware_utc``, a value with no time zone taken as UTC)
     on or after the row's ``first_seen_on``.  A row with a null
     ``item_code`` or ``site_code``, a null ``first_seen_on``, a kind
     no rule answers, an item-site with no current decision, a
-    dismissed or snoozed decision, an action that does not answer
-    the row's kind or is none of the three, a decision recorded
-    before the first-seen day, or a decision whose ``decided_at``
-    carries no time has no decision answer, and the row's own
+    snoozed decision, a dismissal that has lapsed, a dismissal of a
+    row without a chance or with no reason, an action that does not
+    answer the row's kind or is none of the three, a decision
+    recorded before the first-seen day, or a decision whose
+    ``decided_at`` carries no time has no decision answer, and the
+    row's own
     acknowledgement is looked at not at all: an acknowledged row
     carries its proposal like any other row.  The read is never a
     source (it adds no row and is never listed in

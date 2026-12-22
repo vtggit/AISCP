@@ -95,6 +95,7 @@ def stockout_rows(source_rows: list[dict]) -> list[ExceptionRow]:
                 detail=detail,
                 view="#/queue?kind=stockout",
                 detected_on=as_date(row.get("as_of")),
+                p_stockout=row.get("p_stockout"),
             )
         )
     return rows

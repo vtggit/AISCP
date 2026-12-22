@@ -24,7 +24,7 @@ AC-2 — proven below with the projection fakes of
 ``tests/test_issue520_freeform.py`` plus two monkeypatched fakes:
 ``_in_flight_release_lines`` and the ``open_purchase_lines`` snapshot
 so it carries order numbers.  The item-site is "A" at "S1" (rop 530,
-d 10, lt 20, unit_cost 2.0, on-hand 0), ``as_of`` 2026-01-15, 2
+d 10, lt 20, unit_cost 2.0, on-hand 0), ``as_of`` 2026-01-01, 2
 months, no levers.  With no supply the January review places a
 planned order of 840 units (530 + 10 x 31 - 0) arriving in the first
 month, value 1680.0.  With an in-flight release of 1479 units at
@@ -46,7 +46,7 @@ from app.aggregate import spend as spend_module
 from app.aggregate.projection import aggregate_projection, planned_orders
 from app.aggregate.spend import spend_against_budget
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 
 # The projection fakes, the same reads
 # tests/test_issue520_freeform.py fakes (no database).
@@ -217,8 +217,8 @@ def test_issue577_freeform(monkeypatch):
     # --- the planned order disappears ---------------------------------
     # The in-flight release: 1479 units at unit cost 3.0 for the
     # item-site in January (order PO003077), written created.  Its
-    # line arrives on the first day of the month, earlier than the
-    # projection's start date, so on 2026-01-15.
+    # line arrives on the first day of the month, the projection's
+    # start date, so on 2026-01-01.
     state["releases"] = [_release_row("created", "PO003077")]
     assert planned_orders(as_of=AS_OF, months=2) == []
     # spend_against_budget moves 4437.0 (1479 x 3.0, the line's own

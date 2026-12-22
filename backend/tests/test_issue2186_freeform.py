@@ -12,7 +12,8 @@ public routes and the public ``explain_*`` functions of
   ``unseen_mae`` on regular histories of 13, 24 and 36 periods (the
   last with a season), an erratic, an intermittent and a lumpy one;
   ``unseen_mae`` is never below ``mae`` and is more than 2 percent
-  above it in five of the six; on
+  above it in four of the six (with #2222's fade, not on the lumpy
+  one); on
   ``[46, 43, 32, 46, 56, 30, 42, 52, 60, 47, 70, 63, 55]`` the winner
   is ``ses`` with alpha 0.3, ``mae`` 9.92 and ``unseen_mae`` 12.798;
   on ten periods of 4, then 8 and 4, every candidate ties on the last
@@ -71,10 +72,11 @@ SEASON_PATTERN = [10, 3, 6, 2, 8, 1, 7, 6, 9, 4, 2, 2]
 
 # The six rule-check histories: regular ones of 13, 24 and 36 periods
 # (the last a 12-bucket season with a mild drift), an erratic, an
-# intermittent and a lumpy one.  In five of the six the winner's unseen
-# error is more than 2 percent above its own; on the intermittent one
-# the winner (sba) is the best candidate on every period's other five,
-# so the unseen error is its own.
+# intermittent and a lumpy one.  In four of the six the winner's unseen
+# error is more than 2 percent above its own; on the intermittent one,
+# and with #2222's fade on the lumpy one, the winner (sba) is the best
+# candidate on every period's other five, so the unseen error is its
+# own.
 RULE_HISTORIES = [
     ([46, 43, 32, 46, 56, 30, 42, 52, 60, 47, 70, 63, 55], "smooth"),
     (
@@ -223,11 +225,28 @@ def _candidates(history, demand_class):
     ]
 
 
-def _backtest_errors(history, explain, args, min_prefix):
+def _faded(forecast, prefix):
+    """#2222's fade, recomputed for an intermittent or lumpy forecast.
+
+    Halved once for every empty bucket after the last non-zero one
+    beyond the longest gap between two non-zero buckets; empty
+    buckets before the first non-zero one are no gap.
+    """
+    non_zero = [index for index, quantity in enumerate(prefix) if quantity != 0]
+    if not non_zero:
+        return forecast
+    gaps = [later - earlier - 1 for earlier, later in zip(non_zero, non_zero[1:])]
+    excess = max(0, len(prefix) - 1 - non_zero[-1] - max(gaps, default=0))
+    return forecast * 0.5**excess if excess else forecast
+
+
+def _backtest_errors(history, explain, args, min_prefix, fades=False):
     """One candidate's absolute errors over the last 6 buckets.
 
     None when a backtest prefix is too short for the candidate — the
-    same ineligibility the selection applies.
+    same ineligibility the selection applies. ``fades``: the
+    candidate's forecasts take #2222's fade, as an intermittent or
+    lumpy history's do.
     """
     errors = []
     for index in range(len(history) - BACKTEST_PERIODS, len(history)):
@@ -235,6 +254,8 @@ def _backtest_errors(history, explain, args, min_prefix):
         if len(prefix) < min_prefix:
             return None
         forecast = explain(prefix, 1, *args)["result"][0]
+        if fades:
+            forecast = _faded(forecast, prefix)
         errors.append(abs(forecast - history[index]))
     return errors
 
@@ -247,9 +268,10 @@ def _reference_backtest(history, demand_class):
     the candidate with the lowest total error on the other five
     periods (a tie to the earlier one).
     """
+    fades = demand_class in ("intermittent", "lumpy")
     scored = []
     for name, params, explain, args, min_prefix in _candidates(history, demand_class):
-        errors = _backtest_errors(history, explain, args, min_prefix)
+        errors = _backtest_errors(history, explain, args, min_prefix, fades)
         if errors is None:
             continue
         scored.append((name, params, errors))
@@ -303,7 +325,10 @@ def test_issue2186_freeform(client, admin_headers, monkeypatch):
         backtest = choose_forecast(history, demand_class)["backtest"]
         pairs.append((backtest["mae"], backtest["unseen_mae"]))
     assert all(unseen >= mae for mae, unseen in pairs)
-    assert sum(1 for mae, unseen in pairs if unseen > 1.02 * mae) == 5
+    # Four of the six: with #2222's fade the lumpy history's sba fades
+    # through its long silence and is the best candidate on every
+    # period's other five, so its unseen error is its own (3.700).
+    assert sum(1 for mae, unseen in pairs if unseen > 1.02 * mae) == 4
 
     # The 13-period worked history: ses with alpha 0.3 wins.
     exact = choose_forecast(RULE_HISTORIES[0][0], "smooth")

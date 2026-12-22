@@ -44,7 +44,7 @@ every candidate of the requested month(s) comes back in a single
 response.  ``backend/openapi.json`` follows.
 
 AC-2 — proven below with the projection's three reads and the budget
-list monkeypatched (no database), ``as_of`` 2026-01-15, 2 months and
+list monkeypatched (no database), ``as_of`` 2026-01-01, 2 months and
 no open lines.  The item-sites are: "A" at "S1" (rop 300, d 10, lt
 20, unit_cost 2.0, on-hand 250), "B" at "S1" (rop 400, d 5, lt 10,
 unit_cost 10.0, on-hand 300) and "C" at "S2" (rop 200, d 2, lt 5,
@@ -70,7 +70,7 @@ is suggested, C has value 0 and is not suggested, A is not suggested,
 suggested_value is 2550.0 and uncovered is 220.0.  aggregate_projection
 on the same inputs returns exactly what it returned before this
 change.  Through the app with the test Bearer, GET
-/api/aggregate/deferrals?as_of=2026-01-15&months=2 answers 200 with
+/api/aggregate/deferrals?as_of=2026-01-01&months=2 answers 200 with
 the January entry above, a request without a token answers 401, and
 months=13 and service_level=1 answer 422.
 """
@@ -88,7 +88,7 @@ from app.aggregate.deferral import deferral_candidates
 from app.aggregate.projection import aggregate_projection, planned_orders
 from app.main import app
 
-AS_OF = date(2026, 1, 15)
+AS_OF = date(2026, 1, 1)
 URL = "/api/aggregate/deferrals"
 OPENAPI = Path(__file__).resolve().parents[1] / "openapi.json"
 

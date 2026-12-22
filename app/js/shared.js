@@ -3,6 +3,7 @@
 // Shared.isFiniteNumber, Shared.wholeNumber,
 // Shared.parsedWholeNumber, Shared.moneyLabel,
 // Shared.parsedMoneyLabel, Shared.isAdmin,
+// Shared.isReturnAddress,
 // Shared.loadErrorText, Shared.emptyStateHtml,
 // Shared.erpLabel, Shared.erpSourceIndex and
 // Shared.placeKeeper.
@@ -219,6 +220,17 @@
       !!me.user &&
       Array.isArray(me.user.roles) &&
       me.user.roles.indexOf('admin') !== -1;
+  };
+
+  // The shape of a stored return address: a hash route of small
+  // letters and digits, with an optional query string. Anything
+  // else — an absolute or external URL, a bare path, a token
+  // fragment, control characters — is not a return address.
+  global.Shared.isReturnAddress = function (value) {
+    return (
+      typeof value === 'string' &&
+      /^#\/[a-z0-9]+(\?[^?#\s\u0000-\u001f\u007f]+)?$/.test(value)
+    );
   };
 
   global.Shared.loadErrorText = function (what, failure) {

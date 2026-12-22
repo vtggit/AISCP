@@ -933,6 +933,8 @@ code is the authority for details.
 - A second click from a double-click or a quick tap on a phone no longer fires a different button or
   link than the one the first click pressed, so a confirmation is not accidentally sent by the second
   tap (#2233).
+- The Settings screen now keeps the keyboard focus and scroll position when it re-renders after a
+  change, returning focus to the control that held it or to its row when that control is gone (#2237).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

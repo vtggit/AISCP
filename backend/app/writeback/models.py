@@ -138,7 +138,8 @@ class ParameterWritebackConfirmResult(BaseModel):
 
     ``reason`` is null for a written or unchanged write, "not
     outstanding" or the row's blocked_reason for a skipped pair, and
-    the stable public reason "writer_error" for a failed write —
+    the fixed public reason for the failure for a failed write —
+    "writer_error" when no fixed phrase fits —
     never the exception's class name, message, or provider
     internals.  ``before`` and ``after`` are null for a skipped or
     failed pair."""

@@ -3,7 +3,8 @@
 The module holds one seeder per table a proof seeds —
 ``item_sites``, ``planner_decisions``, ``demand_events``,
 ``lead_time_observations``, ``on_hand``, ``open_purchase_lines``,
-``suppliers``, ``plan_releases`` and ``transfer_releases`` — and
+``suppliers``, ``plan_releases``, ``transfer_releases`` and
+``parameter_writebacks`` — and
 ``delete_seeded`` / ``delete_release_rows``, which remove a proof's
 rows again.  Each seeder writes through the caller's open cursor, its
 first argument, and does not commit: the caller owns the transaction
@@ -26,6 +27,7 @@ no other proof uses.
 """
 
 import json
+import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime
 
@@ -443,3 +445,46 @@ def delete_release_rows(cur, *, origin: str) -> int:
         cur.execute("DELETE FROM " + table + " WHERE origin = %s", (origin,))
         deleted += cur.rowcount
     return deleted
+
+
+def insert_parameter_writeback(
+    cur,
+    item_code: str,
+    site_code: str,
+    *,
+    tag: str,
+    source_system: str,
+    requested_reorder_point: float,
+    requested_max_qty: float,
+    error: str | None = None,
+    outcome: str = "failed",
+    basis: str = "decision",
+    written_by: str = "seeder",
+) -> str:
+    """Store one parameter_writebacks row and return its id.
+
+    The id is a fresh uuid: the table's id column holds 36
+    characters, so the tag cannot be stamped into it; the row is
+    located by its item and site instead.  ``written_at`` is left
+    to the column's now() default.
+    """
+    row_id = str(uuid.uuid4())
+    cur.execute(
+        "INSERT INTO parameter_writebacks "
+        "(id, item_code, site_code, source_system, basis, "
+        "requested_reorder_point, requested_max_qty, outcome, error, "
+        "written_by) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            row_id,
+            item_code,
+            site_code,
+            source_system,
+            basis,
+            requested_reorder_point,
+            requested_max_qty,
+            outcome,
+            error,
+            written_by,
+        ),
+    )
+    return row_id

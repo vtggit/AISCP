@@ -605,8 +605,15 @@ def test_issue2169_freeform(client, monkeypatch) -> None:
     for event in events:
         key = event["key"]
         assert event["kind"] == key.split(":")[0]
-        assert event["item_code"] is None
-        assert event["site_code"] is None
+        if key == "erp_push_failed:push-1":
+            assert event["item_code"] == "A"
+            assert event["site_code"] == "159"
+        elif key == "erp_push_failed:push-3":
+            assert event["item_code"] == "B"
+            assert event["site_code"] == "159"
+        else:
+            assert event["item_code"] is None
+            assert event["site_code"] is None
         if key in OPEN:
             assert event["proposal"] is None, event
         else:

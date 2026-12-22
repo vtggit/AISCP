@@ -67,8 +67,9 @@ failed audit alike, and sets the item-site's
 derived as max minus reorder point when that is greater than 0, null
 otherwise; a writer error (``AcumaticaError`` or ``OdooError``)
 sets the outcome to "failed" and the error to the exception's class
-name and message, leaves the item-site untouched, answers the stable
-public reason "writer_error" — never the exception's class name,
+name and message, leaves the item-site untouched, answers the fixed
+public reason for the failure — "writer_error" when no fixed phrase
+fits — never the exception's class name,
 message, or provider internals — and processing continues with the
 next pair.  If storing the pending row raises, the ERP is not
 called and the exception propagates.  The response carries the
@@ -84,7 +85,8 @@ rendered through their shortest round-trip representation — so a
 value such as 0.1000 round-trips exactly through the audit record;
 the ``error`` value comes back sanitized: a failed write's ERP
 exception, recorded internally as "ClassName: message", answers the
-stable public reason "writer_error" instead of the exception's class
+fixed public reason for the failure — "writer_error" when no fixed
+phrase fits — instead of the exception's class
 name, message, or provider internals.
 
 ``GET /api/parameter-writeback/record`` measures what the
@@ -155,6 +157,7 @@ from app.writeback.models import (
     ParameterWritebackPreviewResponse,
     ParameterWritebackPushRecord,
 )
+from app.writeback.reasons import failure_reason
 
 router = APIRouter(prefix="/api/parameter-writeback", tags=["parameter-writeback"])
 
@@ -582,15 +585,16 @@ def _public_error(stored_error: str | None) -> str | None:
     audit table as "ClassName: message" for the internal audit; the
     public history route must not expose the exception's class name,
     message, or provider internals, so a stored value recorded with
-    one of the writer's exception classes answers the stable public
-    reason "writer_error".  Any other stored value comes back
+    one of the writer's exception classes answers the fixed public
+    reason for the failure, or "writer_error" when no fixed phrase
+    fits.  Any other stored value comes back
     unchanged.
     """
     if stored_error is None:
         return None
     for cls in _writer_error_classes():
         if stored_error.startswith(f"{cls.__name__}: "):
-            return _CONFIRM_FAILED_REASON
+            return failure_reason(stored_error) or _CONFIRM_FAILED_REASON
     return stored_error
 
 
@@ -639,8 +643,9 @@ def _confirm_pair(row: dict, user: AuthUser, odoo: OdooClient | None = None) -> 
     (``AcumaticaError`` or ``OdooError`` — writes disabled, auth, a
     missing rule, a failed read-back, and so on) sets the outcome
     "failed" and the error to the exception's class name and message,
-    leaves the item-site untouched, and answers the stable public
-    reason "writer_error" — never the exception's class name,
+    leaves the item-site untouched, and answers the fixed public
+    reason for the failure — "writer_error" when no fixed phrase
+    fits — never the exception's class name,
     message, or provider internals — so the caller can continue with
     the next pair.  Either way the pair stores exactly one audit row
     — the pending row, whose outcome changes once, from "pending".
@@ -674,6 +679,7 @@ def _confirm_pair(row: dict, user: AuthUser, odoo: OdooClient | None = None) -> 
             max_qty=proposed_max_qty,
         )
     except (AcumaticaError, OdooError) as exc:
+        stored_error = f"{type(exc).__name__}: {exc}"
         _writebacks.update_outcome(
             pending["id"],
             outcome="failed",
@@ -681,13 +687,13 @@ def _confirm_pair(row: dict, user: AuthUser, odoo: OdooClient | None = None) -> 
             before_max_qty=None,
             after_reorder_point=None,
             after_max_qty=None,
-            error=f"{type(exc).__name__}: {exc}",
+            error=stored_error,
         )
         return {
             "item_code": item_code,
             "site_code": site_code,
             "outcome": "failed",
-            "reason": _CONFIRM_FAILED_REASON,
+            "reason": _public_error(stored_error),
             "before": None,
             "after": None,
         }
@@ -750,8 +756,9 @@ def confirm(
     row's outcome to it, its before and after values and the error
     null, and sets the item-site's parameters to the after values,
     and a writer error sets the row's outcome "failed" and its
-    error, leaves the item-site untouched, and answers the stable
-    public reason "writer_error".
+    error, leaves the item-site untouched, and answers the fixed
+    public reason for the failure — "writer_error" when no fixed
+    phrase fits.
 
     The confirm holds at most one ``OdooClient`` for the whole call:
     it opens it at the first writable pair whose source system is
@@ -821,8 +828,9 @@ def history(
     and paged by limit (1-1000, default 100) and offset (default 0).
     The parameter values are exact decimals: 0.1000 round-trips as
     0.1.  A failed write's ERP exception, recorded internally as
-    "ClassName: message", comes back as the stable public reason
-    "writer_error" — the exception's class name, message, and
+    "ClassName: message", comes back as the fixed public reason for
+    the failure — "writer_error" when no fixed phrase fits — the
+    exception's class name, message, and
     provider internals are never exposed.  Reads only: nothing
     written.
     """

@@ -330,7 +330,10 @@ def test_issue2209_freeform(client, monkeypatch) -> None:
     }
     # 170 fails: the stored error names the site's number.
     assert by_site["170"]["outcome"] == "failed"
-    assert by_site["170"]["reason"] == "writer_error"
+    assert (
+        by_site["170"]["reason"]
+        == "the ERP has no reorder settings for this item at this site"
+    )
     audit_170 = _audit_rows("170")
     assert [row["outcome"] for row in audit_170] == ["failed", "failed"]
     assert any(

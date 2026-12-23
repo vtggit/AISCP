@@ -76,7 +76,13 @@
 //     state counts (Late, Awaiting approval, Partly received,
 //     Received), the oldest waiting approval order and the link to
 //     #/releases; with no orders it reads "Nothing has been released
-//     to the ERP yet.";
+//     to the ERP yet."; when the answer carries a non-empty
+//     erp_error, the card ends with a stored note
+//     ([data-testid="ov-releases-stored"]) — "The ERP can't be
+//     read. As last read on <checked_at UTC date>." or, without a
+//     usable checked_at, "The ERP can't be read. As they were
+//     released." — after the figures and the oldest waiting note,
+//     and after the empty note when there are no orders.
 //   * Value by class — the abc panel's card; the panel is a module
 //     of its own, app/js/overview-abc.js,
 //   * Exceptions today — the exceptions panel's card; the panel is
@@ -935,7 +941,8 @@
     if (!orders.length) {
       region.innerHTML =
         head +
-        '<p class="ov-releases-empty">Nothing has been released to the ERP yet.</p>';
+        '<p class="ov-releases-empty">Nothing has been released to the ERP yet.</p>' +
+        storedNoteHtml(answer);
       return;
     }
 
@@ -954,7 +961,28 @@
         ' d (' + esc(oldest.orderNbr) + ')</p>';
     }
 
+    body += storedNoteHtml(answer);
+
     region.innerHTML = head + body;
+  }
+
+  // The stored answer's note, the card's last note: present only
+  // when the answer carries a non-empty erp_error, carrying the
+  // answer's checked_at as a UTC date, or the "as they were
+  // released" wording when there is no usable checked_at.
+  function storedNoteHtml(answer) {
+    if (!answer || typeof answer.erp_error !== 'string' || answer.erp_error === '') {
+      return '';
+    }
+    var date = window.Shared.utcDate(answer.checked_at);
+    var text = date
+      ? 'The ERP can\'t be read. As last read on ' + date + '.'
+      : 'The ERP can\'t be read. As they were released.';
+    return (
+      '<p class="ov-releases-stored" data-testid="ov-releases-stored">' +
+      esc(text) +
+      '</p>'
+    );
   }
 
   /* -------------------------------- boot -------------------------------- */

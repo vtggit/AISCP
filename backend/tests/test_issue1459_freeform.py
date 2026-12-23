@@ -104,6 +104,7 @@ EXPECTED_P2 = {
     "end_on": P2_END,
     "adu_base": 10.0,
     "forecast_daily": 15.0,
+    "uncorrected_daily": None,
     "factor": 1.5,
     "existing_factor": None,
 }
@@ -114,6 +115,7 @@ EXPECTED_P3 = {
     "end_on": P3_END,
     "adu_base": 10.0,
     "forecast_daily": 7.0,
+    "uncorrected_daily": None,
     "factor": 0.7,
     "existing_factor": None,
 }
@@ -358,6 +360,7 @@ def test_issue1459_freeform(client, admin_token, user_token, monkeypatch):
         "end_on",
         "adu_base",
         "forecast_daily",
+        "uncorrected_daily",
         "factor",
         "existing_factor",
     }

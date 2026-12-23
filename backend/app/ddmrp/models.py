@@ -315,12 +315,16 @@ class DdmrpAdjustmentProposal(BaseModel):
 
     ``start_on`` and ``end_on`` are the period's ``bucket_start`` and
     ``bucket_end``, ``forecast_daily`` is the period's
-    ``effective_quantity`` divided by the period's days (inclusive)
-    and ``factor`` is ``forecast_daily`` over the buffer's
-    ``adu_base``, rounded to 2 decimals and held between 0.05 and
-    10.  ``existing_factor`` is the factor of the stored adjustment
-    that covers ``start_on`` (the pair's own adjustment first, else
-    the all-buffer one, else null).
+    counted quantity — its correction's ``proposed_quantity`` when
+    the correction names the period, else its ``effective_quantity``
+    — divided by the period's days (inclusive), ``uncorrected_daily``
+    is the period's ``effective_quantity`` over its days when it
+    counts with a proposed quantity and null otherwise, and
+    ``factor`` is ``forecast_daily`` over the buffer's ``adu_base``,
+    rounded to 2 decimals and held between 0.05 and 10.
+    ``existing_factor`` is the factor of the stored adjustment that
+    covers ``start_on`` (the pair's own adjustment first, else the
+    all-buffer one, else null).
     """
 
     item_code: str
@@ -329,6 +333,7 @@ class DdmrpAdjustmentProposal(BaseModel):
     end_on: date
     adu_base: float
     forecast_daily: float
+    uncorrected_daily: float | None
     factor: float
     existing_factor: float | None
 

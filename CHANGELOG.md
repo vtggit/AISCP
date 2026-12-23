@@ -111,6 +111,9 @@ code is the authority for details.
 - The Work queue's Stockout risk remedy now names the oldest released order still waiting for approval
   in the ERP when no open expedite line is available, showing the order's number, supplier and units,
   and noting when more orders of the item wait at the same site (#2174).
+- The Odoo client can now preview and create draft purchase orders for many site and supplier
+  combinations in one batch, with one result per entry showing whether it was created, already existed,
+  or failed. Nothing in the app calls the batch yet (#2199).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -986,6 +989,8 @@ code is the authority for details.
   matching the Expedite list (#2172).
 - Draft purchase orders can now be created on Odoo 18 and 19 as well as 20, with the line's price kept
   as entered (#2192).
+- Odoo syncs now include item-sites that have sold out, storing them with zero on hand so they appear
+  on the stockout list (#2194).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

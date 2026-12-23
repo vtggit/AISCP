@@ -14,7 +14,8 @@ from app.db.read_cache import cached_read_method
 _LATEST_SQL = (
     "SELECT latest.id, latest.business_key, latest.item_code, "
     "latest.site_code, latest.supplier_code, latest.order_type, "
-    "latest.open_units, latest.promised_on, latest.ordered_on, "
+    "latest.order_nbr, latest.open_units, latest.promised_on, "
+    "latest.ordered_on, "
     "latest.as_of, latest.source_system, latest.synced_at "
     "FROM ( "
     "SELECT p.*, newest.source_max_as_of "
@@ -73,14 +74,16 @@ class OpenPurchaseLinePostgresRepository:
                     cur.execute(
                         "INSERT INTO open_purchase_lines "
                         "(id, business_key, item_code, site_code, supplier_code, "
-                        "order_type, open_units, promised_on, ordered_on, as_of, "
+                        "order_type, order_nbr, open_units, promised_on, "
+                        "ordered_on, as_of, "
                         "source_system, synced_at) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                         "ON CONFLICT (business_key) DO UPDATE SET "
                         "item_code = EXCLUDED.item_code, "
                         "site_code = EXCLUDED.site_code, "
                         "supplier_code = EXCLUDED.supplier_code, "
                         "order_type = EXCLUDED.order_type, "
+                        "order_nbr = EXCLUDED.order_nbr, "
                         "open_units = EXCLUDED.open_units, "
                         "promised_on = EXCLUDED.promised_on, "
                         "ordered_on = EXCLUDED.ordered_on, "
@@ -96,6 +99,7 @@ class OpenPurchaseLinePostgresRepository:
                             row.get("site_code"),
                             row.get("supplier_code"),
                             row.get("order_type"),
+                            row.get("order_nbr"),
                             row.get("open_units"),
                             row.get("promised_on"),
                             row.get("ordered_on"),

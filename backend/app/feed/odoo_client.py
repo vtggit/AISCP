@@ -1960,6 +1960,8 @@ class OdooClient:
           non-empty string, else the vendor's ``name``, or null when
           the vendor has neither;
         - ``order_type``: ``"purchase"``;
+        - ``order_nbr``: the PO's ``name`` when it is a non-empty
+          string, or null when the order has no name;
         - ``open_units``: ``product_qty`` minus ``qty_received`` as a
           float, both quantities first converted to the product's base
           unit (quantity × factor of the line's unit ÷ factor of the
@@ -1988,7 +1990,9 @@ class OdooClient:
         warehouse, vendor and product lookups are one ``search_read``
         each over the ids actually seen (an ``id in [...]`` domain),
         each omitted entirely when no id is seen, and the product
-        lookup asks ``default_code`` and ``uom_id``. Before the line
+        lookup asks ``default_code`` and ``uom_id``, and the purchase
+        order lookup asks ``name``, ``date_order``, ``partner_id``
+        and ``picking_type_id``. Before the line
         read, :meth:`_fields_get` asks ``purchase.order.line`` for its
         field names (once per model, for Odoo 18, 19 and 20) and the
         line read asks for the unit field the answer names, with each
@@ -2032,16 +2036,21 @@ class OdooClient:
                 order_ids.add(order_id)
 
         order_date: dict[int, str | None] = {}
+        order_name: dict[int, str | None] = {}
         order_partner: dict[int, int | None] = {}
         order_picking_type: dict[int, int | None] = {}
         if order_ids:
             for record in self.search_read(
                 "purchase.order",
                 [["id", "in", sorted(order_ids)]],
-                ["date_order", "partner_id", "picking_type_id"],
+                ["name", "date_order", "partner_id", "picking_type_id"],
             ):
                 record_id = _ref_id(record.get("id"))
                 if record_id is not None:
+                    name = record.get("name")
+                    order_name[record_id] = (
+                        name if isinstance(name, str) and name else None
+                    )
                     order_date[record_id] = _date_part(record.get("date_order"))
                     order_partner[record_id] = _ref_id(record.get("partner_id"))
                     order_picking_type[record_id] = _ref_id(
@@ -2150,6 +2159,7 @@ class OdooClient:
                     "site_code": site_code,
                     "supplier_code": partner_code.get(order_partner.get(order_id)),
                     "order_type": "purchase",
+                    "order_nbr": order_name.get(order_id),
                     "open_units": open_units,
                     "promised_on": _date_part(line.get("date_planned")),
                     "ordered_on": order_date.get(order_id),

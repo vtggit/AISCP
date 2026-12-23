@@ -20,6 +20,7 @@ class OpenPurchaseLineUpsert(BaseModel):
     site_code: str
     supplier_code: str | None = None
     order_type: str
+    order_nbr: str | None = None
     open_units: float
     promised_on: date | None = None
     ordered_on: date | None = None

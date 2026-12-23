@@ -14,9 +14,14 @@ router = APIRouter(prefix="/api/expedite", tags=["expedite"])
 class ExpediteLine(BaseModel):
     """One open purchase line to expedite.
 
-    ``order_type``, ``order_nbr`` and ``line_nbr`` come from the line's
-    business key ``OrderType:OrderNbr:LineNbr`` (null when the key is
-    too short to carry them). ``open_value`` is null without an
+    A line stored with an ``order_nbr`` answers its own stored
+    ``order_type`` and ``order_nbr``, with ``line_nbr`` the last
+    part of its business key. Every other line — one with no
+    stored ``order_nbr``, including a row stored before the column
+    existed or an order with no name — answers ``order_type``,
+    ``order_nbr`` and ``line_nbr`` from its business key
+    ``OrderType:OrderNbr:LineNbr`` (null when the key is too short
+    to carry them). ``open_value`` is null without an
     item-site unit cost, ``days_late`` is null when the line is not
     late, and ``d``, ``days_of_cover`` and ``projected_stockout_on``
     are null when the item-site has no "ok" recommendation with daily

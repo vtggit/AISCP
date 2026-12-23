@@ -18041,7 +18041,7 @@
           "reasons"
         ],
         "title": "ExpediteLine",
-        "description": "One open purchase line to expedite.\n\n``order_type``, ``order_nbr`` and ``line_nbr`` come from the line's\nbusiness key ``OrderType:OrderNbr:LineNbr`` (null when the key is\ntoo short to carry them). ``open_value`` is null without an\nitem-site unit cost, ``days_late`` is null when the line is not\nlate, and ``d``, ``days_of_cover`` and ``projected_stockout_on``\nare null when the item-site has no \"ok\" recommendation with daily\ndemand above 0."
+        "description": "One open purchase line to expedite.\n\nA line stored with an ``order_nbr`` answers its own stored\n``order_type`` and ``order_nbr``, with ``line_nbr`` the last\npart of its business key. Every other line \u2014 one with no\nstored ``order_nbr``, including a row stored before the column\nexisted or an order with no name \u2014 answers ``order_type``,\n``order_nbr`` and ``line_nbr`` from its business key\n``OrderType:OrderNbr:LineNbr`` (null when the key is too short\nto carry them). ``open_value`` is null without an\nitem-site unit cost, ``days_late`` is null when the line is not\nlate, and ``d``, ``days_of_cover`` and ``projected_stockout_on``\nare null when the item-site has no \"ok\" recommendation with daily\ndemand above 0."
       },
       "ExpediteResponse": {
         "properties": {

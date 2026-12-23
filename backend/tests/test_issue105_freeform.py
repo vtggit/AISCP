@@ -30,6 +30,7 @@ EXPECTED_KEYS = {
     "site_code",
     "supplier_code",
     "order_type",
+    "order_nbr",
     "open_units",
     "promised_on",
     "ordered_on",

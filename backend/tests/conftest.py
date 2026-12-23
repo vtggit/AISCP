@@ -9,11 +9,16 @@ separate process with its own session and its own database, ``<name>_<worker>`` 
 example ``aierp_test_db_gw0``), so one worker's cleanup never empties another's tables.
 Without xdist the database name is unchanged.
 
+``monkeypatch`` is pytest's own with one change to its undo, so that a method replaced on
+one of the modules' shared objects comes back through the object's class (see
+``_ObjectSafeMonkeyPatch`` below).
+
 Named for AIERP deliberately: AIDW's conftest was copied from AICRM at its bootstrap and
 still declares "AICRM" with an aicrm_test_db — harmless but confusing drift that stops
 here.
 """
 
+import inspect
 import os
 import sys
 from collections.abc import Generator
@@ -190,3 +195,55 @@ def admin_headers(admin_token):
 def user_headers(user_token):
     """Authorization headers for a non-admin user."""
     return {"Authorization": f"Bearer {user_token}"}
+
+
+# ---------------------------------------------------------------------------
+# monkeypatch whose undo leaves nothing on an object
+# ---------------------------------------------------------------------------
+
+
+class _ObjectSafeMonkeyPatch(pytest.MonkeyPatch):
+    """pytest's MonkeyPatch, whose undo also takes back what it put on an object.
+
+    The modules keep shared repository objects (``_on_hand_repo =
+    OnHandPostgresRepository()``), and tests replace their reads either on the object or
+    on the class. pytest undoes a replacement on the object with ``setattr(object, name,
+    <the method as it was read>)``: the object keeps that bound method in its own
+    ``__dict__``, where it hides every later replacement on the class, so a later test
+    that replaces ``OnHandPostgresRepository.list_rows`` reads the real table through the
+    shared object instead. #2172's first build stopped on exactly that: three earlier
+    proofs failed after its proof ran, and passed alone.
+
+    This undo drops such an entry (the object's own class function, bound to the object,
+    under the same name) once pytest has put it back, so the lookup goes through the class
+    again. An attribute the object itself held is put back as before.
+    """
+
+    def undo(self) -> None:
+        put_back = [
+            (target, name)
+            for target, name, old in getattr(self, "_setattr", ())
+            if inspect.ismethod(old)
+            and old.__self__ is target
+            and not isinstance(target, type)
+        ]
+        super().undo()
+        for target, name in put_back:
+            own = getattr(target, "__dict__", None)
+            if not isinstance(own, dict):
+                continue
+            value = own.get(name)
+            if (
+                inspect.ismethod(value)
+                and value.__self__ is target
+                and value.__func__ is getattr(type(target), name, None)
+            ):
+                del own[name]
+
+
+@pytest.fixture()
+def monkeypatch() -> Generator[pytest.MonkeyPatch, None, None]:
+    """pytest's monkeypatch, with the undo of ``_ObjectSafeMonkeyPatch``."""
+    patcher = _ObjectSafeMonkeyPatch()
+    yield patcher
+    patcher.undo()

@@ -72,6 +72,7 @@ non-stock items, and rows missing a required field are skipped and counted
 by reason instead of raising.
 """
 
+import logging
 import math
 from collections import Counter
 from datetime import UTC, date, datetime
@@ -118,6 +119,8 @@ __all__ = [
 ]
 
 SOURCE_SYSTEM = "acumatica"
+
+logger = logging.getLogger(__name__)
 
 _ENTITY_SETS = (
     "InventoryItem",
@@ -440,12 +443,16 @@ def _map_lead_time_observations(receipt_rows, po_line_rows, inventory_rows):
         if site_code is None:
             skips["missing_site"] += 1
             continue
+        supplier_code = _text(raw.get("VendorID"))
+        if supplier_code is None:
+            skips["missing_vendor"] += 1
+            continue
         rows.append(
             {
                 "business_key": _join_key(
                     raw.get("ReceiptType"), raw.get("ReceiptNbr"), raw.get("LineNbr")
                 ),
-                "supplier_code": _text(raw.get("VendorID")),
+                "supplier_code": supplier_code,
                 "item_code": item_code,
                 "site_code": site_code,
                 "ordered_on": ordered_on,
@@ -1012,6 +1019,17 @@ def run_sync(
         **dict(skipped),
         "open_purchase_lines": dict(open_po_skips),
     }
+    skipped_total = sum(
+        count
+        for count in (*skipped.values(), *open_po_skips.values())
+        if isinstance(count, int)
+    )
+    if skipped_total:
+        logger.warning(
+            "acumatica sync skipped %d record(s): %s",
+            skipped_total,
+            result["skipped"],
+        )
     if item_names_held > 0:
         result["item_names_held"] = item_names_held
     if clash_count > 0:

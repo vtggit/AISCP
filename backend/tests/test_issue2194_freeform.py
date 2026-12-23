@@ -9,8 +9,8 @@ a pair in another warehouse gain item-sites with zero on hand, a
 non-storable item gains none, a pair another ERP holds keeps its
 figures, a second sync refreshes a sold-out item and zeroes a
 scrapped one while an archived item keeps its first-sync stock, a
-refused sold-out read changes nothing, and stock arriving between
-the first two reads counts.
+refused sold-out read changes nothing, stock arriving between the
+first two reads counts, and a read without pairs asks Odoo nothing.
 """
 
 import json
@@ -196,7 +196,8 @@ def _records_for(today: date):
         (11, 101, 201),
         (13, 102, 202),
         (16, 101, 201),
-        (17, 101, 201),
+        # SCRAP-1 (17) sells nothing: once its stock is scrapped, only
+        # its stored item-site names it.
         (18, 101, 201),
     ):
         for offset in range(13, -1, -1):
@@ -420,6 +421,7 @@ class _Server:
         self.records = _records_for(today)
         self.refuse_code_reads = False
         self.arrival_pending = False
+        self.calls = []
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self))
@@ -482,6 +484,7 @@ class _Server:
             return self._ok(body, 9)
         assert service == "object" and method == "execute_kw"
         model = args[3]
+        self.calls.append((model, args[4]))
         if args[4] == "fields_get":
             return self._ok(
                 body,
@@ -754,6 +757,17 @@ def test_issue2194_freeform(client, monkeypatch):
     assert hand[("STOCK-1", "WH-1")]["quantity_on_hand"] == 10.0
     assert hand[("SCRAP-1", "WH-1")]["quantity_on_hand"] == 8.0
     assert hand[("ARCHIVED-1", "WH-1")]["quantity_on_hand"] == 7.0
+    # Exactly the pairs Odoo has: no item lands in a warehouse it was
+    # not named for.
+    assert {pair for pair, row in sites.items() if row["source_system"] == "odoo"} == {
+        ("STOCK-1", "WH-1"),
+        ("SCRAP-1", "WH-1"),
+        ("ARCHIVED-1", "WH-1"),
+        ("SOLDOUT-1", "WH-1"),
+        ("PURCHASE-ONLY-1", "WH-1"),
+        ("WH2-1", "WH-2"),
+        ("SALES-ONLY-1", "WH-1"),
+    }
 
     # Second sync: STOCK-1 sells out with a new cost and reorder
     # rule, SCRAP-1 is scrapped, and ARCHIVED-1 is archived.
@@ -837,3 +851,10 @@ def test_issue2194_freeform(client, monkeypatch):
         _run_sync(monkeypatch, server, _as_of(today + timedelta(days=5)))
     assert _item_sites(client) == before_sites
     assert _on_hand(client) == before_hand
+    server.records["stock.warehouse"].remove(duplicate_warehouse)
+
+    # Without a pair there is no request, and the answer is [].
+    calls_before = len(server.calls)
+    with OdooClient(client=server.client()) as odoo:
+        assert odoo.read_sold_out_item_sites(set()) == []
+    assert server.calls[calls_before:] == []

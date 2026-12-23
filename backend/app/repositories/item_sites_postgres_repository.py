@@ -189,6 +189,20 @@ class ItemSitePostgresRepository:
                 for row in cur.fetchall()
             }
 
+    def pairs_of(self, source_system: str) -> set[tuple[str, str]]:
+        """The ``(item_code, site_code)`` pairs stored for ``source_system``.
+
+        One read of ``item_sites`` filtered to the source system, with
+        no writes.
+        """
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT item_code, site_code FROM item_sites "
+                "WHERE source_system = %s",
+                (source_system,),
+            )
+            return {(row["item_code"], row["site_code"]) for row in cur.fetchall()}
+
     def list_rows(self, limit: int, offset: int, **filters) -> list[dict]:
         """Rows ordered by (item_code, site_code) with optional key filters."""
         clauses: list[str] = []

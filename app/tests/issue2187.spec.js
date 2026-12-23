@@ -9,7 +9,10 @@
 //   * the Work queue and Demand lists keep their detail pane
 //     beside them, dropping one column the detail shows;
 //   * the Across ERPs sides stack to 1040px and stand beside each
-//     other above it, their states in the page font, and the
+//     other above it, their states in the page font, each on one
+//     line when its text fits its cell and on more when it does
+//     not (how wide text is drawn depends on the font, and GitHub's
+//     runners draw another than other machines), and the
 //     Exceptions signals keep their words whole.
 //
 // Every /api/* call is mocked with one catch-all page.route
@@ -769,17 +772,54 @@ function acrossProbe(expected) {
     if (firstStates.length !== 2 || secondStates.length !== 1) {
       problems.push('the sides carry ' + firstStates.length + ' and ' + secondStates.length + ' states');
     } else {
-      const tight = expected.width === 1041 || expected.width === 1280;
-      firstStates.forEach((state, index) => {
+      // How many lines a state takes depends on the font the page is
+      // drawn in, and the table gives a column more room as the text in
+      // the others gets narrower. So each state is held to its own cell:
+      // one line when its text fits there, more than one when it does
+      // not, and never cut. What the rules give is checked as such: from
+      // 1041px on a state may take a second line (white-space: normal)
+      // and the cells have 1.5 times --space-1 (6px) at their sides, and
+      // at 1279px, where a side has room, a state's column is 9rem wide.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const oneLine = (el) => {
+        const copy = document.createElement('span');
+        copy.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;';
+        copy.textContent = el.textContent;
+        el.appendChild(copy);
+        const width = copy.getBoundingClientRect().width;
+        copy.remove();
+        return width;
+      };
+      const at = ' at ' + expected.width + 'px';
+      const named = firstStates.map((state, index) => ['first side state ' + index, state]);
+      named.push(['the other side state', secondStates[0]]);
+      named.forEach(([name, state]) => {
+        const style = getComputedStyle(state);
+        const room = state.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const text = oneLine(state);
         const lines = lineCount(state);
-        if (tight && lines <= 1) problems.push('first side state ' + index + ' takes one line at ' + expected.width + 'px');
-        if (!tight && lines !== 1) problems.push('first side state ' + index + ' takes ' + lines + ' lines at ' + expected.width + 'px');
+        if (state.scrollWidth > state.clientWidth + 0.5) problems.push(name + ' is cut' + at);
+        if (text <= room - 1 && lines !== 1) problems.push(name + ' fits but takes ' + lines + ' lines' + at);
+        if (text > room + 1 && lines <= 1) problems.push(name + ' does not fit but takes one line' + at);
+        if (expected.width >= 1041 && style.whiteSpace !== 'normal') {
+          problems.push(name + ' keeps white-space: ' + style.whiteSpace + at);
+        }
+        if (expected.width === 1279 && Math.abs(rectOf(state).width - 9 * rem) > 1) {
+          problems.push(name + ' is ' + rectOf(state).width + 'px wide' + at + ', not 9rem');
+        }
       });
+      if (expected.width >= 1041) {
+        const cells = Array.from(active.querySelectorAll('.across-table th, .across-table td'));
+        const loose = cells.filter((cell) => {
+          const style = getComputedStyle(cell);
+          return style.paddingLeft !== '6px' || style.paddingRight !== '6px';
+        });
+        if (loose.length) problems.push(loose.length + ' of ' + cells.length + ' cells have other sides than 6px' + at);
+      }
       const other = secondStates[0];
       if ((other.textContent || '').trim() !== 'Excess 12,040 units') {
         problems.push('the other side state reads ' + JSON.stringify(other.textContent));
       }
-      if (lineCount(other) !== 1) problems.push('the other side state takes ' + lineCount(other) + ' lines at ' + expected.width + 'px');
     }
     return { ready: true, problems };
   } catch (error) {
@@ -789,16 +829,20 @@ function acrossProbe(expected) {
 
 async function pollProbe(page, probe, arg) {
   let report = null;
-  await expect
-    .poll(
-      async () => {
-        report = await page.evaluate(probe, arg);
-        return !!report && report.ready && report.problems.length === 0;
-      },
-      { timeout: 10000, intervals: [100] },
-    )
-    .toBe(true);
-  expect(report.problems).toEqual([]);
+  const holds = async () => {
+    report = await page.evaluate(probe, arg);
+    return !!report && report.ready && report.problems.length === 0;
+  };
+  try {
+    await expect.poll(holds, { timeout: 10000, intervals: [100] }).toBe(true);
+  } catch (error) {
+    // Say why the check never held: its last list of problems, and
+    // the size it was measured at.
+    const where = probe.name + ' at ' + page.viewportSize().width + 'px';
+    expect(report, where + ' found nothing to measure').not.toBeNull();
+    expect(report.problems, where).toEqual([]);
+    throw error;
+  }
   return report;
 }
 

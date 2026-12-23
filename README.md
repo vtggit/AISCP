@@ -605,9 +605,7 @@ another (`backend/app/sync/clashes.py`).
 - **Odoo.** A direct connector reads item-sites with their reorder rules, on hand, demand,
   receipts and open purchase and sales lines, and, where Odoo allows it, supplier terms,
   product names and company currencies (`backend/app/feed/odoo_client.py`,
-  `backend/app/sync/odoo.py`). The sync reads Odoo 18, 19 and 20, and a draft purchase order
-  can be created on each of them. Draft purchase orders can also be created in batches, one
-  per site and supplier, with a read-only preview.
+  `backend/app/sync/odoo.py`). The sync also reconciles sold-out pairs — those stored or named by a demand, receipt, purchase or sales row but with no stock record — by reading them back from Odoo and storing them with zero on hand. The sync reads Odoo 18, 19 and 20, and a draft purchase order can be created on each of them.
 - **Acumatica, directly.** Releases, release tracking, transfer orders and their status, the
   parameter write-back and the ledger currencies talk to Acumatica's own entity and OData
   APIs (`backend/app/feed/acumatica_client.py`, `backend/app/sync/currencies.py`).

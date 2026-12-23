@@ -43,10 +43,10 @@ from app.repositories.erp_code_clashes_postgres_repository import (
     ErpCodeClashPostgresRepository,
 )
 
-__all__ = ["apply_clash_guard", "apply_item_name_guard"]
+__all__ = ["apply_clash_guard", "apply_item_name_guard", "row_pairs"]
 
 
-def _pairs(row_lists) -> list[tuple[str, str]]:
+def row_pairs(row_lists) -> list[tuple[str, str]]:
     """The distinct non-null (item_code, site_code) pairs of the rows.
 
     A row with a null (or missing) ``item_code`` or ``site_code``
@@ -92,7 +92,7 @@ def apply_clash_guard(
         return 0
     if clashes_repo is None:
         clashes_repo = ErpCodeClashPostgresRepository()
-    held = held_by_others(source_system, _pairs(row_lists))
+    held = held_by_others(source_system, row_pairs(row_lists))
     if held:
         for rows in row_lists:
             rows[:] = [

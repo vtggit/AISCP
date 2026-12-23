@@ -727,7 +727,7 @@ def test_issue2190_freeform(monkeypatch):
                     continue
                 if model == "stock.move" and call["domain"] == [
                     ["state", "=", "done"],
-                    ["location_dest_id.usage", "=", "customer"],
+                    ["location_dest_id.usage", "in", ["customer", "production"]],
                 ]:
                     return index
                 if model == "purchase.order.line" and call["domain"] == [

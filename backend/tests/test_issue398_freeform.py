@@ -21,7 +21,8 @@ search_read is answered by this test. It checks:
     one with a zero or non-numeric quantity, one with an unparseable or
     missing date, and one with no id, all skipped with no error;
   * the domain sent to stock.move requiring state = done and a customer
-    destination, the product_id/location_id/quantity/date fields, and
+    or production destination, the
+    product_id/location_id/location_dest_id/quantity/date fields, and
     the product/location/warehouse reads each issued once over the ids
     seen (an id in [...] domain), not once per move;
   * search_read accepting an order parameter and forwarding it verbatim
@@ -311,20 +312,30 @@ def test_issue398_freeform(monkeypatch):
         ]
     assert len({row["business_key"] for row in rows}) == len(rows)
 
-    # 4. The stock.move read requires state = done and a customer
-    #    destination, reads exactly the four fields, and is issued with
-    #    order='id asc' for stable offset paging.
+    # 4. The stock.move read requires state = done and a customer or
+    #    production destination, reads exactly the five fields, and
+    #    is issued with order='id asc' for stable offset paging.
     move_info = server.models["stock.move"]
     assert move_info["calls"] == 1
     assert move_info["domains"] == [
-        [["state", "=", "done"], ["location_dest_id.usage", "=", "customer"]]
+        [
+            ["state", "=", "done"],
+            ["location_dest_id.usage", "in", ["customer", "production"]],
+        ]
     ]
     assert move_info["fields"] == [
-        ["product_id", "location_id", "quantity", "date", "uom_id"]
+        ["product_id", "location_id", "location_dest_id", "quantity", "date", "uom_id"]
     ]
     assert move_info["kwargs"] == [
         {
-            "fields": ["product_id", "location_id", "quantity", "date", "uom_id"],
+            "fields": [
+                "product_id",
+                "location_id",
+                "location_dest_id",
+                "quantity",
+                "date",
+                "uom_id",
+            ],
             "offset": 0,
             "order": "id asc",
         }

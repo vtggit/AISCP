@@ -943,6 +943,28 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* 901-1040 px: the Class column drops too, as the detail pane        */
+/* names the class of the chosen row.                                 */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 901px) and (max-width: 1040px) {
+  .d-row-head,
+  .d-row {
+    grid-template-columns:
+      minmax(6.5rem, 1.6fr)
+      minmax(2.5rem, 0.7fr)
+      6.5rem
+      4.5rem
+      4.5rem;
+  }
+
+  .d-class,
+  .d-h-class {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Narrow: the list and detail panes stack to one column               */
 /* ------------------------------------------------------------------ */
 

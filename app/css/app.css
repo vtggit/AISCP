@@ -503,6 +503,75 @@ input {
 }
 
 /* ------------------------------------------------------------------ */
+/* Top bar: from 901px to 1279px the sidebar runs across the top.     */
+/* The shell keeps its viewport height and never scrolls, so the     */
+/* main area fills the rest of the window; the list and detail       */
+/* panes stay side by side below it.                                 */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 901px) and (max-width: 1279px) {
+  #app {
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .brand {
+    flex: none;
+    padding: 0;
+  }
+
+  .nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    gap: var(--space-2);
+    overflow: visible;
+  }
+
+  .nav-group {
+    display: contents;
+  }
+
+  .nav-group-label {
+    display: none;
+  }
+
+  .nav-btn {
+    flex: none;
+    width: auto;
+    padding: var(--space-2) var(--space-3);
+    white-space: nowrap;
+  }
+
+  .sidebar-foot {
+    margin-top: 0;
+    margin-left: auto;
+    padding-top: 0;
+    border-top: none;
+    flex: 0 0 auto;
+    max-width: 15rem;
+  }
+
+  .main-header {
+    padding: var(--space-4) var(--space-7) var(--space-4);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Overview (the manager's page)                                       */
 /* ------------------------------------------------------------------ */
 
@@ -2086,6 +2155,23 @@ input {
 
   .q-figures {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 901-1040px: the list keeps the detail beside it, dropping only     */
+/* the figure column, which the detail pane shows.                    */
+/* ------------------------------------------------------------------ */
+
+@media (min-width: 901px) and (max-width: 1040px) {
+  .q-row-head,
+  .q-row {
+    grid-template-columns: 2.25rem minmax(0, 1fr) 6.5rem 6.75rem;
+  }
+
+  .q-figure,
+  .q-h-figure {
+    display: none;
   }
 }
 

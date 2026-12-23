@@ -171,6 +171,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The signal's words stay whole: a long detail may push the
+   columns, but a word breaks only when it cannot fit at all. */
+#exceptions-root .ex-table .ex-signal {
+  overflow-wrap: break-word;
+}
+
 /* The severity badge: the DDMRP zone tokens for the two severities,
    the neutral tokens for anything the API has not named. */
 .ex-sev {

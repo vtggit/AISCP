@@ -307,7 +307,7 @@ class SupplyPlanSummaryResponse(BaseModel):
     same builder's call.  ``transfers_in_flight`` is the number of
     the rows ``TransferReleasePostgresRepository.list_in_flight``
     returns whose ``erp_status`` is null or none of "Released",
-    "Completed" and "Canceled" — the rows still awaiting the ERP's
+    "Completed", "Canceled" or "Missing" — the rows still awaiting the ERP's
     release — and ``transfers_awaiting_release`` how many of those
     are at least the ``exceptions.release_approval_days`` system
     setting (default 3) old by ``updated_at``, the exact cutoff

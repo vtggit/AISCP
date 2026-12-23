@@ -197,7 +197,7 @@ the same builders ``GET /api/supply-plan`` and
 resolved as-of, never null.  ``transfers_in_flight`` is the number
 of the rows ``TransferReleasePostgresRepository.list_in_flight``
 returns whose ``erp_status`` is null or none of "Released",
-"Completed" and "Canceled", and ``transfers_awaiting_release`` how
+"Completed", "Canceled" or "Missing", and ``transfers_awaiting_release`` how
 many of those are at least the
 ``exceptions.release_approval_days`` system setting (default 3)
 old by ``updated_at`` (a missing or out-of-range stored value
@@ -272,7 +272,6 @@ from app.feed.acumatica_client import (
 )
 from app.inbox.execution import (
     RELEASE_APPROVAL_DAYS_KEY,
-    TRANSFER_RELEASED_ERP_STATUSES,
     transfer_awaiting_rows,
 )
 from app.numeric import finite_number as _number  # noqa: F401
@@ -299,6 +298,7 @@ from app.repositories.suppliers_postgres_repository import (
     SupplierPostgresRepository,
 )
 from app.repositories.transfer_releases_postgres_repository import (
+    TRANSFER_RELEASED_ERP_STATUSES,
     TransferReleasePostgresRepository,
     acquire_transfer_release_lock,
     release_transfer_release_lock,
@@ -1038,7 +1038,9 @@ def supply_plan_summary() -> SupplyPlanSummaryResponse:
     once per request.  ``transfers_in_flight`` counts the rows
     ``TransferReleasePostgresRepository.list_in_flight`` returns
     whose ``erp_status`` is null or none of "Released", "Completed"
-    and "Canceled", and ``transfers_awaiting_release`` how many of
+    , "Canceled" or "Missing", and
+    ``transfers_awaiting_release`` how
+    many of
     those are at least the
     ``exceptions.release_approval_days`` system setting (default 3)
     old by ``updated_at`` — a missing or out-of-range stored value

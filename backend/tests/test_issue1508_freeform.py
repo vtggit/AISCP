@@ -27,8 +27,9 @@ Proved here, against the test database migrated to head:
   * the first run: the fake answers only A, status "Open" with two
     lines — one call asks for A and B, A's row holds that status,
     those lines and a check time no earlier than the run's start,
-    every other row is unchanged, and the answer is
-    ``{"checked": 2, "updated": 1}``;
+    B's row is stored ``Missing`` with no lines and a check time
+    no earlier than the run's start, every other row is unchanged,
+    and the answer is ``{"checked": 2, "updated": 2}``;
   * the second run: the fake answers A with one line and B with
     status "Canceled" — one call asks for A and B, both rows hold
     their answers, and the answer is ``{"checked": 2, "updated": 2}``;
@@ -218,14 +219,19 @@ def test_issue1508_freeform(monkeypatch, client) -> None:
         run_start = datetime.now(UTC)
         read_calls.clear()
         result = refresh_plan_release_readbacks()
-        assert result == {"checked": 2, "updated": 1}
+        assert result == {"checked": 2, "updated": 2}
         assert read_calls == [[NBR_A, NBR_B]]  # one call, A and B, ascending
         status, erp_lines, checked_at = _erp_state(row_a)
         assert status == "Open"
         assert erp_lines == lines_two  # exactly as returned
         assert checked_at is not None  # the check time
         assert checked_at >= run_start  # no earlier than the run's start
-        for row_id in (row_b, row_c, row_d, row_e):
+        status, erp_lines, checked_at = _erp_state(row_b)
+        assert status == "Missing"
+        assert erp_lines is None  # no lines: it had none last read
+        assert checked_at is not None
+        assert checked_at >= run_start
+        for row_id in (row_c, row_d, row_e):
             assert _row_state(row_id) == before[row_id]  # unchanged
 
         # -- 2. the second run: A with one line, B Canceled -------------

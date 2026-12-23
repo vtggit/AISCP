@@ -197,8 +197,8 @@ def test_issue1794_freeform() -> None:
             assert observation["supplier_code"] == SUPPLIER
             assert observation["site_code"] is None
             assert observation["source_system"] == "test"
-            assert observation["id"] == f"id-lt-{TAG}-{ITEM}-{SUPPLIER}-{n}"
-            assert observation["business_key"] == f"lt-{TAG}-{ITEM}-{SUPPLIER}-{n}"
+            assert observation["id"] == f"id-lt-{TAG}-{ITEM}-{SUPPLIER}-any-{n}"
+            assert observation["business_key"] == f"lt-{TAG}-{ITEM}-{SUPPLIER}-any-{n}"
 
         # The on-hand row holds the quantity and the as-of given.
         (on_hand,) = _rows("SELECT * FROM on_hand WHERE id = %s", (on_hand_id,))

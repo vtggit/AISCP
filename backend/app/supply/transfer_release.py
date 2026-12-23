@@ -192,11 +192,15 @@ def refresh_transfer_release_statuses() -> dict:
     at most ``_MAX_STATUS_READ_PER_CALL`` of their distinct reference
     numbers, merging the answers.  For every number the ERP returns,
     the row's ``erp_status`` is set to the answer and its
-    ``erp_status_checked_at`` to now; a number the ERP does not return
-    is left unchanged.
+    ``erp_status_checked_at`` to now.  A number the ERP does not
+    return gets ``Missing`` in ``erp_status`` and its
+    ``erp_status_checked_at`` to now, and is asked for again next
+    time; a row already ``Released``, ``Completed`` or ``Canceled``
+    stays as it is.
 
     Returns ``{"checked", "updated"}`` — the reference numbers sent to
-    the ERP and the rows whose status was stored.  When Acumatica is
+    the ERP and the rows whose status was stored, missing ones
+    included.  When Acumatica is
     not configured it returns ``{"checked": 0, "updated": 0,
     "skipped": "not configured"}`` without raising and without
     touching a row.
@@ -221,5 +225,5 @@ def refresh_transfer_release_statuses() -> dict:
     for start in range(0, len(reference_nbrs), _MAX_STATUS_READ_PER_CALL):
         chunk = reference_nbrs[start : start + _MAX_STATUS_READ_PER_CALL]
         found.update(client.read_transfer_order_statuses(chunk))
-    updated = repo.mark_erp_statuses(found)
+    updated = repo.mark_erp_statuses(found, requested=reference_nbrs)
     return {"checked": len(reference_nbrs), "updated": updated}

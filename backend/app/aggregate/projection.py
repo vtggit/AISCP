@@ -33,7 +33,8 @@ The in-flight releases join the supply: one ``plan_releases`` read
 be in flight — the stored rows
 whose ``outcome`` is "created" or "exists", whose ``erp_status`` is
 null or none of ``FINAL_ERP_STATUSES`` (a finished or canceled
-release is not in flight) and whose ``order_nbr`` is non-null — and a
+release, or one stored ``Missing``, is not in flight) and whose
+``order_nbr`` is non-null — and a
 row is in-flight when no row of the newest ``open_purchase_lines``
 snapshot carries that order number (the ``business_key``'s second
 ``:``-separated part) — a released order the feed still carries is
@@ -57,7 +58,7 @@ The in-flight transfers join the supply: one
 ``transfer_releases`` read (through
 ``app.recommend.reorder._in_flight_transfer_units_by_key``, the
 rule's home — a transfer counts until the ERP reads it ``Released``,
-``Completed`` or ``Canceled``) totals each in-flight row's lines per
+``Completed``, ``Canceled`` or ``Missing``) totals each in-flight row's lines per
 (item_code, site): the receiving site (the row's ``to_site_code``)
 gains the row's units and the sending site (the row's
 ``from_site_code``) loses them — a site's supply can be below zero
@@ -342,11 +343,12 @@ def _days_to_come(buckets: list[tuple[int, int, str]], start: date) -> list[int]
 _IN_FLIGHT_OUTCOMES = ("created", "exists")
 
 # The erp statuses after which a release row is no longer in
-# flight: exactly the three
-# PlanReleasePostgresRepository.list_readback_order_nbrs stops
-# reading the order for, so a row carrying one contributes no
-# on-order supply.
-FINAL_ERP_STATUSES = ("Completed", "Closed", "Canceled")
+# flight: a row carrying one contributes no on-order supply.
+# ``Missing`` is one of them, though
+# PlanReleasePostgresRepository.list_readback_order_nbrs still
+# reads the order again, so an order that is back gets its
+# status again.
+FINAL_ERP_STATUSES = ("Completed", "Closed", "Canceled", "Missing")
 
 
 class _ArrayTuple(tuple):
@@ -428,7 +430,7 @@ def _in_flight_supply_lines(
 
     A row is in-flight when its ``outcome`` is "created" or "exists",
     its ``erp_status`` is null or none of ``FINAL_ERP_STATUSES`` (a
-    finished or canceled release is not in flight), its ``order_nbr``
+    finished, canceled or ``Missing`` release is not in flight), its ``order_nbr``
     is non-null and ``feed_order_numbers`` does not carry that order
     number — a released order the feed still carries is never counted
     from the release, and its feed line counts it unless the line is
@@ -491,7 +493,7 @@ def _in_flight_transfer_lines(start: date) -> list[dict]:
     One line per item-site of
     ``app.recommend.reorder._in_flight_transfer_units_by_key`` (the
     rule's home: a transfer counts until the ERP reads it
-    ``Released``, ``Completed`` or ``Canceled``), with the keys of
+    ``Released``, ``Completed``, ``Canceled`` or ``Missing``), with the keys of
     the in-flight release lines: ``item_code`` and ``site_code`` the
     item-site's, ``open_units`` its units (above zero at a receiving
     site, below zero at a sending one), ``unit_cost`` 0.0 (a move

@@ -75,7 +75,7 @@ percentage part only when the plan reports one);
   error text) — and the in-flight rows, through
   ``TransferReleasePostgresRepository.list_in_flight()`` — the
   rows whose ``erp_status`` is null or none of "Released",
-  "Completed" and "Canceled" and whose ``updated_at`` is at least
+  "Completed", "Canceled" or "Missing" and whose ``updated_at`` is at least
   the ``exceptions.release_approval_days`` system setting (default
   3) days before the current UTC time (inclusive of the exact
   cutoff) are kind "transfer_awaiting_release" (medium), the ref

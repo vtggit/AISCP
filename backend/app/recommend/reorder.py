@@ -29,8 +29,9 @@ feed picked up is counted from the feed only, never twice) plus the
 pair's in-flight transfer units, the lines of the
 ``transfer_releases`` rows that are still in flight (outcome
 ``created`` or ``exists``, a non-null ``reference_nbr``, and an
-``erp_status`` that is null or none of ``Released``, ``Completed``
-and ``Canceled``; ``TransferReleasePostgresRepository.list_in_flight``
+``erp_status`` that is null or none of ``Released``, ``Completed``,
+``Canceled`` or ``Missing``;
+``TransferReleasePostgresRepository.list_in_flight``
 read once per call, every line counted at the row's ``to_site_code``
 and deducted at its ``from_site_code`` — that stock is committed to
 leave) — (
@@ -285,6 +286,7 @@ from app.repositories.settings_postgres_repository import (
     stored_system_settings,
 )
 from app.repositories.transfer_releases_postgres_repository import (
+    TRANSFER_RELEASED_ERP_STATUSES,
     TransferReleasePostgresRepository,
 )
 from app.settings.registry import get_setting
@@ -1213,7 +1215,7 @@ def _in_flight_transfer_units_by_key() -> dict[tuple[str, str], float]:
     with no limit).
 
     A row is in flight while its ``erp_status`` is null or none of
-    ``Released``, ``Completed`` and ``Canceled`` — once the ERP reads
+    ``Released``, ``Completed``, ``Canceled`` or ``Missing`` — once the ERP reads
     the order ``Released`` the row stops counting (the on-hand sync
     then shows the moved stock, so nothing is counted twice).  Each
     of the row's lines (``item_code``, ``quantity``) adds its
@@ -1224,7 +1226,7 @@ def _in_flight_transfer_units_by_key() -> dict[tuple[str, str], float]:
     quantity contributes nothing (never a 500)."""
     totals: dict[tuple[str, str], float] = {}
     for row in _transfer_release_repo.list_in_flight():
-        if row.get("erp_status") in ("Released", "Completed", "Canceled"):
+        if row.get("erp_status") in TRANSFER_RELEASED_ERP_STATUSES:
             continue
         from_site = row.get("from_site_code")
         to_site = row.get("to_site_code")

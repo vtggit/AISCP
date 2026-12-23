@@ -245,8 +245,8 @@ def insert_lead_times(
             "ordered_on, received_on, source_system) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (
-                f"id-lt-{tag}-{item_code}-{supplier_code}-{n}",
-                f"lt-{tag}-{item_code}-{supplier_code}-{n}",
+                f"id-lt-{tag}-{item_code}-{supplier_code}-{site_code or 'any'}-{n}",
+                f"lt-{tag}-{item_code}-{supplier_code}-{site_code or 'any'}-{n}",
                 supplier_code,
                 item_code,
                 site_code,
@@ -375,6 +375,7 @@ def insert_plan_release(
     erp_lines: list[dict] | None = None,
     erp_checked_at: datetime | str | None = None,
     created_at: datetime | str | None = None,
+    updated_at: datetime | str | None = None,
     value: float | None = None,
     actor: str = "test",
 ) -> None:
@@ -388,6 +389,8 @@ def insert_plan_release(
     ``erp_checked_at`` the instant that readback was stored, null
     until then; ``created_at`` the instant the release row was
     written, left to the column's now() default without one.
+    ``updated_at`` the instant the row was last updated, likewise
+    left to the default without one.
     ``value`` is the sum of the lines' stored values when None.
     """
     if value is None:
@@ -432,6 +435,9 @@ def insert_plan_release(
     if created_at is not None:
         columns.append("created_at")
         values.append(created_at)
+    if updated_at is not None:
+        columns.append("updated_at")
+        values.append(updated_at)
     cur.execute(
         "INSERT INTO plan_releases (" + ", ".join(columns) + ") "
         "VALUES (" + ", ".join(["%s"] * len(columns)) + ")",
@@ -449,6 +455,9 @@ def insert_transfer_release(
     reference_nbr: str | None = None,
     outcome: str = "created",
     erp_status: str | None = None,
+    erp_status_checked_at: datetime | str | None = None,
+    created_at: datetime | str | None = None,
+    updated_at: datetime | str | None = None,
     actor: str = "test",
     actor_name: str | None = None,
 ) -> None:
@@ -456,25 +465,49 @@ def insert_transfer_release(
 
     ``reference_nbr`` is null without one and ``erp_status`` until the
     ERP reads the order back: the read the row answers to decides
-    which rows it takes from the table.
+    which rows it takes from the table.  ``erp_status_checked_at``
+    the instant that readback was stored, null until then;
+    ``created_at`` and ``updated_at`` the instants the row was
+    written and last updated, each left to the column's now()
+    default without one.
     """
+    columns = [
+        "origin",
+        "from_site_code",
+        "to_site_code",
+        "reference_nbr",
+        "outcome",
+        "line_count",
+        "lines",
+        "actor",
+        "actor_name",
+        "erp_status",
+    ]
+    values = [
+        origin,
+        from_site_code,
+        to_site_code,
+        reference_nbr,
+        outcome,
+        len(lines),
+        json.dumps(lines),
+        actor,
+        actor_name,
+        erp_status,
+    ]
+    if erp_status_checked_at is not None:
+        columns.append("erp_status_checked_at")
+        values.append(erp_status_checked_at)
+    if created_at is not None:
+        columns.append("created_at")
+        values.append(created_at)
+    if updated_at is not None:
+        columns.append("updated_at")
+        values.append(updated_at)
     cur.execute(
-        "INSERT INTO transfer_releases (origin, from_site_code, "
-        "to_site_code, reference_nbr, outcome, line_count, lines, "
-        "actor, actor_name, erp_status) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            origin,
-            from_site_code,
-            to_site_code,
-            reference_nbr,
-            outcome,
-            len(lines),
-            json.dumps(lines),
-            actor,
-            actor_name,
-            erp_status,
-        ),
+        "INSERT INTO transfer_releases (" + ", ".join(columns) + ") "
+        "VALUES (" + ", ".join(["%s"] * len(columns)) + ")",
+        values,
     )
 
 

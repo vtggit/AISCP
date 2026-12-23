@@ -54,6 +54,7 @@ def test_issue1786_freeform(monkeypatch) -> None:
         "Released",
         "Completed",
         "Canceled",
+        "Missing",
     )
     assert sop.SOP_SIGNOFF_DAY_KEY == "exceptions.sop_signoff_day"
 

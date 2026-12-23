@@ -20,6 +20,7 @@ keeping the lock's connection open and passing it back to
 """
 
 import json
+from collections.abc import Iterable
 from datetime import datetime
 
 import psycopg2
@@ -29,6 +30,23 @@ from app.db.connection import get_connection, get_cursor
 
 # The fixed advisory-lock key the transfer release confirm serializes on.
 TRANSFER_RELEASE_LOCK_KEY = 539
+
+# The erp_status stored when a successful read leaves out a
+# reference number that was asked for: the transfer order is no
+# longer in Acumatica.  A row carrying it is still asked for on
+# the next read, so an order that returns gets its status again.
+MISSING_ERP_STATUS = "Missing"
+
+# The erp statuses after which a transfer release row stops
+# counting as in flight: once the ERP reads the order in one of
+# these, the on-hand sync shows the moved stock, so the row stops
+# counting and stops awaiting release.
+TRANSFER_RELEASED_ERP_STATUSES = (
+    "Released",
+    "Completed",
+    "Canceled",
+    MISSING_ERP_STATUS,
+)
 
 # How long (in milliseconds) a confirm waits for the transfer release
 # lock before the route refuses it with a 409.
@@ -225,6 +243,8 @@ class TransferReleasePostgresRepository:
         is null or neither ``Released`` nor ``Canceled`` — the rows
         whose order may have moved on in Acumatica since it was last
         checked (a released or canceled order needs no more reads).
+        A row stored ``Missing`` is named again, so an order that
+        is back in the ERP gets its status again.
         Distinct, in reference-number order.
         """
         with get_cursor() as cur:
@@ -238,26 +258,55 @@ class TransferReleasePostgresRepository:
             )
             return [row["reference_nbr"] for row in cur.fetchall()]
 
-    def mark_erp_statuses(self, statuses: dict[str, str]) -> int:
+    def mark_erp_statuses(
+        self, statuses: dict[str, str], requested: Iterable[str] | None = None
+    ) -> int:
         """Store the read-back statuses; the number of rows updated.
 
         For every reference number in ``statuses`` (an empty mapping
         updates nothing) sets ``erp_status`` to its read-back status
         and ``erp_status_checked_at`` to now on every row carrying
         that reference number.  One transaction, committed together.
+
+        When ``requested`` is given — the reference numbers the read
+        asked for — every requested number the answer leaves out
+        gets ``MISSING_ERP_STATUS`` and ``erp_status_checked_at``
+        now on every row carrying it; a row already in
+        ``TRANSFER_RELEASED_ERP_STATUSES`` stays as it is, and a
+        number outside ``requested`` is never marked.  The missing
+        numbers are stored in the same transaction as the found
+        ones.  Without ``requested`` no number is marked.
         """
-        if not statuses:
+        missing = (
+            sorted(set(requested) - set(statuses)) if requested is not None else []
+        )
+        if not statuses and not missing:
             return 0
         conn = get_connection()
         try:
             updated = 0
             with conn.cursor() as cur:
-                for reference_nbr, status in statuses.items():
+                for reference_nbr in sorted(statuses):
+                    status = statuses[reference_nbr]
                     cur.execute(
                         "UPDATE transfer_releases SET erp_status = %s, "
                         "erp_status_checked_at = now() "
                         "WHERE reference_nbr = %s",
                         (status, reference_nbr),
+                    )
+                    updated += cur.rowcount
+                for reference_nbr in missing:
+                    cur.execute(
+                        "UPDATE transfer_releases SET erp_status = %s, "
+                        "erp_status_checked_at = now() "
+                        "WHERE reference_nbr = %s "
+                        "AND (erp_status IS NULL "
+                        "OR erp_status NOT IN %s)",
+                        (
+                            MISSING_ERP_STATUS,
+                            reference_nbr,
+                            tuple(TRANSFER_RELEASED_ERP_STATUSES),
+                        ),
                     )
                     updated += cur.rowcount
             conn.commit()
@@ -276,8 +325,9 @@ class TransferReleasePostgresRepository:
         stored line snapshot to a transfer order written to Acumatica
         — in id order, in one SELECT with no limit.  The caller decides
         which of the rows are still in flight (an ``erp_status`` of
-        ``Released``, ``Completed`` or ``Canceled`` stops the row
-        counting, the on-hand sync then showing the moved stock) and
+        ``Released``, ``Completed``, ``Canceled`` or ``Missing``
+        stops the row counting, the on-hand sync then showing the
+        moved stock) and
         how their lines count; ``list_newest`` keeps its 50-row audit
         default and is not used for this.  Every column of the row
         comes back (``created_at`` and ``updated_at`` as ISO-8601

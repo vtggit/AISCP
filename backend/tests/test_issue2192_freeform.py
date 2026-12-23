@@ -18,12 +18,12 @@ Proved here:
   * a server whose purchase lines have none of the three unit names,
     and one that refuses the question, raise ``OdooError`` naming
     ``purchase.order.line`` and create nothing.
-  * a ``factor_inv`` answer (Odoo 18) is inverted before a
-    quantity is converted: two dozens of a product kept in pieces
-    read as 24 pieces, and 24 pieces of a product kept in dozens
-    read as 2 dozens.
-  * a ``factor_inv`` answer at or above 1 is kept as read, so a
-    dozen answered as 12 converts the same two ways.
+  * Odoo 18's ``factor_inv`` ("Bigger Ratio": how many reference
+    units one unit is) is used as read: two dozens of a product
+    kept in pieces read as 24 pieces, and 24 pieces of a product
+    kept in dozens read as 2 dozens, both when the piece is the
+    reference unit (a dozen answers 12) and when a pack of four is
+    (a piece answers 0.25, below 1, and a dozen 3).
 """
 
 import json
@@ -82,10 +82,15 @@ _PURCHASE_LINE_UNIT_FIELDS = {
 }
 _EXPECTED_UNIT_FIELD = {18: "product_uom", 19: "product_uom_id", 20: "uom_id"}
 _UNIT_FIELDS = ("uom_id", "product_uom_id", "product_uom")
-_FACTOR_FIELD = {18: "factor_inv", 19: "factor_inv", 20: "factor"}
-# A unit's factor: 12 pieces make a dozen, so ``factor_inv`` for a
-# dozen is 1/12 and ``factor`` for a dozen is 12.
+# Odoo 18's ``uom.uom`` has ``factor_inv``; Odoo 19 and 20 have only
+# ``factor``.
+_FACTOR_FIELD = {18: "factor_inv", 19: "factor", 20: "factor"}
+# A unit's size in reference units, as Odoo 18's ``factor_inv`` and
+# Odoo 19 and 20's ``factor`` answer it: with the piece as the
+# reference a dozen is 12; with a pack of four as the reference a
+# piece is 0.25 and a dozen 3.
 _UNIT_FACTORS = {1: 1.0, 3: 12.0}
+_PACK_FACTORS = {1: 0.25, 3: 3.0}
 
 
 def _origin(item_code):
@@ -221,18 +226,11 @@ class _VersionServer:
             assert domain[0][0] == "id" and domain[0][1] == "in"
             assert domain[1] == ["active", "in", [True, False]]
             assert fields == [_FACTOR_FIELD[self.version]]
+            factors = _PACK_FACTORS if self.mode == "pack_reference" else _UNIT_FACTORS
             return [
-                {
-                    "id": unit_id,
-                    fields[0]: (
-                        1.0 / _UNIT_FACTORS[unit_id]
-                        if fields[0] == "factor_inv"
-                        and self.mode != "direct_factor_inv"
-                        else _UNIT_FACTORS[unit_id]
-                    ),
-                }
+                {"id": unit_id, fields[0]: factors[unit_id]}
                 for unit_id in sorted(domain[0][2])
-                if unit_id in _UNIT_FACTORS
+                if unit_id in factors
             ]
         key, op, value = domain[0]
         if model == "product.product":
@@ -444,10 +442,10 @@ def test_issue2192_freeform(monkeypatch):
         assert "purchase.order.line" in str(exc_info.value)
         assert server.created == []
 
-    # A ``factor_inv`` answer is inverted before conversion: on
-    # Odoo 18 the dozen's ``factor_inv`` is 1/12, so two dozens of
-    # a product kept in pieces read as 24, and 24 pieces of a
-    # product kept in dozens read as 2.
+    # Odoo 18's ``factor_inv`` is used as read: with the piece as the
+    # reference unit a dozen answers 12, so two dozens of a product
+    # kept in pieces read as 24, and 24 pieces of a product kept in
+    # dozens read as 2.
     server = _VersionServer(18)
     client, http_client = make_client(server)
     with client:
@@ -475,10 +473,10 @@ def test_issue2192_freeform(monkeypatch):
     ]
     assert server.fields_get_counts == {"stock.move": 1, "uom.uom": 1}
 
-    # A ``factor_inv`` answer at or above 1 is kept as read: on
-    # Odoo 18 the dozen's ``factor_inv`` is 12, so the same two
-    # dozens read as 24 and the same 24 pieces as 2.
-    server = _VersionServer(18, "direct_factor_inv")
+    # A ``factor_inv`` below 1 is used as read too: with a pack of
+    # four as the reference unit a piece answers 0.25 and a dozen 3,
+    # and the same two dozens read as 24 and the same 24 pieces as 2.
+    server = _VersionServer(18, "pack_reference")
     client, http_client = make_client(server)
     with client:
         rows = client.read_demand_events()

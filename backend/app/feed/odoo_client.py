@@ -787,14 +787,12 @@ class OdooClient:
         active clause, so a deactivated unit still answers its factor.
         The factor field is ``factor_inv`` when ``uom.uom`` has it,
         and ``factor`` otherwise, resolved with :meth:`_fields_get`
-        for Odoo 18, 19 and 20. A ``factor_inv`` value below 1 is
-        the inverse of a factor above 1, so it is inverted to the
-        direct factor the conversion uses; a ``factor_inv`` value
-        at or above 1, a ``factor`` value, and any value that is
-        not a finite positive number are kept as read, so the
-        conversion treats a non-finite or non-positive value as
-        unusable. Returns
-        the unit id to factor map (empty when no read was issued).
+        for Odoo 18, 19 and 20. Both give how many reference units
+        one unit is: Odoo 18's ``factor_inv`` ("Bigger Ratio") and
+        Odoo 19 and 20's ``factor`` answer 12 for a dozen whose
+        reference is the unit and 0.001 for a gram whose reference
+        is the kilogram, so the value is kept as read. Returns the
+        unit id to raw factor map (empty when no read was issued).
         """
         unit_ids: set[int] = set()
         for line in lines:
@@ -821,12 +819,7 @@ class OdooClient:
         ):
             record_id = _ref_id(record.get("id"))
             if record_id is not None:
-                value = record.get(factor_field)
-                if factor_field == "factor_inv":
-                    inverse = _finite_float(value)
-                    if inverse is not None and 0 < inverse < 1:
-                        value = 1.0 / inverse
-                factors[record_id] = value
+                factors[record_id] = record.get(factor_field)
         return factors
 
     def read_products(self) -> list[dict]:

@@ -69,13 +69,24 @@ item-site whose zone row (``ddmrp_zone_rows``) is "ok" and whose
 (1 to 12, default 3; anything else answers 422) of its forecast row
 (``app.forecast.listing.forecast_rows`` at the same as-of), a period
 is proposed only when its factor — the period's
-``effective_quantity`` over its ``bucket_start`` to ``bucket_end``
+forecast daily demand over its ``bucket_start`` to ``bucket_end``
 days (inclusive) divided by the buffer's ``adu_base`` — differs from
 1 by at least the ``ddmrp.adjustment_proposal_threshold`` share
-(default 0.25): each proposal carries the pair, the period's
+(default 0.25): the forecast daily demand counts with the correction
+``_corrections_for`` (the function
+``GET /api/forecast?include_correction=true`` uses) proposes, worked
+out once for the forecast rows of the item-sites whose zone row is
+"ok" and whose ``adu_base`` is above 0 (not at all when there is
+none): a period the correction names by its ``period_start`` counts
+with its ``proposed_quantity`` in place of its ``effective_quantity``
+— for ``forecast_daily``, the factor and the threshold test — and
+``uncorrected_daily`` is then the ``effective_quantity`` over the
+period's days, null for every other period, which counts with its
+``effective_quantity``.  Each proposal carries the pair, the period's
 ``bucket_start`` and ``bucket_end`` as ``start_on`` and ``end_on``,
 the buffer's ``adu_base``, the period's forecast daily demand, the
-factor rounded to 2 decimals and held between 0.05 and 10, and
+``uncorrected_daily``, the factor rounded to 2 decimals and held
+between 0.05 and 10, and
 ``existing_factor``, the factor of the stored adjustment that covers
 ``start_on`` (the pair's own adjustment first, else the all-buffer
 one, else null).  The proposals are ordered by ``start_on``, then the
@@ -164,6 +175,7 @@ rows are ordered by ``annual_value`` descending, then item_code and
 site_code.  Nothing is written.
 """
 
+import math
 from collections import Counter
 from datetime import date, datetime, timedelta
 from uuid import uuid4
@@ -172,6 +184,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
+from app.api.forecast import _corrections_for
 from app.api.validation import require_storable_subject
 from app.auth.authorization import require_role
 from app.auth.display_name import display_name
@@ -358,6 +371,44 @@ def _covering_adjustment_factor(
     return all_buffer
 
 
+def _correction_quantity(forecast: dict, bucket_start: date) -> float | None:
+    """The correction's proposed quantity for one forecast period.
+
+    The ``proposed_quantity`` of the period of the forecast row's
+    ``correction`` whose ``period_start`` is ``bucket_start``, or
+    None when there is no such period (no correction, or a period
+    the correction does not name).
+    """
+    correction = forecast.get("correction") if isinstance(forecast, dict) else None
+    if not isinstance(correction, dict):
+        return None
+    periods = correction.get("periods")
+    if not isinstance(periods, list):
+        return None
+    for period in periods:
+        if not isinstance(period, dict):
+            continue
+        start = period.get("period_start")
+        if start != bucket_start:
+            if isinstance(start, datetime):
+                if start.date() != bucket_start:
+                    continue
+            elif isinstance(start, str):
+                try:
+                    if date.fromisoformat(start) != bucket_start:
+                        continue
+                except ValueError:
+                    continue
+            else:
+                continue
+        value = period.get("proposed_quantity")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        result = float(value)
+        return result if math.isfinite(result) else None
+    return None
+
+
 def adjustment_proposals(periods: int = 3) -> dict:
     """The planned adjustment factors of the coming forecast periods.
 
@@ -371,17 +422,27 @@ def adjustment_proposals(periods: int = 3) -> dict:
     (``ddmrp_zone_rows``) for their ``adu_base``, status and as-of;
     the forecast rows (``app.forecast.listing.forecast_rows``,
     imported by name) and the stored adjustments are read once each
-    at the same as-of.  For each buffered item-site whose zone row's
-    status is "ok" and whose ``adu_base`` is above 0, and each of the
-    first ``periods`` periods of its forecast row: ``forecast_daily``
-    is the period's ``effective_quantity`` divided by its days from
+    at the same as-of.  The corrections of the forecast rows of the
+    item-sites whose zone row's status is "ok" and whose ``adu_base``
+    is above 0 are worked out once, with ``_corrections_for`` (the
+    function ``GET /api/forecast?include_correction=true`` uses), and
+    not at all when there is no such forecast row.  For each such
+    item-site and each of the first ``periods`` periods of its
+    forecast row: a period the row's ``correction`` names by its
+    ``period_start`` counts with its ``proposed_quantity`` in place
+    of its ``effective_quantity``, and every other period counts
+    with its ``effective_quantity``; ``forecast_daily`` is the
+    counted quantity divided by the period's days from
     ``bucket_start`` to ``bucket_end`` (inclusive) and the factor is
     ``forecast_daily`` over ``adu_base``.  A period is proposed only
     when ``abs(factor - 1)`` is at least the threshold setting; its
     factor is then rounded to 2 decimals and held between 0.05 and
     10.  Each proposal is ``{item_code, site_code, start_on, end_on,
-    adu_base, forecast_daily, factor, existing_factor}``, ``start_on``
-    and ``end_on`` the period's ``bucket_start`` and ``bucket_end``,
+    adu_base, forecast_daily, uncorrected_daily, factor,
+    existing_factor}``, ``start_on`` and ``end_on`` the period's
+    ``bucket_start`` and ``bucket_end``, ``uncorrected_daily`` the
+    period's ``effective_quantity`` over its days when the period
+    counts with a proposed quantity and null otherwise,
     ``existing_factor`` the factor of the stored adjustment that
     covers ``start_on`` (the item-site's own adjustment first, else
     the all-buffer one, else null).  The proposals are ordered by
@@ -397,15 +458,20 @@ def adjustment_proposals(periods: int = 3) -> dict:
     }
     adjustments = _adjustments_repo.list_all()
 
-    proposals: list[dict] = []
+    eligible: list[tuple[dict, dict]] = []
     for zone_row in zone_rows:
         if zone_row["status"] != "ok" or zone_row["adu_base"] <= 0:
             continue
+        forecast = forecast_by_pair.get((zone_row["item_code"], zone_row["site_code"]))
+        if forecast is not None:
+            eligible.append((zone_row, forecast))
+    if eligible:
+        _corrections_for([forecast for _, forecast in eligible])
+
+    proposals: list[dict] = []
+    for zone_row, forecast in eligible:
         item_code = zone_row["item_code"]
         site_code = zone_row["site_code"]
-        forecast = forecast_by_pair.get((item_code, site_code))
-        if forecast is None:
-            continue
         for bucket in forecast["forecast"][:periods]:
             start_on = bucket["bucket_start"]
             end_on = bucket["bucket_end"]
@@ -413,7 +479,13 @@ def adjustment_proposals(periods: int = 3) -> dict:
             effective = bucket.get("effective_quantity")
             if days <= 0 or effective is None:
                 continue
-            forecast_daily = effective / days
+            proposed = _correction_quantity(forecast, start_on)
+            if proposed is not None:
+                uncorrected_daily = effective / days
+                forecast_daily = proposed / days
+            else:
+                uncorrected_daily = None
+                forecast_daily = effective / days
             factor = forecast_daily / zone_row["adu_base"]
             if abs(factor - 1) < threshold:
                 continue
@@ -425,6 +497,7 @@ def adjustment_proposals(periods: int = 3) -> dict:
                     "end_on": end_on,
                     "adu_base": zone_row["adu_base"],
                     "forecast_daily": forecast_daily,
+                    "uncorrected_daily": uncorrected_daily,
                     "factor": min(10.0, max(0.05, round(factor, 2))),
                     "existing_factor": _covering_adjustment_factor(
                         adjustments, item_code, site_code, start_on
@@ -736,13 +809,24 @@ def get_ddmrp_adjustment_proposals(
     As of the demand statistics' default as-of date, for each buffered
     item-site whose zone row is "ok" and whose ``adu_base`` is above
     0, and each of the first ``periods`` periods of its forecast row,
-    a period is proposed only when its factor — the period's
-    ``effective_quantity`` over its ``bucket_start`` to ``bucket_end``
-    days (inclusive) divided by the buffer's ``adu_base`` — differs
-    from 1 by at least the ``ddmrp.adjustment_proposal_threshold``
-    share (default 0.25): each proposal carries the pair, the
-    period's boundaries as ``start_on`` and ``end_on``, the buffer's
-    ``adu_base``, the period's forecast daily demand, the factor
+    a period is proposed only when its factor — its forecast daily
+    demand over its ``bucket_start`` to ``bucket_end`` days
+    (inclusive) divided by the buffer's ``adu_base`` — differs from
+    1 by at least the ``ddmrp.adjustment_proposal_threshold`` share
+    (default 0.25).  The forecast daily demand counts with the
+    correction ``_corrections_for`` (the function
+    ``GET /api/forecast?include_correction=true`` uses) proposes,
+    worked out once for the forecast rows of the item-sites whose
+    zone row is "ok" and whose ``adu_base`` is above 0 (not at all
+    when there is none): a period the correction names by its
+    ``period_start`` counts with its ``proposed_quantity`` in place
+    of its ``effective_quantity`` — for ``forecast_daily``, the
+    factor and the threshold test — and ``uncorrected_daily`` is
+    then the ``effective_quantity`` over the period's days, null for
+    every other period, which counts with its ``effective_quantity``.
+    Each proposal carries the pair, the period's boundaries as
+    ``start_on`` and ``end_on``, the buffer's ``adu_base``, the
+    period's forecast daily demand, ``uncorrected_daily``, the factor
     rounded to 2 decimals and held between 0.05 and 10, and
     ``existing_factor``, the factor of the stored adjustment that
     covers ``start_on`` (the pair's own adjustment first, else the

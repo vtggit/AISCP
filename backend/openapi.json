@@ -3741,7 +3741,7 @@
           "ddmrp"
         ],
         "summary": "Get Ddmrp Adjustment Proposals",
-        "description": "The planned DDMRP adjustment factors of the coming forecast\nperiods.\n\nOpen to any authenticated user (the router is mounted behind the\napp's authentication gate), like ``GET /api/ddmrp/adjustments``.\n``periods`` is 1 to 12 (default 3); anything else answers 422.\nAs of the demand statistics' default as-of date, for each buffered\nitem-site whose zone row is \"ok\" and whose ``adu_base`` is above\n0, and each of the first ``periods`` periods of its forecast row,\na period is proposed only when its factor \u2014 the period's\n``effective_quantity`` over its ``bucket_start`` to ``bucket_end``\ndays (inclusive) divided by the buffer's ``adu_base`` \u2014 differs\nfrom 1 by at least the ``ddmrp.adjustment_proposal_threshold``\nshare (default 0.25): each proposal carries the pair, the\nperiod's boundaries as ``start_on`` and ``end_on``, the buffer's\n``adu_base``, the period's forecast daily demand, the factor\nrounded to 2 decimals and held between 0.05 and 10, and\n``existing_factor``, the factor of the stored adjustment that\ncovers ``start_on`` (the pair's own adjustment first, else the\nall-buffer one, else null).  The proposals are ordered by\n``start_on``, then the larger ``abs(factor - 1)``, then item_code\nand site_code, and the answer is ``{\"as_of\", \"threshold\",\n\"periods\", \"proposals\"}``.  Nothing is written.",
+        "description": "The planned DDMRP adjustment factors of the coming forecast\nperiods.\n\nOpen to any authenticated user (the router is mounted behind the\napp's authentication gate), like ``GET /api/ddmrp/adjustments``.\n``periods`` is 1 to 12 (default 3); anything else answers 422.\nAs of the demand statistics' default as-of date, for each buffered\nitem-site whose zone row is \"ok\" and whose ``adu_base`` is above\n0, and each of the first ``periods`` periods of its forecast row,\na period is proposed only when its factor \u2014 its forecast daily\ndemand over its ``bucket_start`` to ``bucket_end`` days\n(inclusive) divided by the buffer's ``adu_base`` \u2014 differs from\n1 by at least the ``ddmrp.adjustment_proposal_threshold`` share\n(default 0.25).  The forecast daily demand counts with the\ncorrection ``_corrections_for`` (the function\n``GET /api/forecast?include_correction=true`` uses) proposes,\nworked out once for the forecast rows of the item-sites whose\nzone row is \"ok\" and whose ``adu_base`` is above 0 (not at all\nwhen there is none): a period the correction names by its\n``period_start`` counts with its ``proposed_quantity`` in place\nof its ``effective_quantity`` \u2014 for ``forecast_daily``, the\nfactor and the threshold test \u2014 and ``uncorrected_daily`` is\nthen the ``effective_quantity`` over the period's days, null for\nevery other period, which counts with its ``effective_quantity``.\nEach proposal carries the pair, the period's boundaries as\n``start_on`` and ``end_on``, the buffer's ``adu_base``, the\nperiod's forecast daily demand, ``uncorrected_daily``, the factor\nrounded to 2 decimals and held between 0.05 and 10, and\n``existing_factor``, the factor of the stored adjustment that\ncovers ``start_on`` (the pair's own adjustment first, else the\nall-buffer one, else null).  The proposals are ordered by\n``start_on``, then the larger ``abs(factor - 1)``, then item_code\nand site_code, and the answer is ``{\"as_of\", \"threshold\",\n\"periods\", \"proposals\"}``.  Nothing is written.",
         "operationId": "get_ddmrp_adjustment_proposals_api_ddmrp_adjustments_proposals_get",
         "security": [
           {
@@ -13994,6 +13994,17 @@
             "type": "number",
             "title": "Forecast Daily"
           },
+          "uncorrected_daily": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncorrected Daily"
+          },
           "factor": {
             "type": "number",
             "title": "Factor"
@@ -14018,11 +14029,12 @@
           "end_on",
           "adu_base",
           "forecast_daily",
+          "uncorrected_daily",
           "factor",
           "existing_factor"
         ],
         "title": "DdmrpAdjustmentProposal",
-        "description": "One proposed adjustment factor for one forecast period.\n\n``start_on`` and ``end_on`` are the period's ``bucket_start`` and\n``bucket_end``, ``forecast_daily`` is the period's\n``effective_quantity`` divided by the period's days (inclusive)\nand ``factor`` is ``forecast_daily`` over the buffer's\n``adu_base``, rounded to 2 decimals and held between 0.05 and\n10.  ``existing_factor`` is the factor of the stored adjustment\nthat covers ``start_on`` (the pair's own adjustment first, else\nthe all-buffer one, else null)."
+        "description": "One proposed adjustment factor for one forecast period.\n\n``start_on`` and ``end_on`` are the period's ``bucket_start`` and\n``bucket_end``, ``forecast_daily`` is the period's\ncounted quantity \u2014 its correction's ``proposed_quantity`` when\nthe correction names the period, else its ``effective_quantity``\n\u2014 divided by the period's days (inclusive), ``uncorrected_daily``\nis the period's ``effective_quantity`` over its days when it\ncounts with a proposed quantity and null otherwise, and\n``factor`` is ``forecast_daily`` over the buffer's ``adu_base``,\nrounded to 2 decimals and held between 0.05 and 10.\n``existing_factor`` is the factor of the stored adjustment that\ncovers ``start_on`` (the pair's own adjustment first, else the\nall-buffer one, else null)."
       },
       "DdmrpAdjustmentProposalsResponse": {
         "properties": {

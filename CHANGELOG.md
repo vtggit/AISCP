@@ -989,6 +989,8 @@ code is the authority for details.
   matching the Expedite list (#2172).
 - Draft purchase orders can now be created on Odoo 18 and 19 as well as 20, with the line's price kept
   as entered (#2192).
+- Odoo syncs now include item-sites that have sold out, storing them with zero on hand so they appear
+  on the stockout list (#2194).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

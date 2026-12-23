@@ -129,7 +129,10 @@ SITE_G_TO = "166"
 SITE_I_FROM = "167"
 SITE_I_TO = "168"
 ORIGIN_A = f"AIERP transfer {AS_OF.isoformat()} site {SITE_A_FROM} to {SITE_A_TO}"
+ORIGIN_A_2 = f"AIERP transfer {AS_OF.isoformat()} (2) site {SITE_A_FROM} to {SITE_A_TO}"
+ORIGIN_A_3 = f"AIERP transfer {AS_OF.isoformat()} (3) site {SITE_A_FROM} to {SITE_A_TO}"
 ORIGIN_B = f"AIERP transfer {AS_OF.isoformat()} site {SITE_B_FROM} to {SITE_B_TO}"
+ORIGIN_B_2 = f"AIERP transfer {AS_OF.isoformat()} (2) site {SITE_B_FROM} to {SITE_B_TO}"
 ORIGIN_I = f"AIERP transfer {AS_OF.isoformat()} site {SITE_I_FROM} to {SITE_I_TO}"
 
 # The documents' known values: A 120 x 2.5 = 300.00, B 150 x 3.0 =
@@ -171,7 +174,10 @@ def _wire_order(
 
 
 ORDER_A = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A, 120)
+ORDER_A_2 = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A_2, 120)
+ORDER_A_3 = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A_3, 120)
 ORDER_B = _wire_order(ITEM_B, SITE_B_FROM, SITE_B_TO, ORIGIN_B, 150)
+ORDER_B_2 = _wire_order(ITEM_B, SITE_B_FROM, SITE_B_TO, ORIGIN_B_2, 150)
 ORDER_I = _wire_order(ITEM_I, SITE_I_FROM, SITE_I_TO, ORIGIN_I, 100)
 
 
@@ -924,7 +930,7 @@ def test_issue1302_freeform(monkeypatch, client) -> None:
             "reason": "daily_limit",
         },
     ]
-    assert create_calls[-1] == [ORDER_B]
+    assert create_calls[-1] == [ORDER_B_2]
 
     # The other document at 00:01 UTC the next date: the day turns
     # at UTC midnight.  A rolling 24-hour window from the 23:59 run
@@ -942,7 +948,7 @@ def test_issue1302_freeform(monkeypatch, client) -> None:
     assert row["documents"] == 1
     assert row["value"] == VALUE_A
     assert row["left_out"] == []
-    assert create_calls[-1] == [ORDER_A]
+    assert create_calls[-1] == [ORDER_A_2]
     assert len(_run_rows()) == 6
     assert len(_transfer_release_rows()) == 5
 
@@ -956,7 +962,7 @@ def test_issue1302_freeform(monkeypatch, client) -> None:
     assert confirm.status_code == 200, confirm.text
     plan_body = confirm.json()
     assert plan_body["as_of"] == AS_OF.isoformat()
-    assert plan_body["groups"][0]["origin"] == ORIGIN_A
+    assert plan_body["groups"][0]["origin"] == ORIGIN_A_3
     assert plan_body["groups"][0]["outcome"] == "created"
     assert plan_body["groups"][0]["lines"] == [{"item_code": ITEM_A, "quantity": 120}]
     assert plan_body["unreleasable"] == []
@@ -968,11 +974,11 @@ def test_issue1302_freeform(monkeypatch, client) -> None:
     # wrote a null actor_name, the person's confirm its identity's.
     assert person_row["actor_name"] == ADMIN_DISPLAY_NAME
     assert person_row["outcome"] == "created"
-    assert person_row["origin"] == ORIGIN_A
+    assert person_row["origin"] == ORIGIN_A_3
     assert person_row["from_site_code"] == SITE_A_FROM
     assert person_row["to_site_code"] == SITE_A_TO
     assert person_row["lines"] == [{"item_code": ITEM_A, "quantity": 120}]
-    assert create_calls[-1] == [ORDER_A]
+    assert create_calls[-1] == [ORDER_A_3]
 
     # Every send, in order — the witness only in its own run, the
     # 0-valued, the -1-valued, the valueless and the Odoo
@@ -981,9 +987,9 @@ def test_issue1302_freeform(monkeypatch, client) -> None:
         [ORDER_A],
         [ORDER_I],
         [ORDER_B],
-        [ORDER_B],
-        [ORDER_A],
-        [ORDER_A],
+        [ORDER_B_2],
+        [ORDER_A_2],
+        [ORDER_A_3],
     ]
     for never in (ITEM_E, ITEM_G, ITEM_D, ITEM_C):
         assert never not in str(create_calls)

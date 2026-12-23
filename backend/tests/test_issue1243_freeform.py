@@ -155,6 +155,8 @@ SITE_B_TO = "161"
 SITE_D_FROM = "161"
 SITE_D_TO = "162"
 ORIGIN_A = f"AIERP transfer {AS_OF.isoformat()} site {SITE_A_FROM} to {SITE_A_TO}"
+ORIGIN_A_2 = f"AIERP transfer {AS_OF.isoformat()} (2) site {SITE_A_FROM} to {SITE_A_TO}"
+ORIGIN_A_3 = f"AIERP transfer {AS_OF.isoformat()} (3) site {SITE_A_FROM} to {SITE_A_TO}"
 ORIGIN_B = f"AIERP transfer {AS_OF.isoformat()} site {SITE_B_FROM} to {SITE_B_TO}"
 
 # The two Acumatica documents' known, different values: 120 x 2.5
@@ -201,6 +203,8 @@ def _wire_order(
 
 
 ORDER_A = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A, 120)
+ORDER_A_2 = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A_2, 120)
+ORDER_A_3 = _wire_order(ITEM_A, SITE_A_FROM, SITE_A_TO, ORIGIN_A_3, 120)
 ORDER_B = _wire_order(ITEM_B, SITE_B_FROM, SITE_B_TO, ORIGIN_B, 150)
 
 
@@ -1056,7 +1060,7 @@ def test_issue1243_freeform(monkeypatch, client, user_token) -> None:
     assert confirm.status_code == 200, confirm.text
     plan_body = confirm.json()
     assert plan_body["as_of"] == AS_OF.isoformat()
-    assert plan_body["groups"][0]["origin"] == ORIGIN_A
+    assert plan_body["groups"][0]["origin"] == ORIGIN_A_2
     assert plan_body["groups"][0]["outcome"] == "created"
     assert plan_body["groups"][0]["lines"] == [{"item_code": ITEM_A, "quantity": 120}]
     assert plan_body["unreleasable"] == []
@@ -1065,11 +1069,11 @@ def test_issue1243_freeform(monkeypatch, client, user_token) -> None:
     person_row = releases[-1]
     assert person_row["actor"] == "admin"
     assert person_row["outcome"] == "created"
-    assert person_row["origin"] == ORIGIN_A
+    assert person_row["origin"] == ORIGIN_A_2
     assert person_row["from_site_code"] == SITE_A_FROM
     assert person_row["to_site_code"] == SITE_A_TO
     assert person_row["lines"] == [{"item_code": ITEM_A, "quantity": 120}]
-    assert create_calls[-1] == [ORDER_A]
+    assert create_calls[-1] == [ORDER_A_2]
 
     # -- Identity: a second pass after a full reload, as the
     # NON-ADMIN (role "user").  The page is booted the production
@@ -1094,7 +1098,7 @@ def test_issue1243_freeform(monkeypatch, client, user_token) -> None:
     assert preview.status_code == 200, preview.text
     preview_body = preview.json()
     assert preview_body["as_of"] == AS_OF.isoformat()
-    assert preview_body["groups"][0]["origin"] == ORIGIN_A
+    assert preview_body["groups"][0]["origin"] == ORIGIN_A_3
     assert preview_body["groups"][0]["lines"] == [
         {"item_code": ITEM_A, "quantity": 120}
     ]
@@ -1125,5 +1129,5 @@ def test_issue1243_freeform(monkeypatch, client, user_token) -> None:
     assert len(_transfer_release_rows()) == 3
     assert len(_run_rows()) == 11
     assert len(create_calls) == 3
-    assert preview_calls == [[ORDER_A]]
+    assert preview_calls == [[ORDER_A_3]]
     assert fake_recommendations.calls == 10

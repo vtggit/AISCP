@@ -126,8 +126,17 @@ PAIR_T3 = ("161", "162")
 PAIR_T2 = ("154", "161")
 PAIR_T1 = ("154", "159")
 ORIGIN_T3 = f"AIERP transfer {AS_OF.isoformat()} site {PAIR_T3[0]} to {PAIR_T3[1]}"
+ORIGIN_T3_2 = (
+    f"AIERP transfer {AS_OF.isoformat()} (2) site {PAIR_T3[0]} to {PAIR_T3[1]}"
+)
 ORIGIN_T2 = f"AIERP transfer {AS_OF.isoformat()} site {PAIR_T2[0]} to {PAIR_T2[1]}"
+ORIGIN_T2_3 = (
+    f"AIERP transfer {AS_OF.isoformat()} (3) site {PAIR_T2[0]} to {PAIR_T2[1]}"
+)
 ORIGIN_T1 = f"AIERP transfer {AS_OF.isoformat()} site {PAIR_T1[0]} to {PAIR_T1[1]}"
+ORIGIN_T1_3 = (
+    f"AIERP transfer {AS_OF.isoformat()} (3) site {PAIR_T1[0]} to {PAIR_T1[1]}"
+)
 
 VALUE_T3 = "600.00"
 VALUE_T2 = "450.00"
@@ -140,6 +149,11 @@ TRANSFER_ERROR_T2 = "the Acumatica transfer create refused the order from 154 to
 TRANSFER_ERROR_T1 = "the Acumatica transfer create refused the order from 154 to 159"
 STALE_ERROR_T3 = (
     f"the existing transfer order for origin {ORIGIN_T3} "
+    "no longer matches the planned lines; "
+    "re-confirm is required"
+)
+STALE_ERROR_T3_2 = (
+    f"the existing transfer order for origin {ORIGIN_T3_2} "
     "no longer matches the planned lines; "
     "re-confirm is required"
 )
@@ -1017,7 +1031,7 @@ def test_issue1640_freeform(monkeypatch, client) -> None:
     #    exists for every group.
     releases_repo = TransferReleasePostgresRepository()
     seed_id = releases_repo.insert_pending(
-        origin=ORIGIN_T3,
+        origin=ORIGIN_T3_2,
         from_site_code=PAIR_T3[0],
         to_site_code=PAIR_T3[1],
         lines=[{"item_code": ITEM_T3, "quantity": 999}],
@@ -1052,14 +1066,14 @@ def test_issue1640_freeform(monkeypatch, client) -> None:
     stale_row = next(
         t
         for t in transfers
-        if t["origin"] == ORIGIN_T3
+        if t["origin"] == ORIGIN_T3_2
         and t["outcome"] == "exists"
         and t["error"] is not None
     )
     assert stale_row["actor"] == f"standing-grant:{grant_transfer_id}"
     assert stale_row["reference_nbr"] is None
-    assert stale_row["error"] == STALE_ERROR_T3
-    for origin in (ORIGIN_T2, ORIGIN_T1):
+    assert stale_row["error"] == STALE_ERROR_T3_2
+    for origin in (ORIGIN_T2_3, ORIGIN_T1_3):
         exists_rows = [
             t
             for t in transfers

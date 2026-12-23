@@ -20,28 +20,62 @@ suggested"}``, and a suggestion whose ``source_system`` is not
 released here"`` — the reason the named lines are not released.  The
 matched entries are grouped per (``from_site``, ``to_site``) — one
 group per pair, in the order the pair first appears in the request,
-the lines in request order — each tagged with its origin ``"AIERP
-transfer <as_of> site <from_site> to <to_site>"``, the idempotency
-tag the transfer order is written under in Acumatica.  The as-of is
+the lines in request order — each tagged with the first free origin
+for its pair, ``"AIERP transfer <as_of> site <from_site> to
+<to_site>"`` when that tag is free, else the same tag with a count
+right after the day (``(2)``, then ``(3)`` and so on), the
+idempotency tag the transfer order is written under in Acumatica.
+The taken tags are read before the suggestions, through
+``read_transfer_suggestions``, and the free tag is evaluated once
+per pair against them.  The as-of is
 the resolved as-of date (``app.stats.demand.default_as_of``), unless
 ``as_of`` is given, in which case that date is the as-of and
 ``default_as_of`` is never consulted — the confirm passes the
 snapshot it resolved after taking the release's advisory lock, so the
 audit row records the same snapshot the release used.  When
 ``suggestions`` is given — a dict of the shape
-``app.api.supply_plan.build_transfer_suggestions`` answers — the
-entries are matched against its ``suggestions`` instead, the plan's
-``as_of`` and its origin tags use its ``as_of``, ``as_of`` is not
-used and ``build_transfer_suggestions`` is not called — the
+``read_transfer_suggestions`` answers — the entries are matched
+against its ``suggestions`` instead, the plan's ``as_of`` and its
+origin tags use its ``as_of`` and its ``taken``, ``as_of`` is not
+used and no read is made — the
 standing-grant run passes the read it took, so a grant's orders and
 a person's orders for the same sites on the same data carry the same
-origin tag.  Otherwise the function reads the current suggestions
-once, through the same builder the GET route uses, and writes
-nothing.
+origin tag.  A ``suggestions`` dict without a ``taken`` key falls
+back to a fresh ``orders_by_origin`` read for its ``as_of``.
+Otherwise the function reads the current suggestions once, through
+``read_transfer_suggestions``, and writes nothing.
 """
 
 NO_LONGER_SUGGESTED_REASON = "no longer suggested"
 NOT_ACUMATICA_REASON = "only Acumatica transfers are released here"
+
+
+def read_transfer_suggestions(as_of=None) -> dict:
+    """The current transfer suggestions with the taken origin tags.
+
+    ``app.api.supply_plan.build_transfer_suggestions``'s answer —
+    ``as_of``, ``suggestion_count``, ``total_value`` and
+    ``suggestions`` — with one more key, ``taken``: the origin tags
+    of the as-of day a transfer in the ERP holds, from
+    ``TransferReleasePostgresRepository.orders_by_origin``.  The
+    taken tags are read before the suggestions are built, so a
+    tag taken between the two reads is not planned.  ``as_of`` is
+    the resolved as-of date (``app.stats.demand.default_as_of``)
+    unless given, in which case that date is used and
+    ``default_as_of`` is never consulted.  Read-only.
+    """
+    from app.api.supply_plan import build_transfer_suggestions, default_as_of
+    from app.db.connection import get_cursor
+    from app.repositories.transfer_releases_postgres_repository import (
+        TransferReleasePostgresRepository,
+    )
+
+    if as_of is None:
+        with get_cursor() as cur:
+            as_of = default_as_of(cur)
+    taken = TransferReleasePostgresRepository().orders_by_origin(as_of)
+    suggestions = build_transfer_suggestions(as_of)
+    return {**suggestions, "taken": taken}
 
 
 def transfer_release_plan(entries: list[dict], as_of=None, suggestions=None) -> dict:
@@ -50,23 +84,32 @@ def transfer_release_plan(entries: list[dict], as_of=None, suggestions=None) -> 
     See the module docstring for the full contract: the current
     suggestions matched by (item_code, from_site, to_site), the
     matched quantity the suggestion's quantity, one group per
-    (from_site, to_site) with the origin tag and the lines in request
-    order, the unmatched and non-Acumatica entries as
-    ``unreleasable``.  ``suggestions`` — when it is given — the read
-    to match against, of the shape
-    ``app.api.supply_plan.build_transfer_suggestions`` answers: the
-    entries are matched against its ``suggestions``, the plan's
-    ``as_of`` and its origin tags use its ``as_of``, ``as_of`` is not
-    used and the current suggestions are never read.  Returns
-    ``{"as_of", "groups", "unreleasable"}`` and writes nothing.
+    (from_site, to_site) with the first free origin tag for the
+    pair and the lines in request order, the unmatched and
+    non-Acumatica entries as ``unreleasable``.  ``suggestions`` —
+    when it is given — the read to match against, of the shape
+    ``read_transfer_suggestions`` answers: the entries are matched
+    against its ``suggestions``, the plan's ``as_of`` and its
+    origin tags use its ``as_of`` and its ``taken``, ``as_of`` is
+    not used and no read is made; a read without a ``taken`` key
+    falls back to a fresh ``orders_by_origin`` read for its
+    ``as_of``.  Returns ``{"as_of", "groups", "unreleasable"}`` and
+    writes nothing.
     """
     if suggestions is None:
-        # Imported here: app.api.supply_plan imports this module's
-        # plan for its release route, so the builder must not be
-        # imported at module level (it would be a cycle).
-        from app.api.supply_plan import build_transfer_suggestions
+        suggestions = read_transfer_suggestions(as_of)
+    if "taken" in suggestions:
+        taken = suggestions["taken"]
+    else:
+        from app.repositories.transfer_releases_postgres_repository import (
+            TransferReleasePostgresRepository,
+        )
 
-        suggestions = build_transfer_suggestions(as_of)
+        taken = TransferReleasePostgresRepository().orders_by_origin(
+            suggestions["as_of"]
+        )
+    from app.aggregate.release import free_origin
+
     by_key = {
         (
             suggestion["item_code"],
@@ -90,9 +133,10 @@ def transfer_release_plan(entries: list[dict], as_of=None, suggestions=None) -> 
         group = groups.setdefault(
             (entry["from_site"], entry["to_site"]),
             {
-                "origin": (
-                    f"AIERP transfer {suggestions['as_of'].isoformat()} "
-                    f"site {entry['from_site']} to {entry['to_site']}"
+                "origin": free_origin(
+                    f"AIERP transfer {suggestions['as_of'].isoformat()}",
+                    f"site {entry['from_site']} to {entry['to_site']}",
+                    taken,
                 ),
                 "from_site": entry["from_site"],
                 "to_site": entry["to_site"],

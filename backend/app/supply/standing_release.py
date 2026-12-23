@@ -99,7 +99,7 @@ reasons, and in each case the run sends nothing — a feed table
 with no Acumatica row records a ``skipped`` run naming it, data
 older than the grant's ``max_data_age_hours`` records a ``skipped``
 run naming the grant's hours.  The plan: the suggestions read once
-with ``app.api.supply_plan.build_transfer_suggestions()`` — the
+with ``app.supply.transfer_release.read_transfer_suggestions()`` —
 as-of is therefore the one a person's confirm resolves
 (``default_as_of``), never one made from ``now``, so a grant's
 order and a person's order for the same two sites on the same data
@@ -138,7 +138,10 @@ confirm path a person's release uses, the same suggestions read,
 the actor ``standing-grant:<id>``, no actor name, the route's cap
 of 50 entries not applying — an ``HTTPException`` records
 ``failed`` with its ``detail`` as the reason (the 409 of the
-transfer release's lock among them); any other exception while
+transfer release's lock among them), except a 409 because a
+planned tag became taken, which records ``skipped`` with the
+refusal's reason naming the colliding transfers, nothing having
+been sent or written; any other exception while
 sending records ``failed`` with the reason "<class name>:
 <message>" and is raised again.  After the confirm answers, the
 run records what went out the way the order plan's run does: a
@@ -164,7 +167,7 @@ from decimal import Decimal
 from fastapi import HTTPException
 
 from app.aggregate.release_groups import confirm_release_groups
-from app.api.supply_plan import build_transfer_suggestions, confirm_transfer_release
+from app.api.supply_plan import confirm_transfer_release
 from app.db.connection import get_cursor
 from app.feed.status import FEED_TABLES
 from app.repositories.erp_standing_grants_postgres_repository import (
@@ -178,7 +181,10 @@ from app.repositories.standing_grant_runs_postgres_repository import (
 )
 from app.supply.release import order_plan_release
 from app.supply.short_orders import record_short_orders
-from app.supply.transfer_release import transfer_release_plan
+from app.supply.transfer_release import (
+    read_transfer_suggestions,
+    transfer_release_plan,
+)
 
 # The processes the runs execute, the switch and the horizon setting
 # the order plan's run consults, and the horizon's default.
@@ -318,7 +324,9 @@ def run_order_plan_grant(now: datetime | None = None) -> dict:
     value, or ``failed`` "every release group failed: <the first
     failed group's error>" with the chosen groups' count and value
     when every chosen group failed — an ``HTTPException`` records
-    ``failed`` with the refusal's reason, and the re-raise after the
+    ``failed`` with the refusal's reason, except a 409 because a
+    planned tag became taken, which records ``skipped`` with the
+    refusal's reason naming the colliding transfers, and the re-raise after the
     row is written when the send raised something else.  After the
     confirm answers, the run records the release's short suppliers
     through
@@ -550,7 +558,7 @@ def run_transfer_grant(now: datetime | None = None) -> dict:
     in force for ``transfer_release``, even while a grant is in
     force for ``order_plan_release``), the data's age (``skipped``,
     the same reasons as the order plan's run, no send), the plan —
-    the suggestions read once with ``build_transfer_suggestions()``
+    the suggestions read once with ``read_transfer_suggestions()``
     (the as-of a person's confirm resolves, never one made from
     ``now``) and one entry per suggestion (``nothing_due`` with no
     groups, ``failed`` "<class name>: <message>" re-raised on a
@@ -623,7 +631,7 @@ def run_transfer_grant(now: datetime | None = None) -> dict:
         # confirm resolves, never one made from now — one entry per
         # suggestion, in the suggestions' order.
         try:
-            suggestions = build_transfer_suggestions()
+            suggestions = read_transfer_suggestions()
             entries = [
                 {
                     "item_code": suggestion["item_code"],
@@ -741,6 +749,19 @@ def run_transfer_grant(now: datetime | None = None) -> dict:
                 send_entries, f"standing-grant:{grant['id']}", suggestions=suggestions
             )
         except HTTPException as exc:
+            if exc.status_code == 409 and str(exc.detail).startswith(
+                "Nothing was released: another release came first"
+            ):
+                return _run_row(
+                    _TRANSFER_PROCESS,
+                    now,
+                    grant,
+                    "skipped",
+                    str(exc.detail),
+                    len(chosen),
+                    sent_value,
+                    left_out,
+                )
             return _run_row(
                 _TRANSFER_PROCESS,
                 now,

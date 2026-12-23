@@ -870,6 +870,9 @@ code is the authority for details.
 - Proposed DDMRP adjustment factors now count a forecast period AIERP proposes to correct with the
   proposed quantity, and each proposal carries the uncorrected daily demand alongside the corrected
   forecast daily demand (#2228).
+- Odoo supplier terms now follow Odoo's own rules for which prices count, expanding template prices to
+  each coded variant, converting minimum quantities into the item's unit, marking the first returned
+  price as the default, and replacing all stored Odoo terms on each successful sync (#2193).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

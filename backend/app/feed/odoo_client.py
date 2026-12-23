@@ -11,7 +11,8 @@ shape, ``read_item_sites()`` maps the distinct item/site pairs holding
 internal stock onto the ``ItemSiteUpsert`` shape,
 ``read_sold_out_item_sites()`` maps the named item/site pairs Odoo
 still has onto the same shape, ``read_demand_events()``
-maps completed customer shipments (``stock.move``) onto the
+maps completed customer shipments and production issues
+(``stock.move``) onto the
 ``DemandEventUpsert`` shape, ``read_lead_time_observations()`` maps
 completed supplier receipts (``stock.move``) onto the
 ``LeadTimeObservationUpsert`` shape, ``read_open_purchase_lines()``
@@ -1554,11 +1555,13 @@ class OdooClient:
         ]
 
     def read_demand_events(self) -> list[dict]:
-        """Read completed customer shipments shaped for ``DemandEventUpsert``.
+        """Read completed customer shipments and production issues
+        shaped for ``DemandEventUpsert``.
 
         Reads the ``stock.move`` rows that are ``state = done`` and whose
-        destination location usage is ``customer`` (completed shipments
-        to a customer), ordered ``id asc`` for stable offset paging, and
+        destination location usage is ``customer`` or ``production``
+        (completed shipments to a customer and components issued to
+        production), ordered ``id asc`` for stable offset paging, and
         maps each kept move onto one row:
 
         - ``business_key``: ``odoo:{db}:stock.move:{move_id}``, where
@@ -1575,45 +1578,69 @@ class OdooClient:
           float (its absolute value);
         - ``occurred_on``: the date part of the move's ``date`` as
           ``YYYY-MM-DD``;
-        - ``event_type``: ``"shipment"``;
+        - ``event_type``: ``"production_issue"`` when the move's
+          destination location's usage is ``production``, and
+          ``"shipment"`` otherwise;
         - ``source_system``: ``"odoo"``.
 
         A move is skipped, never an error, when it has no id, its
         product has no ``default_code``, its source location resolves to
-        no warehouse or to a warehouse with no ``code``, its
-        ``quantity`` is missing, zero, non-numeric, non-finite, or too
-        large to represent as a finite float, it is unusable — its unit
-        differs from the product's unit while the product has no unit,
-        or either unit's factor is missing, zero, negative, or
-        non-finite — or its ``date`` is missing or not a parseable
-        date. Each kept move is one row; moves are never summed. The
-        product, location and warehouse lookups are one ``search_read``
-        each over the ids actually seen (an ``id in [...]`` domain),
-        each omitted entirely when no id is seen, and the product
-        lookup asks ``default_code`` and ``uom_id``. Before the move
-        read, :meth:`_fields_get` asks ``stock.move`` for its field
-        names (once per model, for Odoo 18, 19 and 20) and the move
-        read asks for the unit field the answer names, with each
-        move's unit taken from it; when at least one move's unit
-        differs from its product's unit, one more ``uom.uom`` lookup
-        of the factor field :meth:`_fields_get` names for ``uom.uom``
-        (with the active clause) is made after the other ones, over
-        the sorted ids of those moves' units and their products'
-        units. The method only reads through :meth:`search_read`; it
-        writes nothing.
+        no warehouse or to a warehouse with no ``code``, it names a
+        destination location whose usage the destination lookup does
+        not resolve, its ``quantity`` is missing, zero, non-numeric,
+        non-finite, or too large to represent as a finite float, it
+        is unusable — its unit differs from the product's unit while
+        the product has no unit, or either unit's factor is missing,
+        zero, negative, or non-finite — or its ``date`` is missing or
+        not a parseable date. Each kept move is one row; moves are
+        never summed. The product, location and warehouse lookups
+        are one ``search_read`` each over the ids actually seen (an
+        ``id in [...]`` domain), each omitted entirely when no id is
+        seen, and the product lookup asks ``default_code`` and
+        ``uom_id``. The destination locations' usages come from one
+        ``stock.location`` read over the destination ids actually
+        seen, asking ``usage``, omitted entirely when no move names
+        a destination id. Before the move read,
+        :meth:`_fields_get` asks ``stock.move`` for its field names
+        (once per model, for Odoo 18, 19 and 20) and the move read
+        asks for the unit field the answer names, with each move's
+        unit taken from it; the field names it answers also gate
+        the ``["unbuild_id", "=", False]`` domain term, which is
+        added only when the answer names ``unbuild_id``. When at
+        least one move's unit differs from its product's unit, one
+        more ``uom.uom`` lookup of the factor field
+        :meth:`_fields_get` names for ``uom.uom`` (with the active
+        clause) is made after the other ones, over the sorted ids
+        of those moves' units and their products' units. The
+        method only reads through :meth:`search_read`; it writes
+        nothing.
         """
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
         unit_field = self._unit_field_for("stock.move")
+        domain: list[list] = [
+            ["state", "=", "done"],
+            ["location_dest_id.usage", "in", ["customer", "production"]],
+        ]
+        if "unbuild_id" in self._field_names.get("stock.move", {}):
+            domain.append(["unbuild_id", "=", False])
         moves = self.search_read(
             "stock.move",
-            [["state", "=", "done"], ["location_dest_id.usage", "=", "customer"]],
-            ["product_id", "location_id", "quantity", "date", unit_field],
+            domain,
+            [
+                "product_id",
+                "location_id",
+                "location_dest_id",
+                "quantity",
+                "date",
+                unit_field,
+            ],
             order="id asc",
         )
 
         product_ids: set[int] = set()
         location_ids: set[int] = set()
+        destination_ids: set[int] = set()
         for move in moves:
             product_id = _ref_id(move.get("product_id"))
             if product_id is not None:
@@ -1621,6 +1648,9 @@ class OdooClient:
             location_id = _ref_id(move.get("location_id"))
             if location_id is not None:
                 location_ids.add(location_id)
+            destination_id = _ref_id(move.get("location_dest_id"))
+            if destination_id is not None:
+                destination_ids.add(destination_id)
 
         product_code, product_unit = self._read_product_code_and_unit(
             product_ids, order="id asc"
@@ -1628,6 +1658,18 @@ class OdooClient:
         location_warehouse, warehouse_code = self._resolve_location_warehouse(
             location_ids, order="id asc"
         )
+        destination_usage: dict[int, str] = {}
+        if destination_ids:
+            for record in self.search_read(
+                "stock.location",
+                [["id", "in", sorted(destination_ids)]],
+                ["usage"],
+                order="id asc",
+            ):
+                record_id = _ref_id(record.get("id"))
+                usage = record.get("usage")
+                if record_id is not None and isinstance(usage, str) and usage:
+                    destination_usage[record_id] = usage
         factors = self._read_line_unit_factors(moves, unit_field, product_unit)
 
         rows: list[dict] = []
@@ -1645,6 +1687,9 @@ class OdooClient:
             site_code = warehouse_code.get(warehouse_id)
             if site_code is None:
                 continue
+            destination_id = _ref_id(move.get("location_dest_id"))
+            if destination_id is not None and destination_id not in destination_usage:
+                continue
             quantity = _finite_float(move.get("quantity"))
             if quantity is None or quantity == 0:
                 continue
@@ -1659,6 +1704,11 @@ class OdooClient:
             occurred_on = _date_part(move.get("date"))
             if occurred_on is None:
                 continue
+            event_type = (
+                "production_issue"
+                if destination_usage.get(destination_id) == "production"
+                else "shipment"
+            )
             rows.append(
                 {
                     "business_key": f"odoo:{db}:stock.move:{move_id}",
@@ -1666,7 +1716,7 @@ class OdooClient:
                     "site_code": site_code,
                     "quantity": abs(quantity),
                     "occurred_on": occurred_on,
-                    "event_type": "shipment",
+                    "event_type": event_type,
                     "source_system": "odoo",
                 }
             )

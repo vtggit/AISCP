@@ -212,7 +212,7 @@ class _VersionServer:
         if model == "stock.move":
             assert domain == [
                 ["state", "=", "done"],
-                ["location_dest_id.usage", "=", "customer"],
+                ["location_dest_id.usage", "in", ["customer", "production"]],
             ]
             return [self._project(record, fields) for record in _MOVES]
         if model == "stock.location":

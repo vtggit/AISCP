@@ -90,7 +90,14 @@ _BASE_FIELDS = {
         "order_id",
         "uom_id",
     },
-    "purchase.order": {"id", "date_order", "partner_id", "picking_type_id", "state"},
+    "purchase.order": {
+        "id",
+        "name",
+        "date_order",
+        "partner_id",
+        "picking_type_id",
+        "state",
+    },
     "stock.picking.type": {"id", "warehouse_id"},
     "res.partner": {"id", "ref", "name", "active"},
     "sale.order.line": {

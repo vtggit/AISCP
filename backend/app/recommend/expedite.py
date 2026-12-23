@@ -49,12 +49,19 @@ recommendation with daily demand ``d`` above 0 and ``expected_on`` is
 after the projected stockout date.
 
 Only lines with at least one flag are listed, carrying the line's
-identity parsed from its ``business_key`` (``OrderType:OrderNbr:
-LineNbr``; an Odoo key ``odoo:<database>:<model>:<record id>`` with
-at least four parts parses the other way round — the model, the
-database and the record id become the ``order_type``, the
-``order_nbr`` and the ``line_nbr``, so every Odoo line keeps its
-own identity), ``open_value`` (``open_units`` times the item-site
+identity. A line stored with an ``order_nbr`` goes by it: the
+``order_type`` is the line's own stored ``order_type`` and the
+``order_nbr`` its stored number, while the ``line_nbr`` stays the
+last part of its ``business_key``, so two lines of one order keep
+distinct identities. Every other line — one with no stored
+``order_nbr``, including a row stored before the column existed or
+an order with no name — carries its identity parsed from its
+``business_key`` (``OrderType:OrderNbr:LineNbr``; an Odoo key
+``odoo:<database>:<model>:<record id>`` with at least four parts
+parses the other way round — the model, the database and the
+record id become the ``order_type``, the ``order_nbr`` and the
+``line_nbr``, so every Odoo line keeps its own identity),
+``open_value`` (``open_units`` times the item-site
 unit cost, rounded to cents, null without a cost), ``days_late``
 (whole days after ``expected_on``, null when not late), the on-hand
 quantity, ``d``, ``days_of_cover`` (the on hand with the lines in
@@ -407,7 +414,21 @@ def expedite_list(as_of: date | None = None) -> dict:
         unit_cost = (
             _finite_float(item_site["unit_cost"]) if item_site is not None else None
         )
-        order_type, order_nbr, line_nbr = _parse_business_key(line.get("business_key"))
+        parsed_order_type, parsed_order_nbr, line_nbr = _parse_business_key(
+            line.get("business_key")
+        )
+        stored_order_nbr = line.get("order_nbr")
+        if isinstance(stored_order_nbr, str) and stored_order_nbr:
+            stored_order_type = line.get("order_type")
+            order_type = (
+                stored_order_type
+                if isinstance(stored_order_type, str) and stored_order_type
+                else parsed_order_type
+            )
+            order_nbr = stored_order_nbr
+        else:
+            order_type = parsed_order_type
+            order_nbr = parsed_order_nbr
         row = {
             "order_type": order_type,
             "order_nbr": order_nbr,

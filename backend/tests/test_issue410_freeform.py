@@ -120,12 +120,14 @@ LINES = [
 ORDERS = [
     {
         "id": 401,
+        "name": "P000401",
         "date_order": "2026-10-01 14:00:00",
         "partner_id": 60,
         "picking_type_id": 41,
     },
     {
         "id": 402,
+        "name": "P000402",
         "date_order": "2026-10-05",
         "partner_id": 61,
         "picking_type_id": 41,
@@ -134,6 +136,7 @@ ORDERS = [
     # has no code -> every line of this order is skipped.
     {
         "id": 403,
+        "name": "P000403",
         "date_order": "2026-10-06",
         "partner_id": 60,
         "picking_type_id": 42,
@@ -171,6 +174,7 @@ EXPECTED = [
         "site_code": "SITE-A",
         "supplier_code": "V-60",
         "order_type": "purchase",
+        "order_nbr": "P000401",
         "open_units": 6.0,
         "promised_on": "2026-11-02",
         "ordered_on": "2026-10-01",
@@ -183,6 +187,7 @@ EXPECTED = [
         "site_code": "SITE-A",
         "supplier_code": "Vendor Sixty-One",
         "order_type": "purchase",
+        "order_nbr": "P000402",
         "open_units": 5.0,
         "promised_on": None,
         "ordered_on": "2026-10-05",
@@ -195,6 +200,7 @@ EXPECTED = [
         "site_code": "SITE-A",
         "supplier_code": "V-60",
         "order_type": "purchase",
+        "order_nbr": "P000401",
         "open_units": 3.0,
         "promised_on": "2026-11-10",
         "ordered_on": "2026-10-01",
@@ -384,9 +390,14 @@ def test_issue410_freeform(monkeypatch):
     order_info = server.models["purchase.order"]
     assert order_info["calls"] == 1
     assert order_info["domains"] == [[["id", "in", [401, 402, 403]]]]
-    assert order_info["fields"] == [["date_order", "partner_id", "picking_type_id"]]
+    assert order_info["fields"] == [
+        ["name", "date_order", "partner_id", "picking_type_id"]
+    ]
     assert order_info["kwargs"] == [
-        {"fields": ["date_order", "partner_id", "picking_type_id"], "offset": 0}
+        {
+            "fields": ["name", "date_order", "partner_id", "picking_type_id"],
+            "offset": 0,
+        }
     ]
 
     picking_info = server.models["stock.picking.type"]

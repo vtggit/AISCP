@@ -74,7 +74,8 @@ SALES_COLUMNS = (
 PURCHASE_WINDOW_SQL = (
     "SELECT latest.id, latest.business_key, latest.item_code, "
     "latest.site_code, latest.supplier_code, latest.order_type, "
-    "latest.open_units, latest.promised_on, latest.ordered_on, "
+    "latest.order_nbr, latest.open_units, latest.promised_on, "
+    "latest.ordered_on, "
     "latest.as_of, latest.source_system, latest.synced_at "
     "FROM ( "
     "SELECT p.*, MAX(p.as_of) OVER (PARTITION BY p.source_system) "

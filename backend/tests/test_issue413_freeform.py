@@ -448,6 +448,7 @@ def test_issue413_freeform(monkeypatch):
             "site_code": "WH-1",
             "supplier_code": "VENDOR-9",
             "order_type": "purchase",
+            "order_nbr": None,
             "open_units": 6.0,
             "promised_on": "2026-11-02",
             "ordered_on": "2026-10-05",

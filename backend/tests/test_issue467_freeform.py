@@ -88,6 +88,7 @@ from app.db.connection import get_connection
 from app.feed.odoo_client import OdooClient
 from app.main import app
 from tests.migration_head import CURRENT_HEAD
+from tests.odoo_names import fields_get_result
 
 _BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -204,6 +205,13 @@ class _OdooStub:
         envelope = json.loads(request.content)
         params = envelope["params"]
         service, method, args = params["service"], params["method"], params["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return self._result(envelope["id"], fields_get_result(args[3]))
         self.calls.append((service, method, args))
         if service == "common" and method == "authenticate":
             assert args[0] == DB

@@ -998,6 +998,9 @@ code is the authority for details.
   as entered (#2192).
 - Odoo syncs now include item-sites that have sold out, storing them with zero on hand so they appear
   on the stockout list (#2194).
+- A single odd ERP record no longer stops a whole sync: overlong item codes and negative costs or lead
+  times are skipped or read as unknown, receipt lines without a vendor are counted as missing, and sync
+  results report how many records were skipped (#2196).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

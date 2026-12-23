@@ -439,6 +439,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   lead-time spread (`backend/app/recommend/supplier_performance.py`).
 - The expedite list: open purchase lines that are late or due after the item runs out, ranked
   by urgency (`backend/app/recommend/expedite.py`).
+- An Odoo open purchase line stored with its order's number is listed by that number with
+  `order_type` `purchase`, keeping the line number from its business key; a line without a
+  stored number falls back to its business key (`backend/app/recommend/expedite.py`).
 - The expedite screen has a Request column with a Draft request button that opens a read-only panel holding a plain-text request and a Copy button; the draft sends no request (`app/js/expedite.js`).
 - On the expedite screen, a line whose `order_type` is exactly `purchase` shows its order number
   alone in the Order cell and as `Order: <order_nbr>` in the draft, with the item code added to the

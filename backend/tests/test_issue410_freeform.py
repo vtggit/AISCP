@@ -18,10 +18,13 @@ search_read is answered by this test. It checks:
   * a line whose product has no default_code, one whose order has no
     resolvable warehouse code, and one whose open_units is zero or
     negative, all skipped (never errors);
-  * the purchase.order.line domain requiring a confirmed order (and
-    not attempting a field-to-field comparison), with the still-open
-    filter applied in Python: the mock answers the line read with every
-    line, fully received and over-received ones included;
+  * the purchase.order.line domain requiring a confirmed order and
+    a move still to be done whose destination is not a supplier
+    location (the move's source is not asked, so a receipt from a
+    transit location counts), and not attempting a field-to-field
+    comparison, with the still-open filter applied in Python: the
+    mock answers the line read with every line, fully received and
+    over-received ones included;
   * as_of passed through when given, else matching
     YYYY-MM-DDTHH:MM:SSZ;
   * each secondary read (purchase.order, stock.picking.type,
@@ -347,20 +350,36 @@ def test_issue410_freeform(monkeypatch):
     line_603 = by_key[f"odoo:{DB}:purchase.order.line:603"]
     assert line_603["open_units"] == 3.0
 
-    # 6. The purchase.order.line read: exactly one domain term,
-    #    requiring a confirmed order. The single "in" term over
-    #    order_id.state is not a field-to-field comparison (an Odoo
-    #    domain cannot compare two fields); the still-open test
-    #    (product_qty > qty_received) is applied in Python, proven by
-    #    the mock answering this one read with every line - fully
-    #    received 606 and over-received 607 included - and the rows
-    #    above containing neither.
+    # 6. The purchase.order.line read: two domain terms, requiring a
+    #    confirmed order and a move still to be done whose
+    #    destination is not a supplier location (the move's source
+    #    is not asked). The "in" term over order_id.state is not a
+    #    field-to-field comparison (an Odoo domain cannot compare
+    #    two fields); the still-open test (product_qty >
+    #    qty_received) is applied in Python, proven by the mock
+    #    answering this one read with every line - fully received
+    #    606 and over-received 607 included - and the rows above
+    #    containing neither.
     line_info = server.models["purchase.order.line"]
     assert line_info["calls"] == 1
-    assert line_info["domains"] == [[["order_id.state", "in", ["purchase", "done"]]]]
+    assert line_info["domains"] == [
+        [
+            ["order_id.state", "in", ["purchase", "done"]],
+            [
+                "move_ids",
+                "any",
+                [
+                    ["state", "not in", ["done", "cancel"]],
+                    ["location_dest_id.usage", "!=", "supplier"],
+                ],
+            ],
+        ]
+    ]
     domain = line_info["domains"][0]
-    assert len(domain) == 1
+    assert len(domain) == 2
     assert domain[0][1] == "in"
+    assert domain[1][0] == "move_ids"
+    assert domain[1][1] == "any"
     assert line_info["fields"] == [
         [
             "product_id",

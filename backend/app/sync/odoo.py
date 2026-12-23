@@ -90,7 +90,12 @@ A string ``as_of`` must parse as ISO-8601; a non-ISO string raises
 never reach a reader. The client is used read-only: the runner calls
 only the client's read methods, never constructs ``business_key``s or
 reshapes rows (the readers already did), and writes nothing beyond the
-repositories' ``upsert_many``. When the runner built the client itself
+repositories' ``upsert_many``. After the open-lines rows are written,
+``run_sync`` calls ``close_others("odoo", <the snapshot>)`` on each
+open-lines repository, zeroing the rows of ``odoo`` from an older
+snapshot that this sync's reads did not return; an injected
+repository without ``close_others`` is skipped. When the runner built
+the client itself
 (``client`` omitted), it is closed before returning — on the failure
 path a failing close is swallowed so it never masks the in-flight
 read or write error.
@@ -264,6 +269,12 @@ def run_sync(
         the six table names; with no clash the result shape is unchanged.
         The guard is skipped when the injected item-sites repository has
         no ``held_by_others``.
+
+        After the writes, each open-lines repository's ``close_others``
+        is called with ``"odoo"`` and this run's snapshot, zeroing the
+        rows of ``odoo`` from an older snapshot that this sync's reads
+        did not return; an injected repository without ``close_others``
+        is skipped and the result shape is unchanged.
 
         One ``as_of`` snapshot value is derived once — the given ``as_of``,
         or the current UTC time at the sync's start — and the same non-empty
@@ -452,6 +463,17 @@ def run_sync(
             result["item_names_held"] = item_names_held
         if clash_count > 0:
             result["clashes"] = clash_count
+        # After the rows are written, close the lines of this source
+        # system that this sync's reads did not return: each open
+        # line from an older snapshot of "odoo" is zeroed at this
+        # sync's snapshot, so a line no longer planned reads as no
+        # open supply or demand. Skipped when an injected repository
+        # has no close_others, the way the runner skips other
+        # optional methods; the result shape is unchanged either way.
+        for open_lines_repo in (open_purchase_lines_repo, open_sales_lines_repo):
+            close_others = getattr(open_lines_repo, "close_others", None)
+            if callable(close_others):
+                close_others("odoo", snapshot)
     except BaseException:
         # Close a runner-built client even when a read or write failed,
         # but a failing close must never mask the in-flight error: the

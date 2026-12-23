@@ -7,17 +7,16 @@ test_issue405_freeform.py does it: it answers ``authenticate`` and
 
   * the line read: exactly one ``sale.order.line`` search_read with
     the stated domain (``order_id.state`` in ``sale``/``done``/
-    ``cancel``, ``display_type`` = False, ``is_service`` = False) and
+    ``cancel``, ``display_type`` = False, ``is_service`` = False,
+    and a move still to be done that is neither a return from the
+    customer nor a delivery straight from the supplier) and
     the stated fields — and the domain contains no ``commitment_date``
-    or ``expected_date`` recency filter, openness being decided by the
-    parent order state alone;
+    or ``expected_date`` recency filter;
   * the rows: a line of 15 ordered and 12 delivered maps to
     ``open_units`` 3; a fully delivered line is kept with
     ``open_units`` 0; a line whose parent order state is ``"done"``
     and a line whose parent order state is ``"cancel"`` each map to
-    ``open_units`` 0, so a line that left the confirmed/open state is
-    zeroed on the next sync instead of being left stale (the read
-    model is upsert-only);
+    ``open_units`` 0;
   * ``ship_on``: the date part of the order's ``commitment_date``
     when set, else of its ``expected_date``, else null;
   * a line whose product has no ``default_code`` and a line whose
@@ -58,6 +57,17 @@ LINE_DOMAIN = [
     ["order_id.state", "in", ["sale", "done", "cancel"]],
     ["display_type", "=", False],
     ["product_id.type", "!=", "service"],
+    [
+        "move_ids",
+        "any",
+        [
+            ["state", "not in", ["done", "cancel"]],
+            ["location_id.usage", "!=", "customer"],
+            "|",
+            ["location_id.usage", "!=", "supplier"],
+            ["location_dest_id.usage", "!=", "customer"],
+        ],
+    ],
 ]
 LINE_FIELDS = [
     "order_id",
@@ -408,8 +418,9 @@ def test_issue757_freeform(monkeypatch):
     assert line_info["fields"] == [LINE_FIELDS]
     assert line_info["kwargs"] == [{"fields": LINE_FIELDS, "offset": 0}]
     # The domain carries no commitment_date or expected_date recency
-    # filter: the parent order state alone decides which lines are
-    # read.
+    # filter: the last term asks for a move still to be done that
+    # is neither a return from the customer nor a delivery straight
+    # from the supplier.
     line_domain = line_info["domains"][0]
     assert not any(
         isinstance(term, list)

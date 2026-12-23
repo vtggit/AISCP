@@ -89,6 +89,7 @@ _BASE_FIELDS = {
         "date_planned",
         "order_id",
         "uom_id",
+        "move_ids",
     },
     "purchase.order": {
         "id",
@@ -108,6 +109,7 @@ _BASE_FIELDS = {
         "qty_delivered",
         "warehouse_id",
         "display_type",
+        "move_ids",
     },
     "sale.order": {"id", "state", "commitment_date", "expected_date"},
     "res.company": {"id", "currency_id"},

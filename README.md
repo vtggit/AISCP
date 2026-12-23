@@ -432,6 +432,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When the list redraws, the table keeps its scroll position while the list's filters stay the
   same and returns keyboard focus to the control or row that had it, without scrolling, unless
   the user has moved it elsewhere.
+- At 1000 px and below, each row stands as a card — severity and signal, codes, detail,
+  detected date and status, then Open and actions — with the column heads visually hidden
+  but still available to screen readers, Open and action controls at least `--target-min`
+  high, and no sideways scrolling.
 
 ### Suppliers
 

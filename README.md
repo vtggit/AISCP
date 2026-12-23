@@ -194,6 +194,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
   the detail pane names the method of the chosen row; period dates stand in spans that never break
   (`app/css/demand.css`, `app/js/demand.js`).
+- Between 901 and 1040 px the Demand list hides the Class column, head and cells, which the detail
+  pane names, so the list and detail stay side by side without sideways scrolling
+  (`app/css/demand.css`).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
@@ -410,6 +413,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Signal column shows a row's title as text for a kind the kind map does not name,
   and the Signal filter labels each such kind by the title of its first row; both fall
   back to the raw kind only when the title is missing, empty, or has no text.
+- The words of a signal stay whole, however wide the detail wants to be.
 - When the list read fails or answers something that is not a list of rows, the screen shows
   a load-error block in place of the table, with the couldn't-load line, the read's message
   when there is one, and a Retry button that re-reads the list.

@@ -8,7 +8,9 @@ when given, order. ``read_products()`` maps ``product.product`` records
 onto the ``InventoryItemCreate`` shape, ``read_on_hand()`` sums internal
 ``stock.quant`` quantities per item and site onto the ``OnHandUpsert``
 shape, ``read_item_sites()`` maps the distinct item/site pairs holding
-internal stock onto the ``ItemSiteUpsert`` shape, ``read_demand_events()``
+internal stock onto the ``ItemSiteUpsert`` shape,
+``read_sold_out_item_sites()`` maps the named item/site pairs Odoo
+still has onto the same shape, ``read_demand_events()``
 maps completed customer shipments (``stock.move``) onto the
 ``DemandEventUpsert`` shape, ``read_lead_time_observations()`` maps
 completed supplier receipts (``stock.move``) onto the
@@ -1189,6 +1191,140 @@ class OdooClient:
             for (item_code, site_code), total in totals.items()
         ]
 
+    def _read_orderpoint_rules(
+        self, product_ids: set[int]
+    ) -> dict[tuple[int, int], list[dict]]:
+        """The active reorder rules for the given product ids, by pair.
+
+        One ``search_read`` on ``stock.warehouse.orderpoint`` with the
+        domain ``[["active", "=", True], ["product_id", "in", ...]]``
+        over the product ids in ascending order, requesting
+        ``product_id``, ``warehouse_id``, ``product_min_qty`` and
+        ``product_max_qty``; omitted entirely when no product id is
+        given. Returns the rules grouped by the
+        ``(product_id, warehouse_id)`` pair they belong to, keeping
+        every rule of a pair so a pair with more than one is visible
+        as ambiguous. Shared by :meth:`read_item_sites` and
+        :meth:`read_sold_out_item_sites`.
+        """
+        orderpoint_rules: dict[tuple[int, int], list[dict]] = {}
+        if not product_ids:
+            return orderpoint_rules
+        for record in self.search_read(
+            "stock.warehouse.orderpoint",
+            [
+                ["active", "=", True],
+                ["product_id", "in", sorted(product_ids)],
+            ],
+            [
+                "product_id",
+                "warehouse_id",
+                "product_min_qty",
+                "product_max_qty",
+            ],
+        ):
+            rule_product_id = _ref_id(record.get("product_id"))
+            rule_warehouse_id = _ref_id(record.get("warehouse_id"))
+            if rule_product_id is None or rule_warehouse_id is None:
+                continue
+            orderpoint_rules.setdefault(
+                (rule_product_id, rule_warehouse_id), []
+            ).append(record)
+        return orderpoint_rules
+
+    def _read_master_lead_times(
+        self, products: dict[int, dict]
+    ) -> dict[int, float | None]:
+        """Each product's master lead time, from its primary vendor.
+
+        The primary vendor is the ``product.supplierinfo`` named by
+        the first id in the product's ``seller_ids``; one
+        ``search_read`` on ``product.supplierinfo`` over those ids in
+        ascending order, requesting ``delay``, omitted entirely when
+        no product names a first vendor. Returns the ``delay`` (as a
+        float) for every product id, null when the product has no
+        ``seller_ids`` or that supplierinfo has no numeric
+        ``delay``. Shared by :meth:`read_item_sites` and
+        :meth:`read_sold_out_item_sites`.
+        """
+        primary_seller: dict[int, int | None] = {}
+        seller_ids_seen: set[int] = set()
+        for product_id, record in products.items():
+            seller_ids = record.get("seller_ids")
+            seller_id: int | None = None
+            if isinstance(seller_ids, (list, tuple)) and seller_ids:
+                seller_id = _ref_id(seller_ids[0])
+            primary_seller[product_id] = seller_id
+            if seller_id is not None:
+                seller_ids_seen.add(seller_id)
+        supplier_delay: dict[int, float | None] = {}
+        if seller_ids_seen:
+            for record in self.search_read(
+                "product.supplierinfo",
+                [["id", "in", sorted(seller_ids_seen)]],
+                ["delay"],
+            ):
+                record_id = _ref_id(record.get("id"))
+                if record_id is not None:
+                    supplier_delay[record_id] = _finite_float(record.get("delay"))
+        return {
+            product_id: (
+                supplier_delay.get(seller_id) if seller_id is not None else None
+            )
+            for product_id, seller_id in primary_seller.items()
+        }
+
+    @staticmethod
+    def _item_site_row(
+        item_code: str,
+        site_code: str,
+        record: dict,
+        product_id: int,
+        warehouse_id: int,
+        rules: list[dict],
+        lead_time: float | None,
+    ) -> dict:
+        """Shape one item/site pair onto the ``ItemSiteUpsert`` shape.
+
+        ``unit_cost`` is the product's ``standard_price`` as a float
+        (or null when it is not a finite number), ``safety_stock``
+        stays null, and ``master_lead_time_days`` is the lead time
+        read by :meth:`_read_master_lead_times`. When exactly one
+        rule matches the pair and both its ``product_min_qty`` and
+        ``product_max_qty`` are finite numbers, ``reorder_point``
+        and ``max_qty`` carry them as floats and ``order_qty`` their
+        difference when it is greater than 0 and finite (a
+        difference that overflows the float range leaves
+        ``order_qty`` null); a pair with no rule, more than one
+        rule, or a rule whose min or max is not a finite number
+        leaves all three null. Shared by :meth:`read_item_sites`
+        and :meth:`read_sold_out_item_sites`, so both answer the
+        same values for a pair.
+        """
+        reorder_point: float | None = None
+        max_qty: float | None = None
+        order_qty: float | None = None
+        if len(rules) == 1:
+            min_qty = _finite_float(rules[0].get("product_min_qty"))
+            max_rule_qty = _finite_float(rules[0].get("product_max_qty"))
+            if min_qty is not None and max_rule_qty is not None:
+                reorder_point = min_qty
+                max_qty = max_rule_qty
+                order_qty_value = max_rule_qty - min_qty
+                if order_qty_value > 0 and math.isfinite(order_qty_value):
+                    order_qty = order_qty_value
+        return {
+            "item_code": item_code,
+            "site_code": site_code,
+            "unit_cost": _finite_float(record.get("standard_price")),
+            "reorder_point": reorder_point,
+            "safety_stock": None,
+            "max_qty": max_qty,
+            "order_qty": order_qty,
+            "master_lead_time_days": lead_time,
+            "source_system": "odoo",
+        }
+
     def read_item_sites(self) -> list[dict]:
         """Read internal-stock item/site pairs shaped for ``ItemSiteUpsert``.
 
@@ -1273,55 +1409,14 @@ class OdooClient:
             location_ids
         )
 
-        orderpoint_rules: dict[tuple[int, int], list[dict]] = {}
-        if product_ids:
-            for record in self.search_read(
-                "stock.warehouse.orderpoint",
-                [
-                    ["active", "=", True],
-                    ["product_id", "in", sorted(product_ids)],
-                ],
-                [
-                    "product_id",
-                    "warehouse_id",
-                    "product_min_qty",
-                    "product_max_qty",
-                ],
-            ):
-                rule_product_id = _ref_id(record.get("product_id"))
-                rule_warehouse_id = _ref_id(record.get("warehouse_id"))
-                if rule_product_id is None or rule_warehouse_id is None:
-                    continue
-                orderpoint_rules.setdefault(
-                    (rule_product_id, rule_warehouse_id), []
-                ).append(record)
-
-        primary_seller: dict[int, int | None] = {}
-        seller_ids_seen: set[int] = set()
-        for product_id, record in products.items():
-            seller_ids = record.get("seller_ids")
-            seller_id: int | None = None
-            if isinstance(seller_ids, (list, tuple)) and seller_ids:
-                seller_id = _ref_id(seller_ids[0])
-            primary_seller[product_id] = seller_id
-            if seller_id is not None:
-                seller_ids_seen.add(seller_id)
-
-        supplier_delay: dict[int, float | None] = {}
-        if seller_ids_seen:
-            for record in self.search_read(
-                "product.supplierinfo",
-                [["id", "in", sorted(seller_ids_seen)]],
-                ["delay"],
-            ):
-                record_id = _ref_id(record.get("id"))
-                if record_id is not None:
-                    supplier_delay[record_id] = _finite_float(record.get("delay"))
+        orderpoint_rules = self._read_orderpoint_rules(product_ids)
+        lead_times = self._read_master_lead_times(products)
 
         rows: list[dict] = []
         seen: set[tuple[str, str]] = set()
         for quant in quants:
-            record = products.get(_ref_id(quant.get("product_id")))
+            product_id = _ref_id(quant.get("product_id"))
+            record = products.get(product_id)
             if record is None:
                 continue
             item_code = record.get("default_code")
@@ -1337,39 +1432,126 @@ class OdooClient:
             if key in seen:
                 continue
             seen.add(key)
-            lead_time: float | None = None
-            seller_id = primary_seller.get(_ref_id(quant.get("product_id")))
-            if seller_id is not None:
-                lead_time = supplier_delay.get(seller_id)
-            rules = orderpoint_rules.get(
-                (_ref_id(quant.get("product_id")), warehouse_id), []
-            )
-            reorder_point: float | None = None
-            max_qty: float | None = None
-            order_qty: float | None = None
-            if len(rules) == 1:
-                min_qty = _finite_float(rules[0].get("product_min_qty"))
-                max_rule_qty = _finite_float(rules[0].get("product_max_qty"))
-                if min_qty is not None and max_rule_qty is not None:
-                    reorder_point = min_qty
-                    max_qty = max_rule_qty
-                    order_qty_value = max_rule_qty - min_qty
-                    if order_qty_value > 0 and math.isfinite(order_qty_value):
-                        order_qty = order_qty_value
             rows.append(
-                {
-                    "item_code": item_code,
-                    "site_code": site_code,
-                    "unit_cost": _finite_float(record.get("standard_price")),
-                    "reorder_point": reorder_point,
-                    "safety_stock": None,
-                    "max_qty": max_qty,
-                    "order_qty": order_qty,
-                    "master_lead_time_days": lead_time,
-                    "source_system": "odoo",
-                }
+                self._item_site_row(
+                    item_code,
+                    site_code,
+                    record,
+                    product_id,
+                    warehouse_id,
+                    orderpoint_rules.get((product_id, warehouse_id), []),
+                    lead_times.get(product_id),
+                )
             )
         return rows
+
+    def read_sold_out_item_sites(self, pairs) -> list[dict]:
+        """Read named item/site pairs that still hold, as item sites.
+
+        Answers, in ascending ``(item_code, site_code)`` order, one
+        row per pair in ``pairs`` that Odoo still has, shaped exactly
+        as :meth:`read_item_sites` shapes a pair — the same cost,
+        lead time and reorder rule, read through the shared helpers
+        :meth:`_read_orderpoint_rules`,
+        :meth:`_read_master_lead_times` and :meth:`_item_site_row`.
+        An item code counts when an active ``product.product`` with
+        that ``default_code`` has ``is_storable`` set, and a site
+        code counts when an active ``stock.warehouse`` has that
+        ``code``. Each is resolved by one ``search_read`` by the
+        codes named — ``default_code`` in the item codes and ``code``
+        in the site codes — and neither read names ``active``, so
+        Odoo leaves archived records out of its answers by itself.
+        A pair whose product has no ``is_storable`` gives no row:
+        Odoo keeps no stock record for such a product, so a missing
+        stock record says nothing about it. When no pair is named,
+        no request is made and the answer is ``[]``. If a code read
+        returns more than one active record — more than one storable
+        product with the same ``default_code``, or more than one
+        warehouse with the same ``code`` — the answer is ambiguous
+        and the method raises ``OdooError`` naming the code, rather
+        than choosing one record. The method only reads through
+        :meth:`search_read`; it writes nothing.
+        """
+        if not pairs:
+            return []
+        named: set[tuple[str, str]] = set()
+        for pair in pairs:
+            if (
+                isinstance(pair, (tuple, list))
+                and len(pair) == 2
+                and isinstance(pair[0], str)
+                and pair[0]
+                and isinstance(pair[1], str)
+                and pair[1]
+            ):
+                named.add((pair[0], pair[1]))
+        if not named:
+            return []
+        item_codes = sorted({item_code for item_code, _site_code in named})
+        site_codes = sorted({site_code for _item_code, site_code in named})
+
+        product_by_code: dict[str, tuple[int, dict]] = {}
+        for record in self.search_read(
+            "product.product",
+            [["default_code", "in", item_codes]],
+            ["default_code", "standard_price", "seller_ids", "is_storable"],
+        ):
+            code = record.get("default_code")
+            if not isinstance(code, str) or not code or code not in item_codes:
+                continue
+            if not record.get("is_storable"):
+                continue
+            record_id = _ref_id(record.get("id"))
+            if record_id is None:
+                continue
+            if code in product_by_code:
+                raise OdooError(f"multiple storable products match item code '{code}'")
+            product_by_code[code] = (record_id, record)
+
+        warehouse_id_by_code: dict[str, int] = {}
+        for record in self.search_read(
+            "stock.warehouse",
+            [["code", "in", site_codes]],
+            ["code"],
+        ):
+            code = record.get("code")
+            if not isinstance(code, str) or not code or code not in site_codes:
+                continue
+            record_id = _ref_id(record.get("id"))
+            if record_id is None:
+                continue
+            if code in warehouse_id_by_code:
+                raise OdooError(f"multiple warehouses match site code '{code}'")
+            warehouse_id_by_code[code] = record_id
+
+        qualifying: list[tuple[str, str, int, dict, int]] = []
+        for item_code, site_code in sorted(named):
+            resolved = product_by_code.get(item_code)
+            warehouse_id = warehouse_id_by_code.get(site_code)
+            if resolved is None or warehouse_id is None:
+                continue
+            product_id, record = resolved
+            qualifying.append((item_code, site_code, product_id, record, warehouse_id))
+        if not qualifying:
+            return []
+
+        products = {
+            product_id: record for _code, _site, product_id, record, _wid in qualifying
+        }
+        orderpoint_rules = self._read_orderpoint_rules(set(products))
+        lead_times = self._read_master_lead_times(products)
+        return [
+            self._item_site_row(
+                item_code,
+                site_code,
+                record,
+                product_id,
+                warehouse_id,
+                orderpoint_rules.get((product_id, warehouse_id), []),
+                lead_times.get(product_id),
+            )
+            for item_code, site_code, product_id, record, warehouse_id in qualifying
+        ]
 
     def read_demand_events(self) -> list[dict]:
         """Read completed customer shipments shaped for ``DemandEventUpsert``.

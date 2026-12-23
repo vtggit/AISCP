@@ -10,6 +10,21 @@ matching Postgres repository's ``upsert_many``. If any of the six
 reads raises, the error propagates and no ``upsert_many`` is called: a
 failed extract never half-writes.
 
+After the six reads, and before anything is written, ``run_sync``
+reconciles sold-out pairs through ``read_sold_out_item_sites()``: it
+asks for the pairs ``item_sites`` stores for ``odoo`` (through the
+item-sites repository's ``pairs_of``) or that a demand event, lead
+time observation, open purchase line or open sales line names,
+without those ``read_item_sites()`` lists. The answer is stored with
+the other item-sites, and each answered pair gets an on-hand row of
+quantity 0 at this sync's ``as_of`` unless ``read_on_hand()`` already
+has a row for it. A pair not in the answer keeps what is stored. The
+clash guard runs after this, so a pair another source holds is kept
+by that source. If the sold-out read raises, the error propagates and
+no ``upsert_many`` is called, as with the six reads; it is skipped
+only when the client has no such method or the item-sites repository
+has no ``pairs_of``.
+
 After the six reads, ``run_sync`` reads ``read_supplier_terms()`` as an
 optional seventh: it is skipped — the six read models proceed either
 way — when the client has no such method or when it raises
@@ -110,7 +125,11 @@ from app.repositories.open_sales_lines_postgres_repository import (
 from app.repositories.supplier_terms_postgres_repository import (
     SupplierTermsPostgresRepository,
 )
-from app.sync.clashes import apply_clash_guard, apply_item_name_guard
+from app.sync.clashes import (
+    apply_clash_guard,
+    apply_item_name_guard,
+    row_pairs,
+)
 
 __all__ = ["run_sync"]
 
@@ -182,6 +201,21 @@ def run_sync(
         ``open_sales_lines`` — to that repository's ``upsert_many`` return
         value.
 
+        Before the optional reads and before any write, the sold-out
+        reconciliation reads ``read_sold_out_item_sites()`` with the
+        pairs ``item_sites`` stores for ``odoo`` (through the
+        item-sites repository's ``pairs_of``) or that a demand event,
+        lead time observation, open purchase line or open sales line
+        names, without those ``read_item_sites()`` lists. The answer
+        joins the item-site rows, and each answered pair gets an
+        on-hand row of quantity 0 at this sync's ``as_of`` unless
+        ``read_on_hand()`` already has a row for it; a pair not in
+        the answer keeps what is stored. The clash guard below runs
+        over the added rows too. An error from the sold-out read
+        propagates and nothing is written; the read is skipped only
+        when the client has no such method or the item-sites
+        repository has no ``pairs_of``.
+
         After the six reads, ``read_supplier_terms()`` is read as an
         optional seventh: it is skipped — the six read models proceed
         either way — when the client has no such method or when it raises
@@ -250,6 +284,54 @@ def run_sync(
         lead_time_rows = client.read_lead_time_observations()
         open_purchase_line_rows = client.read_open_purchase_lines(snapshot)
         open_sales_line_rows = client.read_open_sales_lines(snapshot)
+
+        # Sold-out reconciliation: after the six reads and before
+        # anything is written, ask for the pairs item_sites stores
+        # for odoo or that a demand, receipt, purchase or sales row
+        # names, without those read_item_sites() lists. The answer
+        # joins the item-site rows, each with a zero on-hand row at
+        # this sync's as_of unless read_on_hand() already has a row
+        # for the pair. An error here propagates and nothing is
+        # written; skipped only when the client has no such method
+        # or the item-sites repository has no pairs_of.
+        if item_sites_repo is None:
+            item_sites_repo = ItemSitePostgresRepository()
+        sold_out_reader = getattr(client, "read_sold_out_item_sites", None)
+        pairs_of = getattr(item_sites_repo, "pairs_of", None)
+        if sold_out_reader is not None and pairs_of is not None:
+            candidate_pairs = set(pairs_of("odoo"))
+            candidate_pairs.update(
+                row_pairs(
+                    [
+                        demand_event_rows,
+                        lead_time_rows,
+                        open_purchase_line_rows,
+                        open_sales_line_rows,
+                    ]
+                )
+            )
+            candidate_pairs.difference_update(row_pairs([item_site_rows]))
+            if candidate_pairs:
+                on_hand_pairs = set(row_pairs([on_hand_rows]))
+                for row in sold_out_reader(candidate_pairs):
+                    if not isinstance(row, dict):
+                        continue
+                    item_code = row.get("item_code")
+                    site_code = row.get("site_code")
+                    if not isinstance(item_code, str) or not isinstance(site_code, str):
+                        continue
+                    item_site_rows.append(row)
+                    if (item_code, site_code) not in on_hand_pairs:
+                        on_hand_pairs.add((item_code, site_code))
+                        on_hand_rows.append(
+                            {
+                                "item_code": item_code,
+                                "site_code": site_code,
+                                "quantity_on_hand": 0.0,
+                                "as_of": snapshot,
+                                "source_system": "odoo",
+                            }
+                        )
 
         # Optional seventh read: skipped — the six read models proceed
         # either way — when the client has no such method or when it

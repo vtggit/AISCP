@@ -11,8 +11,9 @@ vendor whose name is longer than 64 characters.  A whole
 the 65-character product appears in no list and the 64-character
 one in all of them, and the sync logs the one warning.  A downgrade
 to ``0058_parameter_writeback_pending`` with no value over 64
-characters succeeds and deletes no row, while one with the whole
-name stored fails, leaves the schema at the new head and changes
+characters succeeds, keeps a code of exactly 64 whole and deletes
+no row, while one with the whole name stored in any one of the
+three tables fails, leaves the schema at the new head and changes
 no row.  An Acumatica receipt line without a vendor is counted as
 ``missing_vendor`` and the other receipt is stored.
 """
@@ -712,7 +713,7 @@ def test_issue2196_freeform(client, monkeypatch, caplog):
         )
 
     # A downgrade with no value over 64 characters succeeds and
-    # deletes no row.
+    # deletes no row; a code of exactly 64 characters stays whole.
     before_counts = _counts()
     assert all(count > 0 for count in before_counts.values())
     conn = get_connection()
@@ -724,7 +725,7 @@ def test_issue2196_freeform(client, monkeypatch, caplog):
                 "supplier_terms",
             ):
                 cur.execute(
-                    f"UPDATE {table} SET supplier_code = 'SHORT-1' "
+                    f"UPDATE {table} SET supplier_code = left(supplier_code, 64) "
                     "WHERE length(supplier_code) > 64"
                 )
         conn.commit()
@@ -733,6 +734,12 @@ def test_issue2196_freeform(client, monkeypatch, caplog):
     alembic_command.downgrade(_alembic_config(), "0058_parameter_writeback_pending")
     assert _revision() == "0058_parameter_writeback_pending"
     assert _counts() == before_counts
+    for table in (
+        "lead_time_observations",
+        "open_purchase_lines",
+        "supplier_terms",
+    ):
+        assert _supplier_codes(table) == [VENDOR_NAME[:64]]
     alembic_command.upgrade(_alembic_config(), "head")
     assert _revision() == CURRENT_HEAD
 
@@ -761,6 +768,40 @@ def test_issue2196_freeform(client, monkeypatch, caplog):
         "supplier_terms",
     ):
         assert _supplier_codes(table) == [VENDOR_NAME]
+
+    # All three tables are looked at before anything changes: with the
+    # whole name left in only one of them, the downgrade still fails,
+    # by the check and not by the type change, and changes no row.
+    synced_tables = (
+        "lead_time_observations",
+        "open_purchase_lines",
+        "supplier_terms",
+    )
+    for long_table in synced_tables:
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                for table in synced_tables:
+                    if table == long_table:
+                        continue
+                    cur.execute(
+                        f"UPDATE {table} SET supplier_code = left(supplier_code, 64)"
+                    )
+            conn.commit()
+        finally:
+            conn.close()
+        counts_before_one = _counts()
+        with pytest.raises(Exception) as excinfo:
+            alembic_command.downgrade(
+                _alembic_config(), "0058_parameter_writeback_pending"
+            )
+        error_text = _error_text(excinfo.value)
+        assert long_table in error_text, error_text
+        assert "value too long" not in error_text, error_text
+        assert _revision() == CURRENT_HEAD
+        assert _counts() == counts_before_one
+        assert _supplier_codes(long_table) == [VENDOR_NAME]
+        _run_odoo_sync(monkeypatch, server)
 
     # After the failed downgrade, the next sync stores the whole name.
     _run_odoo_sync(monkeypatch, server)

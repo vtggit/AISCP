@@ -998,8 +998,9 @@ code is the authority for details.
   as entered (#2192).
 - Odoo syncs now include item-sites that have sold out, storing them with zero on hand so they appear
   on the stockout list (#2194).
-- A single odd ERP record no longer stops a whole sync: overlong item codes and negative costs or lead
-  times are skipped or read as unknown, receipt lines without a vendor are counted as missing, and sync
+- A single odd ERP record no longer stops a whole sync: a supplier code may be as long as a vendor's
+  name (the API takes up to 255 characters), item codes over 64 characters are left out, negative costs
+  and lead times are read as unknown, receipt lines without a vendor are skipped and counted, and sync
   results report how many records were skipped (#2196).
 
 ### Security

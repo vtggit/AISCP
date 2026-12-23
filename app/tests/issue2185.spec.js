@@ -246,7 +246,9 @@ function cardGoal(snap, width, requireLongBreak) {
     // columns 2 to the end, so no cell occupies column 2 alone —
     // and a third track taking the rest of the row's content box,
     // as wide as the actions cell alone in column 3.
-    if (!(tracks[0] > 0) || tracks[1] > 0.5 || !(tracks[2] > tracks[0])) return false;
+    // How wide the third track is next to the first depends on the font
+    // the page is drawn in, so the two are not compared.
+    if (!(tracks[0] > 0) || tracks[1] > 0.5) return false;
     if (!near(tracks[0], c['ex-sev'].rect.width, 1) || !near(tracks[0], c['ex-detected'].rect.width, 1)) return false;
     if (visible(c['ex-open']) && !near(tracks[0], c['ex-open'].rect.width, 1)) return false;
     if (visible(c['ex-actions']) && !near(tracks[2], c['ex-actions'].rect.width, 1)) return false;

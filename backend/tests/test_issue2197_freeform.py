@@ -420,6 +420,18 @@ def test_issue2197_freeform(client, monkeypatch):
         assert lines[item_c]["order_nbr"] == renamed_b
         assert lines[item_c]["line_nbr"] == "603"
 
+        # An order that has lost its name: the next sync writes null over
+        # the number it had, and its line reads as before.
+        server.records["purchase.order"][1]["name"] = False
+        _run_sync(monkeypatch, server, sync_as_of)
+        stored = _stored_by_key()
+        assert stored[odoo_keys[0]]["order_nbr"] == name_a
+        assert stored[odoo_keys[2]]["order_nbr"] is None
+        lines = _expedite_by_item(client, today)
+        assert lines[item_c]["order_type"] == "purchase.order.line"
+        assert lines[item_c]["order_nbr"] == db
+        assert lines[item_c]["line_nbr"] == "603"
+
         alembic_command.downgrade(_alembic_config(), "0059_long_supplier_codes")
         assert _revision() == "0059_long_supplier_codes"
         assert _business_keys_present() == set(all_keys)

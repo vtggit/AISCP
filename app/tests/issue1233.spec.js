@@ -43,16 +43,18 @@
 //     and full: .rl-body (which holds [data-testid="releases-table"])
 //     is at least as tall as four of its rows
 //     ([data-testid="releases-row"]) — and, the sections being full,
-//     no taller: the four-row floor holds exactly four rows, the
-//     releases table does not overflow it; the two sections give up
-//     the height instead — each scrolls inside itself (overflow-y:
-//     auto) when the view cannot show all of it, so every control in
-//     it can still be scrolled to and used — at 1280x720 the Create
-//     grant button, the grants section's furthest control, scrolls
-//     into the section's visible area, the form's bottom clipping at
-//     the section's own scroll, never beyond it. The admin fills the
-//     form (Order plan, 5000, 20000, 26) and clicks Create grant,
-//     which sends exactly one POST /api/standing-grants.
+//     no taller at 1280x720: the four-row floor holds exactly four
+//     rows, the releases table does not overflow it; the two sections
+//     give up the height instead — each scrolls inside itself
+//     (overflow-y: auto) when the view cannot show all of it, so
+//     every control in it can still be scrolled to and used — at
+//     1280x720 the Create grant button, the grants section's furthest
+//     control, scrolls into the section's visible area, the form's
+//     bottom clipping at the section's own scroll, never beyond it.
+//     At 390x844 the shell scrolls instead and the sections size to
+//     their content. The admin fills the form (Order plan, 5000,
+//     20000, 26) and clicks Create grant, which sends exactly one
+//     POST /api/standing-grants.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with one page.route('**/api/**', handler), the way
@@ -930,9 +932,9 @@ test('issue1233 freeform', async ({ page }) => {
   await expect(grantRows.nth(0).locator('td').nth(3)).toHaveText('26 h');
   expect(pageErrors).toEqual([]);
 
-  // --- room, at 390x844: the same, on the phone ----------------------
+  // --- room, at 390x844: on the phone the shell scrolls --------------
   // Both sections are still open and full: the releases table's
-  // region stays at least as tall as four of its rows.
+  // body stays at least as tall as four of its rows.
   page.setViewportSize({ width: 390, height: 844 });
   const room390 = await page.evaluate(() => {
     const body = document.querySelector('.rl-body');
@@ -943,8 +945,6 @@ test('issue1233 freeform', async ({ page }) => {
     };
   });
   expect(room390.body).toBeGreaterThanOrEqual(4 * room390.row);
-  // Same on the phone: the floor holds exactly four rows, not more.
-  expect(room390.body).toBeLessThanOrEqual(4 * room390.row + 1);
 
   const sections390 = await page.evaluate(() => {
     const section = (selector) => {
@@ -963,11 +963,12 @@ test('issue1233 freeform', async ({ page }) => {
   expect(sections390.pageScrollWidth).toBeLessThanOrEqual(390);
   expect(sections390.transfers.overflowY).toBe('auto');
   expect(sections390.grants.overflowY).toBe('auto');
-  expect(sections390.grants.scrolls).toBe(true);
+  expect(sections390.transfers.scrolls).toBe(false);
+  expect(sections390.grants.scrolls).toBe(false);
 
   // Every control in the grants section can still be scrolled to
   // and used: the Create grant button, the section's furthest
-  // control, reaches the section's visible area.
+  // control, reaches the section's visible area through the shell.
   await page.evaluate(() => {
     document
       .querySelector('[data-testid="releases-grant-create"]')

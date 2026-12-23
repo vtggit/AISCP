@@ -26,12 +26,13 @@
 //     1,000 item-sites. There may be more." — a shorter answer,
 //     the loading skeleton, an error and the empty note show no
 //     line, and the line describes what was loaded, so a pressed
-//     demand-class chip never changes it — at 900px and below, where the
-//     panes stack, the view scrolls vertically instead of the panes
-//     filling it: the root and the split take flex: none, the list
+//     demand-class chip never changes it — at 900px and below, where
+//     the panes stack, the shell scrolls vertically instead of the
+//     panes filling it: the root and the split take flex: none, the list
 //     keeps a fixed height (clamp(240px, 50vh, 520px)) whose body
 //     scrolls within it, and the detail shows at its full height
-//     below the list without scrolling of its own; the header does
+//     below the list without scrolling of its own, which the shell
+//     scrolls to; the header does
 //     not pin: the list's port is too short for a pinned header to
 //     ever clear a row, so the header stays in flow and scrolls with
 //     the rows; each row is a
@@ -236,7 +237,8 @@
 //
 // At 1440x900 neither the document nor the view scrolls: the list pane
 // and the detail pane scroll on their own. At 900px and below the
-// panes stack and the page never scrolls sideways.
+// shell scrolls, the list body scrolls within its fixed-height list,
+// and the page never scrolls sideways.
 // The detail pane's scroll position is kept across every rebuild that
 // shows the same item-site's detail before and after it — an opened
 // or closed form, a panel's answer, a pressed chip, the reloaded

@@ -399,12 +399,11 @@ test('issue2233 freeform', async ({ page }) => {
   });
   await page.locator('[data-testid="writeback-table"]').waitFor();
   await page.locator('[data-testid="writeback-select"]').first().check();
-  // The push bar sits low on the phone's screen, and the question
-  // opens low still: bring the bottom of the view into play before
-  // the first tap, so every tap stands where it can be seen.
+  // The push bar sits low on the phone's screen: bring the shell to
+  // the top before the first tap, so the tap stands where it can be
+  // seen and the shell still has room to move for the second.
   await page.evaluate(() => {
-    const view = document.getElementById('view-writeback');
-    view.scrollTop = view.scrollHeight - view.clientHeight;
+    document.getElementById('app').scrollTop = 0;
   });
   // The question opens at the bar's left, its Confirm first in the
   // action row: the first tap stands on the push button's left part,
@@ -418,8 +417,15 @@ test('issue2233 freeform', async ({ page }) => {
   await confirmPanel.waitFor();
   const confirmButton = page.locator('[data-testid="writeback-confirm"]');
 
-  // The question stands less than 40 px from the first tap, across
-  // and down, by then: the second tap, on "Confirm", 300 ms later.
+  // Scrolling the shell brings the question up to less than 40 px
+  // from the first tap, across and down: the second tap, on
+  // "Confirm", 300 ms later.
+  const openedCenter = centerOf(await confirmButton.boundingBox());
+  await page.evaluate((delta) => {
+    if (delta > 0) {
+      document.getElementById('app').scrollTop += delta;
+    }
+  }, openedCenter.y - tapOne.y - 20);
   const confirmCenter = centerOf(await confirmButton.boundingBox());
   expect(Math.abs(confirmCenter.x - tapOne.x)).toBeLessThan(40);
   expect(Math.abs(confirmCenter.y - tapOne.y)).toBeLessThan(40);

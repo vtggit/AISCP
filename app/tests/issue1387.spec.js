@@ -1,11 +1,11 @@
 // Proving spec for AIERP issue #1387 — the Demand view's narrow
 // layout (#/demand, 900px and below): with the panes stacked they
-// are taller than the view, so the view scrolls vertically (never
-// sideways) instead of squeezing the panes into it — the root and
-// the split take flex: none, the list keeps a usable fixed height
+// are taller than the window, so the shell (#app) scrolls vertically
+// (never sideways) instead of squeezing the panes into it — the root
+// and the split take flex: none, the list keeps a usable fixed height
 // (clamp(240px, 50vh, 520px)) whose body scrolls within it as it
 // does now, and the detail shows at its full height below the list,
-// which the view scrolls to. The document never scrolls, at any
+// which the shell scrolls to. The document never scrolls, at any
 // width, and above 900 pixels the layout is unchanged: neither the
 // document nor the view scrolls, and the list body scrolls on its
 // own.
@@ -25,10 +25,9 @@
 //     .d-list-body; after .d-list-body is scrolled to its end, a
 //     plain click on row R40 selects it — the detail title reads
 //     "R40 · S1" — the top of .d-detail lies at or below the
-//     bottom of .d-list, and #view-demand scrolls (its scrollHeight
-//     greater than its clientHeight); after the view is scrolled to
-//     its end, the bottom of .d-detail lies inside the view's
-//     visible box;
+//     bottom of .d-list, and #app scrolls (its scrollHeight
+//     greater than its clientHeight); after the shell is scrolled to
+//     its end, the bottom of .d-detail lies inside the window;
 //   * the document never scrolls at 390x844: its scrollHeight is at
 //     most window.innerHeight and its scrollWidth at most 390;
 //   * at 1440x900 with the same data neither the document nor
@@ -442,8 +441,8 @@ test('issue1387 freeform', async ({ page }) => {
   const ctrl = await mockDemandApi(page);
   const pageErrors = collectPageErrors(page);
 
-  // --- the admin pass at 390x844: the view scrolls, the panes keep
-  //     their own sizes --------------------------------------------
+  // --- the admin pass at 390x844: the shell scrolls, the panes keep
+//     their own sizes --------------------------------------------
   page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/demand');
   await signIn(page, 'planner1');
@@ -497,20 +496,20 @@ test('issue1387 freeform', async ({ page }) => {
   });
   expect(stacked.detailTop).toBeGreaterThanOrEqual(stacked.listBottom - 0.5);
 
-  // ... and the view scrolls: its content is taller than the view.
+  // ... and the shell scrolls: its content is taller than the window.
   const viewScrolls = await page.evaluate(() => {
-    const view = document.getElementById('view-demand');
+    const view = document.getElementById('app');
     return { scrollHeight: view.scrollHeight, clientHeight: view.clientHeight };
   });
   expect(viewScrolls.scrollHeight).toBeGreaterThan(viewScrolls.clientHeight);
 
-  // Scrolled to its end, the view reaches the detail's bottom.
+  // Scrolled to its end, the shell reaches the detail's bottom.
   await page.evaluate(() => {
-    const view = document.getElementById('view-demand');
+    const view = document.getElementById('app');
     view.scrollTop = view.scrollHeight;
   });
   const detailAtEnd = await page.evaluate(() => {
-    const view = document.getElementById('view-demand').getBoundingClientRect();
+    const view = document.getElementById('app').getBoundingClientRect();
     const detail = document.querySelector('.d-detail').getBoundingClientRect();
     return {
       detailBottom: detail.bottom,
@@ -622,21 +621,21 @@ test('issue1387 freeform', async ({ page }) => {
   const viewerListBox = await page.locator('.d-list').boundingBox();
   expect(viewerListBox.height).toBeGreaterThanOrEqual(240);
 
-  // ... the view scrolls ...
+  // ... the shell scrolls ...
   const viewerView = await page.evaluate(() => {
-    const view = document.getElementById('view-demand');
+    const view = document.getElementById('app');
     return { scrollHeight: view.scrollHeight, clientHeight: view.clientHeight };
   });
   expect(viewerView.scrollHeight).toBeGreaterThan(viewerView.clientHeight);
 
-  // ... and the view reaches the detail's bottom when it is scrolled
+  // ... and the shell reaches the detail's bottom when it is scrolled
   // to its end.
   await page.evaluate(() => {
-    const view = document.getElementById('view-demand');
+    const view = document.getElementById('app');
     view.scrollTop = view.scrollHeight;
   });
   const viewerEnd = await page.evaluate(() => {
-    const view = document.getElementById('view-demand').getBoundingClientRect();
+    const view = document.getElementById('app').getBoundingClientRect();
     const detail = document.querySelector('.d-detail').getBoundingClientRect();
     return {
       detailBottom: detail.bottom,

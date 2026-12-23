@@ -329,15 +329,14 @@
   color: var(--color-ink-3);
 }
 
-/* Narrow: the view still scrolls as one (the document never does);
-   the levers stack and are too high to stay, so they scroll with
-   the rest and nothing stands pinned above a control the keyboard
-   reaches; the summary collapses to one column, the table goes
-   compact on its tighter eight-row cap — nothing may push the view
-   sideways. */
+/* Narrow: the shell scrolls (the document never does); the levers
+   stack and are too high to stay, so they scroll with the rest and
+   nothing stands pinned above a control the keyboard reaches; the
+   summary collapses to one column, the table goes compact on its
+   tighter eight-row cap — nothing may push the view sideways. */
 @media (max-width: 900px) {
   #view-scenario.is-active {
-    scroll-padding-top: 0;
+    overflow: hidden;
   }
 
   #view-scenario.is-active #scenario-root {

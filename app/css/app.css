@@ -403,6 +403,55 @@ input {
 @media (max-width: 900px) {
   #app {
     flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* The shell is the one vertical scroller: the main column sizes
+     to its content (never shorter than the window) and each view
+     sizes to its own content, so a view never scrolls on its own
+     and no inner pane is starved by a fixed height. The document
+     itself never scrolls. */
+  #app .main {
+    flex: none;
+    min-height: 100%;
+  }
+
+  #app .view.is-active {
+    flex: none;
+    min-height: auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  #app #view-scenario.is-active {
+    overflow: hidden;
+  }
+
+  #app .view.is-active > *,
+  #app .view.is-active > * > *,
+  #app .view.is-active > * > * > * {
+    flex: none;
+    min-height: auto;
+  }
+
+  /* The long lists keep a scroll of their own, capped at 75vh. */
+  #app .view.is-active .bf-scroll,
+  #app .view.is-active .ex-scroll,
+  #app .view.is-active .ex-table-region,
+  #app .view.is-active .g-body,
+  #app .view.is-active .log-scroll,
+  #app .view.is-active .rl-table-region {
+    flex: none;
+    min-height: auto;
+    max-height: 75vh;
+    overflow-y: auto;
+  }
+
+  /* The Suppliers column sizes to its content like the other
+     views; its tables keep their own eight-row caps. */
+  #app .view.is-active #suppliers-root > .sp {
+    overflow: visible;
   }
 
   .sidebar {
@@ -1997,17 +2046,28 @@ input {
   }
 
   .q-split {
+    flex: none;
     flex-direction: column;
   }
 
+  /* The tab and chip rows shrink to the bar instead of pushing it
+     sideways: their buttons wrap within the width they are given. */
+  #app .view.is-active .q-tabs,
+  #app .view.is-active .q-chips {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   .q-list {
-    flex: 1 1 55%;
+    flex: none;
+    max-height: clamp(240px, 50vh, 520px);
     border-right: none;
     border-bottom: 1px solid var(--color-border);
   }
 
   .q-detail {
-    flex: 1 1 45%;
+    flex: none;
+    overflow-y: visible;
   }
 
   .q-row-head,
@@ -2381,7 +2441,7 @@ input {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .settings-number-input {

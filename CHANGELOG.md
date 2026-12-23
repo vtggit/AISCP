@@ -880,6 +880,9 @@ code is the authority for details.
   price as the default, and replacing all stored Odoo terms on each successful sync (#2193).
 - An order or transfer deleted in the ERP is now marked Missing on the next read and no longer counts
   as in-flight supply (#2204).
+- A further need for the same site and supplier now goes out under the next free origin tag, such as
+  `(2)` or `(3)`, instead of being refused, and a confirm is refused with 409 naming the order when
+  another release has taken its tag in the meantime (#2205).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

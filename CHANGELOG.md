@@ -883,6 +883,8 @@ code is the authority for details.
 - A further need for the same site and supplier now goes out under the next free origin tag, such as
   `(2)` or `(3)`, instead of being refused, and a confirm is refused with 409 naming the order when
   another release has taken its tag in the meantime (#2205).
+- On phones the page now scrolls as one, with long lists keeping their own scroll capped at 75% of the
+  window height and each new screen opening at its header (#2184).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

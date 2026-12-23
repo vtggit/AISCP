@@ -187,9 +187,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   demand signals line: the periods with a proposal, the error as forecast and if corrected, and the
   difference in points. The line appears once a corrected period has completed
   (`app/js/demand-realised.js`).
-- On a screen 900 pixels wide or less, the Demand view scrolls: the forecast list keeps a fixed
+- On a screen 900 pixels wide or less, the shell scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
-  full height (`app/css/demand.css`).
+  full height (`app/css/app.css`, `app/css/demand.css`).
 - The Demand view keeps list and period values whole at laptop widths: item and site codes wrap
   instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
   the detail pane names the method of the chosen row; period dates stand in spans that never break

@@ -887,6 +887,8 @@ code is the authority for details.
   window height and each new screen opening at its header (#2184).
 - The Expedite list and the stockout remedy now name an Odoo purchase line's order by its number, where
   they showed the database's name; a line stored before this takes its number at the next sync (#2197).
+- At 1000 px and below, the Exceptions table becomes a stack of cards with the column heads hidden from
+  sight but still read out, links and buttons at least 44 px high, and no sideways scrolling (#2185).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

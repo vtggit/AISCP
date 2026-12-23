@@ -292,15 +292,19 @@ def _records_for(version, today):
             price(1005, 12, 22, 51, 5, 3, 5, 2, False, None),
             # Template 31: two coded variants and one uncoded variant.
             price(1006, False, 31, 52, 12, 1, 6, 4, None, None),
+            # A price for the uncoded variant gives no row, and none for
+            # the template's coded variants either.
+            price(1032, 15, 31, 55, 6, 1, 14, 5, None, None),
             # Template 32: one coded variant.
             price(1007, False, 32, 51, 3, 1, 2, 1, day(-1), day(1)),
             # MIN-1: the smallest quantity is neither first nor last.
             price(1008, 18, 34, 51, 10, 1, 1, 1, None, None),
             price(1009, 18, 34, 51, 4, 1, 2, 2, None, None),
             price(1010, 18, 34, 51, 7, 1, 3, 3, None, None),
-            # DEFAULT-1: first in answer order, latest start, highest
-            # sequence; the lowest sequence is shared by the next two.
-            price(1011, 17, 33, 51, 20, 1, 11, 9, day(0), None),
+            # DEFAULT-1: first in answer order, the newest price (the
+            # highest id), latest start, highest sequence; the lowest
+            # sequence is shared by the next two.
+            price(1031, 17, 33, 51, 20, 1, 11, 9, day(0), None),
             price(1012, 17, 33, 52, 15, 1, 12, 1, day(-10), None),
             price(1013, 17, 33, 55, 18, 1, 13, 1, day(-5), None),
             # ARCHIVE-1: first price is the vendor archived later.
@@ -308,8 +312,10 @@ def _records_for(version, today):
             price(1015, 19, 35, 51, 11, 1, 22, 2, None, None),
             # Unknown unit: the row stays, its quantity is left out.
             price(1016, 20, 36, 51, 5, 99, 31, 1, None, None),
-            # Zero minimum is stored as null.
+            # Zero minimum is stored as null, also beside a larger
+            # minimum of the same vendor.
             price(1024, 21, 37, 51, 0, 1, 41, 1, None, None),
+            price(1033, 21, 37, 51, 5, 1, 42, 2, None, None),
             # Excluded prices, each with a quantity that would lower
             # PIECES-1's minimum if it were wrongly kept.
             price(1018, 11, 21, 51, 1, 1, 1, 1, day(1), None),
@@ -415,8 +421,8 @@ def _expected():
         f"odoo:{DB}:product.supplierinfo:1010:18": _row(
             f"odoo:{DB}:product.supplierinfo:1010:18", "MIN-1", "VEN-1", 4.0, 3, False
         ),
-        f"odoo:{DB}:product.supplierinfo:1011:17": _row(
-            f"odoo:{DB}:product.supplierinfo:1011:17",
+        f"odoo:{DB}:product.supplierinfo:1031:17": _row(
+            f"odoo:{DB}:product.supplierinfo:1031:17",
             "DEFAULT-1",
             "VEN-1",
             20.0,
@@ -465,6 +471,14 @@ def _expected():
         ),
         f"odoo:{DB}:product.supplierinfo:1024:21": _row(
             f"odoo:{DB}:product.supplierinfo:1024:21", "ZERO-1", "VEN-1", None, 41, True
+        ),
+        f"odoo:{DB}:product.supplierinfo:1033:21": _row(
+            f"odoo:{DB}:product.supplierinfo:1033:21",
+            "ZERO-1",
+            "VEN-1",
+            None,
+            42,
+            False,
         ),
     }
 
@@ -727,7 +741,7 @@ def test_issue2193_freeform(client, monkeypatch):
     assert expected[f"odoo:{DB}:product.supplierinfo:1001:11"]["min_order_qty"] == 24.0
     assert expected[f"odoo:{DB}:product.supplierinfo:1004:12"]["min_order_qty"] == 2.0
     assert expected[f"odoo:{DB}:product.supplierinfo:1009:18"]["min_order_qty"] == 4.0
-    assert expected[f"odoo:{DB}:product.supplierinfo:1011:17"]["is_default"] is True
+    assert expected[f"odoo:{DB}:product.supplierinfo:1031:17"]["is_default"] is True
     assert expected[f"odoo:{DB}:product.supplierinfo:1012:17"]["is_default"] is False
     # Bounds with trailing garbage or an invalid time give no row,
     # while wholly valid datetime bounds do.

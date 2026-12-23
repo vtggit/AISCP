@@ -347,7 +347,7 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   and each buffer's time in each zone from a daily status snapshot.
 - Proposed DDMRP adjustment factors for forecast periods whose forecast daily demand differs
   from a buffer's average daily usage by the `ddmrp.adjustment_proposal_threshold` share,
-  read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). The Buffers
+  read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). A period whose forecast AIERP proposes to correct counts with the proposed quantity. The Buffers
   screen shows them in the Planned adjustments section, and an admin can use one to fill the
   add form without sending a request (`app/js/buffers-adjustments.js`).
 - While an adjustment's add or delete is out, the Planned adjustments add form's six fields,

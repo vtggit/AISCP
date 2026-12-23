@@ -156,3 +156,32 @@ class OpenSalesLinePostgresRepository:
         with get_cursor() as cur:
             cur.execute("SELECT EXISTS (SELECT 1 FROM open_sales_lines) AS has_lines")
             return bool(cur.fetchone()["has_lines"])
+
+    def close_others(self, source_system, as_of) -> int:
+        """Zero the rows of ``source_system`` that an older sync left open.
+
+        Every row of ``source_system`` with ``open_units`` above 0 and
+        an ``as_of`` older than the given one gets ``open_units`` 0,
+        the given ``as_of`` and the current time as ``synced_at``.
+        Rows from a newer or equal sync, rows of another source
+        system, and rows already at 0 are left untouched, and no row
+        is removed. Returns the number of rows closed.
+        """
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE open_sales_lines SET open_units = 0, "
+                    "as_of = %s, synced_at = %s "
+                    "WHERE source_system IS NOT DISTINCT FROM %s "
+                    "AND open_units > 0 AND as_of < %s",
+                    (as_of, datetime.now(UTC), source_system, as_of),
+                )
+                closed = cur.rowcount
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return closed

@@ -16,10 +16,10 @@ maps completed customer shipments and production issues
 ``DemandEventUpsert`` shape, ``read_lead_time_observations()`` maps
 completed supplier receipts (``stock.move``) onto the
 ``LeadTimeObservationUpsert`` shape, ``read_open_purchase_lines()``
-maps open confirmed ``purchase.order.line`` rows onto the
+maps ``purchase.order.line`` rows with an open move onto the
 ``OpenPurchaseLineUpsert`` shape, ``read_open_sales_lines()`` maps
-``sale.order.line`` rows of ``sale``, ``done`` or ``cancel`` orders
-onto the ``open_sales_lines`` upsert shape,
+``sale.order.line`` rows with an open move onto the
+``open_sales_lines`` upsert shape,
 ``read_supplier_terms()`` maps ``product.supplierinfo`` rows onto the
 ``supplier_terms`` upsert shape, ``read_company_currencies()``
 answers the sorted distinct uppercase currency codes of
@@ -1943,10 +1943,16 @@ class OdooClient:
         """Read open confirmed purchase lines shaped for ``OpenPurchaseLineUpsert``.
 
         Reads the ``purchase.order.line`` rows whose order state is
-        ``purchase`` or ``done`` (confirmed orders), and maps each line
-        still open — ``product_qty`` greater than ``qty_received``,
-        decided in Python when computing ``open_units`` because an Odoo
-        domain cannot compare two fields — onto one row:
+        ``purchase`` or ``done`` (confirmed orders) and which have at
+        least one move still to be done — a ``stock.move`` in
+        ``move_ids`` whose state is not ``done`` or ``cancel`` and
+        whose destination location is not a supplier location, so a
+        return to the supplier does not keep a line open; the move's
+        source location is not asked, so a receipt from a transit
+        location counts — and maps each line still open —
+        ``product_qty`` greater than ``qty_received``, decided in
+        Python when computing ``open_units`` because an Odoo domain
+        cannot compare two fields — onto one row:
 
         - ``business_key``: ``odoo:{db}:purchase.order.line:{line_id}``,
           where ``{db}`` is the configured Odoo database identifier and
@@ -2014,7 +2020,17 @@ class OdooClient:
         unit_field = self._unit_field_for("purchase.order.line")
         lines = self.search_read(
             "purchase.order.line",
-            [["order_id.state", "in", ["purchase", "done"]]],
+            [
+                ["order_id.state", "in", ["purchase", "done"]],
+                [
+                    "move_ids",
+                    "any",
+                    [
+                        ["state", "not in", ["done", "cancel"]],
+                        ["location_dest_id.usage", "!=", "supplier"],
+                    ],
+                ],
+            ],
             [
                 "product_id",
                 "product_qty",
@@ -2173,11 +2189,17 @@ class OdooClient:
         """Read sale-order lines shaped for the ``open_sales_lines`` upsert.
 
         Reads the ``sale.order.line`` rows whose parent order state is
-        ``sale``, ``done`` or ``cancel`` — every state a confirmed
-        order can hold or reach, so a line that leaves the
-        confirmed/open state is still re-read and its row zeroed, not
-        left stale (the read model is upsert-only) — and maps each
-        line onto one row:
+        ``sale``, ``done`` or ``cancel`` and which have at least one
+        move still to be done — a ``stock.move`` in ``move_ids``
+        whose state is not ``done`` or ``cancel``, whose source
+        location is not a customer location, and where the source is
+        not a supplier location or the destination is not a customer
+        location, so a return from the customer and a delivery
+        straight from the supplier do not keep a line open; the
+        destination is not required to be a customer location, so
+        the first step of a delivery in two steps, which ends inside
+        the warehouse, and goods that only pass through the
+        warehouse count — and maps each line onto one row:
 
         - ``business_key``: ``odoo:{db}:sale.order.line:{line_id}``,
           where ``{db}`` is the configured Odoo database identifier
@@ -2195,8 +2217,7 @@ class OdooClient:
           (quantity × factor of the line's unit ÷ factor of the
           product's unit; a line with no unit, or whose unit is the
           product's unit, is taken as is) — and 0 when the state is
-          ``done`` or ``cancel``, so a line whose parent order closed
-          is zeroed on the next sync;
+          not ``sale``;
         - ``ship_on``: the date part of the order's
           ``commitment_date`` as ``YYYY-MM-DD``, else of its
           ``expected_date``, else null;
@@ -2211,10 +2232,8 @@ class OdooClient:
         that is unusable — its unit differs from the product's unit
         while the product has no unit, or either unit's factor is
         missing, zero, negative, or non-finite — is skipped only when
-        its order's state is ``sale``: a line of a closed order still
-        answers a row with 0 open units. A fully delivered line is
-        kept with ``open_units`` 0, because the read model is
-        upsert-only and a closed line must be zeroed. A null or
+        its order's state is ``sale``. A fully delivered line is
+        kept with ``open_units`` 0. A null or
         missing ``product_uom_qty`` or ``qty_delivered`` is treated as
         ``0.0``. The product, warehouse and order lookups are one
         ``search_read`` each over the ids actually seen (an ``id in
@@ -2245,6 +2264,17 @@ class OdooClient:
                 ["order_id.state", "in", ["sale", "done", "cancel"]],
                 ["display_type", "=", False],
                 ["product_id.type", "!=", "service"],
+                [
+                    "move_ids",
+                    "any",
+                    [
+                        ["state", "not in", ["done", "cancel"]],
+                        ["location_id.usage", "!=", "customer"],
+                        "|",
+                        ["location_id.usage", "!=", "supplier"],
+                        ["location_dest_id.usage", "!=", "customer"],
+                    ],
+                ],
             ],
             [
                 "order_id",
@@ -2341,9 +2371,7 @@ class OdooClient:
                     continue
                 open_units = max(0.0, product_uom_qty - qty_delivered)
             else:
-                # "done" or "cancel" (or an unresolvable state): the
-                # parent order is closed, so the line's row must be
-                # zeroed, not skipped.
+                # Any state other than "sale": no open units.
                 open_units = 0.0
             ship_on = order_commitment.get(order_id)
             if ship_on is None:

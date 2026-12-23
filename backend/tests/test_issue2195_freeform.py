@@ -75,6 +75,7 @@ _FIELDS = {
         "date_planned",
         "order_id",
         "uom_id",
+        "move_ids",
     },
     "purchase.order": {
         "id",
@@ -95,6 +96,7 @@ _FIELDS = {
         "warehouse_id",
         "display_type",
         "product_uom_id",
+        "move_ids",
     },
     "sale.order": {"id", "state", "commitment_date", "expected_date"},
     "res.company": {"id", "currency_id"},
@@ -117,8 +119,10 @@ _RELATIONS = {
     ("stock.move", "location_dest_id"): "stock.location",
     ("stock.quant", "location_id"): "stock.location",
     ("purchase.order.line", "order_id"): "purchase.order",
+    ("purchase.order.line", "move_ids"): "stock.move",
     ("purchase.order.line", "product_id"): "product.product",
     ("sale.order.line", "order_id"): "sale.order",
+    ("sale.order.line", "move_ids"): "stock.move",
     ("sale.order.line", "product_id"): "product.product",
     ("purchase.order", "partner_id"): "res.partner",
     ("purchase.order", "picking_type_id"): "stock.picking.type",
@@ -600,27 +604,54 @@ class _Server:
         return self._comparable(value)
 
     def _matches(self, record, model, domain):
-        for term in domain:
+        stack = []
+        for term in reversed(domain):
+            if isinstance(term, str):
+                if term == "|":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left or right)
+                elif term == "&":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left and right)
+                elif term == "!":
+                    stack.append(not stack.pop())
+                else:
+                    raise AssertionError(f"unexpected domain operator {term!r}")
+                continue
             assert (
                 isinstance(term, list) and len(term) == 3
             ), f"unexpected domain term {term!r}"
             field, operator, expected = term
+            if operator == "any":
+                related_model = _RELATIONS.get((model, field))
+                assert related_model is not None, f"unexpected any field {field!r}"
+                move_ids = record.get(field) or []
+                if not isinstance(move_ids, (list, tuple)):
+                    move_ids = [move_ids]
+                matched = False
+                for item in move_ids:
+                    related = self._lookup(related_model, _ref(item))
+                    if related is not None and self._matches(
+                        related, related_model, expected
+                    ):
+                        matched = True
+                        break
+                stack.append(matched)
+                continue
             value = self._resolve(record, model, field)
-            if operator == "=" and value != expected:
-                return False
-            if operator == "!=" and value == expected:
-                return False
-            if operator == "in" and value not in expected:
-                return False
-            if operator == "not in" and value in expected:
-                return False
-            assert operator in (
-                "=",
-                "!=",
-                "in",
-                "not in",
-            ), f"unexpected operator {operator!r}"
-        return True
+            if operator == "=":
+                stack.append(value == expected)
+            elif operator == "!=":
+                stack.append(value != expected)
+            elif operator == "in":
+                stack.append(value in expected)
+            elif operator == "not in":
+                stack.append(value not in expected)
+            else:
+                assert operator in (), f"unexpected operator {operator!r}"
+        return all(stack)
 
 
 def _as_of(day: date) -> str:

@@ -85,7 +85,15 @@ class _Server:
                 result = dict(_FIELDS_GET.get(model, {}))
             else:
                 assert args[4] == "search_read", f"unexpected method {args[4]}"
-                result = [dict(record) for record in self.records.get(model, [])]
+                records = self.records.get(model, [])
+                if model == "purchase.order.line":
+                    domain = args[5][0]
+                    records = [
+                        record
+                        for record in records
+                        if self._matches_purchase_line(record, domain)
+                    ]
+                result = [dict(record) for record in records]
         return httpx.Response(
             200,
             content=json.dumps(
@@ -93,6 +101,74 @@ class _Server:
             ).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
+
+    def _ref_id(self, value):
+        if isinstance(value, (list, tuple)) and value and isinstance(value[0], int):
+            return value[0]
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+        return None
+
+    def _lookup(self, model, record_id):
+        for record in self.records.get(model, []):
+            if record["id"] == record_id:
+                return record
+        return None
+
+    def _matches_purchase_line(self, record, domain):
+        for term in domain:
+            field, operator, expected = term
+            if operator == "any":
+                matched = False
+                for move_id in record.get(field) or []:
+                    move = self._lookup("stock.move", self._ref_id(move_id))
+                    if move is None:
+                        continue
+                    if all(
+                        self._move_term(move, sub_field, sub_operator, sub_expected)
+                        for sub_field, sub_operator, sub_expected in expected
+                    ):
+                        matched = True
+                        break
+                if not matched:
+                    return False
+                continue
+            if field == "order_id.state":
+                order = self._lookup(
+                    "purchase.order", self._ref_id(record.get("order_id"))
+                )
+                value = order.get("state") if order else None
+            else:
+                value = record.get(field)
+            if operator == "=" and value != expected:
+                return False
+            if operator == "!=" and value == expected:
+                return False
+            if operator == "in" and value not in expected:
+                return False
+            if operator == "not in" and value in expected:
+                return False
+            assert operator in ("=", "!=", "in", "not in"), f"unexpected {operator!r}"
+        return True
+
+    def _move_term(self, move, field, operator, expected):
+        if field == "state":
+            value = move.get("state")
+        elif field in ("location_id.usage", "location_dest_id.usage"):
+            key = field.split(".")[0]
+            location = self._lookup("stock.location", self._ref_id(move.get(key)))
+            value = location.get("usage") if location else None
+        else:
+            raise AssertionError(f"unexpected move field {field!r}")
+        if operator == "=":
+            return value == expected
+        if operator == "!=":
+            return value != expected
+        if operator == "in":
+            return value in expected
+        if operator == "not in":
+            return value not in expected
+        raise AssertionError(f"unexpected operator {operator!r}")
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self))
@@ -178,7 +254,52 @@ def test_issue2197_freeform(client, monkeypatch):
 
     records = {
         "stock.quant": [],
-        "stock.move": [],
+        "stock.location": [
+            {"id": 101, "warehouse_id": 31, "usage": "internal"},
+            {"id": 401, "warehouse_id": 31, "usage": "supplier"},
+        ],
+        "stock.move": [
+            {
+                "id": 901,
+                "state": "confirmed",
+                "product_id": 11,
+                "location_id": 401,
+                "location_dest_id": 101,
+                "quantity": 10,
+                "purchase_line_id": 601,
+                "uom_id": [1, "Units"],
+            },
+            {
+                "id": 902,
+                "state": "confirmed",
+                "product_id": 12,
+                "location_id": 401,
+                "location_dest_id": 101,
+                "quantity": 8,
+                "purchase_line_id": 602,
+                "uom_id": [1, "Units"],
+            },
+            {
+                "id": 903,
+                "state": "confirmed",
+                "product_id": 13,
+                "location_id": 401,
+                "location_dest_id": 101,
+                "quantity": 6,
+                "purchase_line_id": 603,
+                "uom_id": [1, "Units"],
+            },
+            {
+                "id": 904,
+                "state": "confirmed",
+                "product_id": 14,
+                "location_id": 401,
+                "location_dest_id": 101,
+                "quantity": 4,
+                "purchase_line_id": 604,
+                "uom_id": [1, "Units"],
+            },
+        ],
         "sale.order.line": [],
         "product.supplierinfo": [],
         "res.company": [{"id": 1, "currency_id": [1, "USD"]}],
@@ -208,6 +329,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "date_planned": f"{promised.isoformat()} 09:30:00",
                 "order_id": 401,
                 "uom_id": [1, "Units"],
+                "move_ids": [901],
             },
             {
                 "id": 602,
@@ -217,6 +339,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "date_planned": f"{promised.isoformat()} 09:30:00",
                 "order_id": 401,
                 "uom_id": [1, "Units"],
+                "move_ids": [902],
             },
             {
                 "id": 603,
@@ -226,6 +349,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "date_planned": f"{promised.isoformat()} 09:30:00",
                 "order_id": 402,
                 "uom_id": [1, "Units"],
+                "move_ids": [903],
             },
             {
                 "id": 604,
@@ -235,6 +359,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "date_planned": f"{promised.isoformat()} 09:30:00",
                 "order_id": 403,
                 "uom_id": [1, "Units"],
+                "move_ids": [904],
             },
         ],
         "purchase.order": [

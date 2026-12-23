@@ -98,6 +98,7 @@ _FIELDS = {
         "date_planned",
         "order_id",
         "uom_id",
+        "move_ids",
     },
     "purchase.order": {
         "id",
@@ -118,6 +119,7 @@ _FIELDS = {
         "warehouse_id",
         "display_type",
         "product_uom_id",
+        "move_ids",
     },
     "sale.order": {"id", "state", "commitment_date", "expected_date"},
     "res.company": {"id", "currency_id"},
@@ -140,10 +142,12 @@ _RELATIONS = {
     ("stock.move", "location_id"): "stock.location",
     ("stock.move", "location_dest_id"): "stock.location",
     ("purchase.order.line", "order_id"): "purchase.order",
+    ("purchase.order.line", "move_ids"): "stock.move",
     ("purchase.order.line", "product_id"): "product.product",
     ("purchase.order", "partner_id"): "res.partner",
     ("purchase.order", "picking_type_id"): "stock.picking.type",
     ("sale.order.line", "order_id"): "sale.order",
+    ("sale.order.line", "move_ids"): "stock.move",
     ("sale.order.line", "product_id"): "product.product",
     ("stock.location", "warehouse_id"): "stock.warehouse",
 }
@@ -275,6 +279,7 @@ def _records_for(today):
                 "date_planned": today.isoformat(),
                 "order_id": [500 + offset, f"PO-{offset}"],
                 "uom_id": [1, "Units"],
+                "move_ids": [3000 + offset],
             }
         )
         receipts.append(
@@ -290,6 +295,19 @@ def _records_for(today):
                 "uom_id": [1, "Units"],
             }
         )
+        receipts.append(
+            {
+                "id": 3000 + offset,
+                "state": "confirmed",
+                "product_id": [pid, f"Product {pid}"],
+                "location_id": [301, "Supplier"],
+                "location_dest_id": [101, "Stock"],
+                "quantity": 9.0,
+                "date": f"{today.isoformat()} 10:00:00",
+                "purchase_line_id": [700 + offset, f"Line {offset}"],
+                "uom_id": [1, "Units"],
+            }
+        )
         sale_lines.append(
             {
                 "id": 950 + offset,
@@ -300,6 +318,20 @@ def _records_for(today):
                 "warehouse_id": [31, "WH-1"],
                 "display_type": False,
                 "product_uom_id": [1, "Units"],
+                "move_ids": [3100 + offset],
+            }
+        )
+        shipments.append(
+            {
+                "id": 3100 + offset,
+                "state": "confirmed",
+                "product_id": [pid, f"Product {pid}"],
+                "location_id": [101, "Stock"],
+                "location_dest_id": [201, "Customer"],
+                "quantity": 3.0,
+                "date": f"{today.isoformat()} 10:00:00",
+                "purchase_line_id": False,
+                "uom_id": [1, "Units"],
             }
         )
         prices.append(
@@ -442,25 +474,52 @@ class _Server:
         return self._comparable(value)
 
     def _matches(self, record, model, domain):
-        for term in domain:
+        stack = []
+        for term in reversed(domain):
+            if isinstance(term, str):
+                if term == "|":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left or right)
+                elif term == "&":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left and right)
+                elif term == "!":
+                    stack.append(not stack.pop())
+                else:
+                    raise AssertionError(f"unexpected domain operator {term!r}")
+                continue
             assert len(term) == 3, f"unexpected domain term {term!r}"
             field, operator, expected = term
-            assert operator in (
-                "=",
-                "!=",
-                "in",
-                "not in",
-            ), f"unexpected operator {operator!r}"
+            if operator == "any":
+                related_model = _RELATIONS.get((model, field))
+                assert related_model is not None, f"unexpected any field {field!r}"
+                move_ids = record.get(field) or []
+                if not isinstance(move_ids, (list, tuple)):
+                    move_ids = [move_ids]
+                matched = False
+                for item in move_ids:
+                    related = self._lookup(related_model, _ref(item))
+                    if related is not None and self._matches(
+                        related, related_model, expected
+                    ):
+                        matched = True
+                        break
+                stack.append(matched)
+                continue
             value = self._resolve(record, model, field)
-            if operator == "=" and value != expected:
-                return False
-            if operator == "!=" and value == expected:
-                return False
-            if operator == "in" and value not in expected:
-                return False
-            if operator == "not in" and value in expected:
-                return False
-        return True
+            if operator == "=":
+                stack.append(value == expected)
+            elif operator == "!=":
+                stack.append(value != expected)
+            elif operator == "in":
+                stack.append(value in expected)
+            elif operator == "not in":
+                stack.append(value not in expected)
+            else:
+                assert operator in (), f"unexpected operator {operator!r}"
+        return all(stack)
 
     @staticmethod
     def _ok(body, result):

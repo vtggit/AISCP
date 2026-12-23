@@ -87,6 +87,7 @@ _BASE_FIELDS = {
         "date_planned",
         "order_id",
         "uom_id",
+        "move_ids",
     },
     "purchase.order": {
         "id",
@@ -106,6 +107,7 @@ _BASE_FIELDS = {
         "qty_delivered",
         "warehouse_id",
         "display_type",
+        "move_ids",
     },
     "sale.order": {"id", "state", "commitment_date", "expected_date"},
     "res.company": {"id", "currency_id"},
@@ -127,8 +129,10 @@ _RELATIONS = {
     ("stock.move", "location_dest_id"): "stock.location",
     ("stock.quant", "location_id"): "stock.location",
     ("purchase.order.line", "order_id"): "purchase.order",
+    ("purchase.order.line", "move_ids"): "stock.move",
     ("purchase.order.line", "product_id"): "product.product",
     ("sale.order.line", "order_id"): "sale.order",
+    ("sale.order.line", "move_ids"): "stock.move",
     ("sale.order.line", "product_id"): "product.product",
     ("purchase.order", "partner_id"): "res.partner",
     ("purchase.order", "picking_type_id"): "stock.picking.type",
@@ -291,6 +295,72 @@ def _records_for(version):
                 "purchase_line_id": [501, "P00001"],
                 **_unit_dict(1, version, "stock.move"),
             },
+            {
+                "id": 301,
+                "state": "confirmed",
+                "product_id": [11, "Pieces"],
+                "location_id": [301, "Suppliers"],
+                "location_dest_id": [101, "WH/Stock"],
+                "quantity": 1.0,
+                "date": "2026-02-05 10:00:00",
+                "purchase_line_id": [501, "P00001"],
+                **_unit_dict(1, version, "stock.move"),
+            },
+            {
+                "id": 302,
+                "state": "confirmed",
+                "product_id": [11, "Pieces"],
+                "location_id": [301, "Suppliers"],
+                "location_dest_id": [101, "WH/Stock"],
+                "quantity": 2.0,
+                "date": "2026-02-01 10:00:00",
+                "purchase_line_id": [601, "P00002"],
+                **_unit_dict(3, version, "stock.move"),
+            },
+            {
+                "id": 303,
+                "state": "confirmed",
+                "product_id": [12, "Dozens"],
+                "location_id": [301, "Suppliers"],
+                "location_dest_id": [101, "WH/Stock"],
+                "quantity": 24.0,
+                "date": "2026-02-02 10:00:00",
+                "purchase_line_id": [602, "P00002"],
+                **_unit_dict(1, version, "stock.move"),
+            },
+            {
+                "id": 304,
+                "state": "confirmed",
+                "product_id": [11, "Pieces"],
+                "location_id": [101, "WH/Stock"],
+                "location_dest_id": [201, "Customers"],
+                "quantity": 2.0,
+                "date": "2026-03-01 10:00:00",
+                "purchase_line_id": False,
+                **_unit_dict(3, version, "stock.move"),
+            },
+            {
+                "id": 305,
+                "state": "confirmed",
+                "product_id": [12, "Dozens"],
+                "location_id": [101, "WH/Stock"],
+                "location_dest_id": [201, "Customers"],
+                "quantity": 24.0,
+                "date": "2026-03-01 10:00:00",
+                "purchase_line_id": False,
+                **_unit_dict(1, version, "stock.move"),
+            },
+            {
+                "id": 306,
+                "state": "confirmed",
+                "product_id": [13, "Service"],
+                "location_id": [101, "WH/Stock"],
+                "location_dest_id": [201, "Customers"],
+                "quantity": 5.0,
+                "date": "2026-03-01 10:00:00",
+                "purchase_line_id": False,
+                **_unit_dict(1, version, "stock.move"),
+            },
         ],
         "purchase.order.line": [
             {
@@ -301,6 +371,7 @@ def _records_for(version):
                 "date_planned": "2026-02-05",
                 "order_id": [401, "P00001"],
                 "uom_id": [1, "Units"],
+                "move_ids": [301],
             },
             {
                 "id": 601,
@@ -310,6 +381,7 @@ def _records_for(version):
                 "date_planned": "2026-02-01",
                 "order_id": [402, "P00002"],
                 "uom_id": [3, "Dozens"],
+                "move_ids": [302],
             },
             {
                 "id": 602,
@@ -319,6 +391,7 @@ def _records_for(version):
                 "date_planned": "2026-02-02",
                 "order_id": [402, "P00002"],
                 "uom_id": [1, "Units"],
+                "move_ids": [303],
             },
         ],
         "purchase.order": [
@@ -348,6 +421,7 @@ def _records_for(version):
                 "qty_delivered": 0.5,
                 "warehouse_id": [31, "WH-1"],
                 "display_type": False,
+                "move_ids": [304],
                 **_unit_dict(3, version, "sale.order.line"),
             },
             {
@@ -358,6 +432,7 @@ def _records_for(version):
                 "qty_delivered": 12.0,
                 "warehouse_id": [31, "WH-1"],
                 "display_type": False,
+                "move_ids": [305],
                 **_unit_dict(1, version, "sale.order.line"),
             },
             {
@@ -368,6 +443,7 @@ def _records_for(version):
                 "qty_delivered": 0.0,
                 "warehouse_id": [31, "WH-1"],
                 "display_type": False,
+                "move_ids": [306],
                 **_unit_dict(1, version, "sale.order.line"),
             },
         ],
@@ -540,27 +616,54 @@ class _VersionServer:
         return self._comparable(value)
 
     def _matches(self, record, model, domain):
-        for term in domain:
+        stack = []
+        for term in reversed(domain):
+            if isinstance(term, str):
+                if term == "|":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left or right)
+                elif term == "&":
+                    right = stack.pop()
+                    left = stack.pop()
+                    stack.append(left and right)
+                elif term == "!":
+                    stack.append(not stack.pop())
+                else:
+                    raise AssertionError(f"unexpected domain operator {term!r}")
+                continue
             assert (
                 isinstance(term, list) and len(term) == 3
             ), f"unexpected domain term {term!r}"
             field, operator, expected = term
+            if operator == "any":
+                related_model = _RELATIONS.get((model, field))
+                assert related_model is not None, f"unexpected any field {field!r}"
+                move_ids = record.get(field) or []
+                if not isinstance(move_ids, (list, tuple)):
+                    move_ids = [move_ids]
+                matched = False
+                for item in move_ids:
+                    related = self._lookup(related_model, _ref(item))
+                    if related is not None and self._matches(
+                        related, related_model, expected
+                    ):
+                        matched = True
+                        break
+                stack.append(matched)
+                continue
             value = self._resolve(record, model, field)
-            if operator == "=" and value != expected:
-                return False
-            if operator == "!=" and value == expected:
-                return False
-            if operator == "in" and value not in expected:
-                return False
-            if operator == "not in" and value in expected:
-                return False
-            assert operator in (
-                "=",
-                "!=",
-                "in",
-                "not in",
-            ), f"unexpected operator {operator!r}"
-        return True
+            if operator == "=":
+                stack.append(value == expected)
+            elif operator == "!=":
+                stack.append(value != expected)
+            elif operator == "in":
+                stack.append(value in expected)
+            elif operator == "not in":
+                stack.append(value not in expected)
+            else:
+                assert operator in (), f"unexpected operator {operator!r}"
+        return all(stack)
 
 
 _TABLES = (
@@ -740,7 +843,15 @@ def test_issue2190_freeform(monkeypatch):
                 ]:
                     return index
                 if model == "purchase.order.line" and call["domain"] == [
-                    ["order_id.state", "in", ["purchase", "done"]]
+                    ["order_id.state", "in", ["purchase", "done"]],
+                    [
+                        "move_ids",
+                        "any",
+                        [
+                            ["state", "not in", ["done", "cancel"]],
+                            ["location_dest_id.usage", "!=", "supplier"],
+                        ],
+                    ],
                 ]:
                     return index
                 if model == "sale.order.line" and call["domain"][:1] == [

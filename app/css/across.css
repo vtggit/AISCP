@@ -278,18 +278,18 @@
   white-space: nowrap;
 }
 
-.across-state {
+.across-table .across-state {
   font-family: var(--font-ui);
   font-weight: 500;
   color: var(--color-ink-3);
 }
 
-.across-state.is-stockout {
+.across-table .across-state.is-stockout {
   color: var(--color-risk);
   font-weight: 600;
 }
 
-.across-state.is-excess {
+.across-table .across-state.is-excess {
   color: var(--color-snooze-ink);
   font-weight: 600;
 }
@@ -301,8 +301,23 @@
   color: var(--color-ink-3);
 }
 
+/* From 1041px on the two sides stand beside each other: the heads
+   wrap first, and a state that no longer fits takes a second line
+   in its capped column, with tighter cell sides to make room. */
+@media (min-width: 1041px) {
+  .across-table th,
+  .across-table td {
+    padding: var(--space-1) calc(var(--space-1) * 1.5);
+  }
+
+  .across-table .across-state {
+    width: 9rem;
+    white-space: normal;
+  }
+}
+
 /* Narrow: the two sides stack, one above the other. */
-@media (max-width: 720px) {
+@media (max-width: 1040px) {
   .across-sides {
     grid-template-columns: 1fr;
   }

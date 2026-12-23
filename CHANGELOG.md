@@ -876,6 +876,8 @@ code is the authority for details.
 - Odoo supplier terms now follow Odoo's own rules for which prices count, expanding template prices to
   each coded variant, converting minimum quantities into the item's unit, marking the first returned
   price as the default, and replacing all stored Odoo terms on each successful sync (#2193).
+- An order or transfer deleted in the ERP is now marked Missing on the next read and no longer counts
+  as in-flight supply (#2204).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

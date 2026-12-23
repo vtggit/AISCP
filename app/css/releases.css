@@ -120,6 +120,29 @@
   overflow-wrap: anywhere;
 }
 
+/* The stored answer's line, above the table or the empty state:
+   the screen's error colours at 13px, breaking long words. */
+.rl-stored {
+  flex-shrink: 0;
+  margin: 0;
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-risk-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-risk);
+  overflow-wrap: anywhere;
+}
+
+/* The per-order read note beneath a changeable order's state. */
+.rl-read {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 12px;
+  color: var(--color-ink-3);
+}
+
 .rl-empty {
   margin: 0;
   padding: var(--space-4) 0;

@@ -63,6 +63,25 @@
 // is inserted as text, never as markup. Sign-out resets the view to
 // its first-load state.
 //
+// When the answer carries a non-empty erp_error, its orders are
+// the stored state, not a live read: a line
+// ([data-testid="releases-stored"]) stands between the state chips
+// and the table (or the empty state, when there are no orders),
+// its first sentence Shared.loadErrorText's for
+// "the orders from the ERP" with the erp_error as the failure, then
+// "Each order is shown as it was last read, <checked_at in UTC>."
+// — or "They are shown as they were released." when the answer
+// carries no usable checked_at. Beneath the state of an order
+// whose state can still change, a note ([data-testid="releases-read"])
+// says "read <its checked_at's UTC date>" when that date differs
+// from the answer's checked_at UTC date — or whenever the answer
+// has no usable checked_at — and "not read yet" when the order
+// has no usable checked_at of its own; a received or cancelled
+// order, no longer read, carries no such note. The line and the
+// notes show only for a successful answer with an erp_error:
+// while the orders load, after a failed fetch and for a live
+// answer the screen is as before.
+//
 // Below the table, the Transfer orders section is the transfers
 // panel's (app/js/releases-transfers.js; see "Panels" at the end of
 // this header).
@@ -106,6 +125,11 @@
   // The thing the view failed to load: Shared.loadErrorText writes
   // the failed fetch's line from it.
   var LOAD_WHAT = 'the released orders';
+
+  // The thing the stored line names: Shared.loadErrorText writes
+  // its first sentence from it, with the answer's erp_error as
+  // the failure.
+  var STORED_LOAD_WHAT = 'the orders from the ERP';
 
   // The texts of the shared empty state the body shows when the
   // answer carries no orders at all, whichever chip is selected:
@@ -346,6 +370,9 @@
     } else if (state.error) {
       body = errorHtml();
     } else {
+      // A stored answer's line stands above the table or the
+      // empty state; loading and a failed fetch never reach it.
+      var stored = storedHtml();
       var visible = visibleOrders();
       if (visible.length === 0) {
         // No orders at all in the answer: the shared empty state,
@@ -354,10 +381,10 @@
         // lower-cased.
         body =
           ordersOf(state.data).length === 0
-            ? emptyStateHtml()
-            : emptyHtml(chipLabel(state.filter));
+            ? stored + emptyStateHtml()
+            : stored + emptyHtml(chipLabel(state.filter));
       } else {
-        body = tableHtml(visible);
+        body = stored + tableHtml(visible);
       }
     }
     return (
@@ -446,6 +473,60 @@
     );
   }
 
+  // The stored answer's line: present only when the successful
+  // answer carries a non-empty erp_error. Its first sentence is
+  // Shared.loadErrorText's; the second carries the answer's
+  // checked_at in UTC, or the "as they were released" wording
+  // when there is no usable checked_at.
+  function storedHtml() {
+    var reason = nonEmptyString(state.data && state.data.erp_error);
+    if (!reason) {
+      return '';
+    }
+    var first = global.Shared.loadErrorText(STORED_LOAD_WHAT, reason);
+    if (!first) {
+      return '';
+    }
+    var stamp = window.Shared.utcDateTime(state.data.checked_at);
+    var second = stamp
+      ? 'Each order is shown as it was last read, ' + stamp + '.'
+      : 'They are shown as they were released.';
+    return (
+      '<p class="rl-stored" data-testid="releases-stored">' +
+      esc(first + ' ' + second) +
+      '</p>'
+    );
+  }
+
+  // The per-order read note beneath a changeable order's state,
+  // for a stored answer only: "read <its checked_at UTC date>"
+  // when that date differs from the answer's checked_at UTC date
+  // (or when the answer has no usable checked_at), "not read
+  // yet" when the order has no usable checked_at of its own. A
+  // received or cancelled order is no longer read and says
+  // nothing.
+  function readNoteHtml(order) {
+    if (!nonEmptyString(state.data && state.data.erp_error)) {
+      return '';
+    }
+    if (order.state === 'received' || order.state === 'cancelled') {
+      return '';
+    }
+    var orderDate = window.Shared.utcDate(order.checked_at);
+    if (!orderDate) {
+      return '<span class="rl-read" data-testid="releases-read">not read yet</span>';
+    }
+    var topDate = window.Shared.utcDate(state.data.checked_at);
+    if (topDate && orderDate === topDate) {
+      return '';
+    }
+    return (
+      '<span class="rl-read" data-testid="releases-read">' +
+      esc('read ' + orderDate) +
+      '</span>'
+    );
+  }
+
   function tableHtml(entries) {
     var rows = [];
     for (var i = 0; i < entries.length; i++) {
@@ -481,7 +562,7 @@
       '<tr class="rl-row" data-row-id="' + id + '" tabindex="0" ' +
       'aria-expanded="' + (expanded ? 'true' : 'false') + '" data-testid="releases-row">' +
       '<td class="rl-cell-order">' + esc(order.order_nbr) + '</td>' +
-      '<td>' + badgeHtml(order.state) + '</td>' +
+      '<td class="rl-cell-state">' + badgeHtml(order.state) + readNoteHtml(order) + '</td>' +
       '<td class="rl-cell-vendor">' + vendorHtml(order) + '</td>' +
       '<td class="rl-cell-warehouse">' + esc(pick(order.warehouse_code, order.site_code)) + '</td>' +
       '<td class="rl-cell-released">' + releasedHtml(order.released_at, order.actor) + '</td>' +

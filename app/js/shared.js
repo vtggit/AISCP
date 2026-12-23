@@ -5,6 +5,7 @@
 // Shared.parsedMoneyLabel, Shared.isAdmin,
 // Shared.isReturnAddress,
 // Shared.loadErrorText, Shared.emptyStateHtml,
+// Shared.utcDate, Shared.utcDateTime,
 // Shared.erpLabel, Shared.erpSourceIndex and
 // Shared.placeKeeper and Shared.forgetPlaces.
 //
@@ -83,6 +84,15 @@
 // before it joins the line and the finished line is trimmed too; an
 // empty result is none. The helper does not escape: the caller
 // escapes what it inserts.
+
+// Shared.utcDate and Shared.utcDateTime are the UTC readings of an
+// ISO-8601 timestamp the views share for a stored answer's
+// checked_at: utcDate answers the UTC calendar date
+// ("2026-11-20"), utcDateTime the UTC date and time
+// ("2026-11-20 03:02 UTC"), whatever offset the timestamp was
+// written in. A timestamp with no offset is read as UTC. A
+// non-string, a blank string or an unparseable timestamp answers
+// null, so a caller can fall back to its "no time" wording.
 //
 // Shared.emptyStateHtml draws an empty state's markup as a string:
 // one <div class="empty-state"> holding, in order, the heading —
@@ -285,6 +295,44 @@
       line += '.';
     }
     return line === '' ? null : line;
+  };
+
+  // The UTC parts of an ISO-8601 timestamp, or null when it is not
+  // a usable timestamp: a timestamp with no offset reads as UTC,
+  // and every other value — a non-string, a blank string, an
+  // unparseable string — answers null.
+  function utcParts(value) {
+    if (typeof value !== 'string' || value.trim() === '') {
+      return null;
+    }
+    var text = value.trim();
+    if (/[Tt ]\d{2}:\d{2}/.test(text) && !/(?:[Zz]|[+-]\d{2}:?\d{2})$/.test(text)) {
+      text += 'Z';
+    }
+    var date = new Date(text);
+    if (isNaN(date.getTime())) {
+      return null;
+    }
+    function pad(number, width) {
+      var digits = String(number);
+      while (digits.length < width) {
+        digits = '0' + digits;
+      }
+      return digits;
+    }
+    var day = pad(date.getUTCFullYear(), 4) + '-' + pad(date.getUTCMonth() + 1, 2) + '-' + pad(date.getUTCDate(), 2);
+    var time = pad(date.getUTCHours(), 2) + ':' + pad(date.getUTCMinutes(), 2);
+    return { date: day, time: time, dateTime: day + ' ' + time + ' UTC' };
+  }
+
+  global.Shared.utcDate = function (value) {
+    var parts = utcParts(value);
+    return parts ? parts.date : null;
+  };
+
+  global.Shared.utcDateTime = function (value) {
+    var parts = utcParts(value);
+    return parts ? parts.dateTime : null;
   };
 
   global.Shared.emptyStateHtml = function (state) {

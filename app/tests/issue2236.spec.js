@@ -6,9 +6,10 @@
 // The site-grid region and the item-site table stand at the height
 // of what they hold — the table capped at ten rows, more rows
 // scrolling inside it — and the document never scrolls. At 900px
-// and below the bars stack too high to stay, so they scroll with
-// the rest, and nothing stands pinned above a control the keyboard
-// reaches. The Guidance find field keeps the keyboard: a keystroke's
+// and below the shell (#app) scrolls instead, and the bars stack
+// too high to stay, so they scroll with the rest, and nothing
+// stands pinned above a control the keyboard reaches. The Guidance
+// find field keeps the keyboard: a keystroke's
 // redraw gives the new field the focus and the same caret, and a
 // redraw for any other reason leaves the focus where the user left
 // it.
@@ -347,7 +348,8 @@ async function mockApi(p) {
 /* ------------------------------ the snapshots ------------------------ */
 
 // The one evaluate that finds and measures everything the pass
-// checks on Aggregate: the document, the column's scroll, the
+// checks on Aggregate: the document, the column's scroll (the
+// shell's at 900px and below), the
 // pinned controls with their background and the points elementFromPoint
 // is asked about, the grid region and its tables, and the Preview
 // release button. Anything not on the screen yet is null — an error
@@ -359,6 +361,8 @@ const AGG_SNAPSHOT = () => {
     return { top: r.top, right: r.right, bottom: r.bottom, left: r.left, width: r.width, height: r.height };
   };
   const rootEl = document.querySelector('#aggregate-root');
+  const shellEl = document.getElementById('app');
+  const scrollerEl = window.innerWidth <= 900 && shellEl ? shellEl : rootEl;
   const controls = document.querySelector('.ag-controls');
   const region = document.querySelector('.ag-grid-region');
   const preview = document.querySelector('[data-testid="aggregate-release-preview"]');
@@ -386,12 +390,12 @@ const AGG_SNAPSHOT = () => {
       scrollHeight: doc.scrollHeight,
       clientHeight: doc.clientHeight,
     },
-    root: rootEl
+    root: scrollerEl
       ? {
-          ...rectOf(rootEl),
-          scrollTop: rootEl.scrollTop,
-          scrollHeight: rootEl.scrollHeight,
-          clientHeight: rootEl.clientHeight,
+          ...rectOf(scrollerEl),
+          scrollTop: scrollerEl.scrollTop,
+          scrollHeight: scrollerEl.scrollHeight,
+          clientHeight: scrollerEl.clientHeight,
         }
       : null,
     controls: controls ? { ...cr, bg: getComputedStyle(controls).backgroundColor } : null,
@@ -423,7 +427,8 @@ const AGG_SNAPSHOT = () => {
 };
 
 // The one evaluate that finds and measures everything the pass
-// checks on Scenario: the document, the view's scroll, the pinned
+// checks on Scenario: the document, the view's scroll (the
+// shell's at 900px and below), the pinned
 // levers with their background and the points elementFromPoint is
 // asked about, the table region with its cap and its rows, and the
 // service level of class A. Anything not on the screen yet is null —
@@ -435,6 +440,8 @@ const SCN_SNAPSHOT = () => {
     return { top: r.top, right: r.right, bottom: r.bottom, left: r.left, width: r.width, height: r.height };
   };
   const view = document.querySelector('#view-scenario');
+  const shellEl = document.getElementById('app');
+  const scrollerEl = window.innerWidth <= 900 && shellEl ? shellEl : view;
   const rootEl = document.querySelector('#scenario-root');
   const levers = document.querySelector('.sc-levers');
   const region = document.querySelector('.sc-table-region');
@@ -465,12 +472,12 @@ const SCN_SNAPSHOT = () => {
       scrollHeight: doc.scrollHeight,
       clientHeight: doc.clientHeight,
     },
-    view: view
+    view: scrollerEl
       ? {
-          ...vr,
-          scrollTop: view.scrollTop,
-          scrollHeight: view.scrollHeight,
-          clientHeight: view.clientHeight,
+          ...rectOf(scrollerEl),
+          scrollTop: scrollerEl.scrollTop,
+          scrollHeight: scrollerEl.scrollHeight,
+          clientHeight: scrollerEl.clientHeight,
         }
       : null,
     root: rr,
@@ -619,10 +626,11 @@ const classAOutGoal = (s) =>
 // scroller's left padding, where no table and no region's own
 // scroll stand under it, so the wheel turns the scroller, never a
 // table. The pointer rides 150px below the scroller's own upper
-// edge, which stands still while its content moves — on Aggregate
-// the scroller is the root, on Scenario the view (the root moves
-// up with the content, so its edge would climb out of the window
-// into the page header, where the wheel turns nothing). The coarse
+// edge, which stands still while its content moves — above 900px
+// on Aggregate the scroller is the root, on Scenario the view (the
+// root moves up with the content, so its edge would climb out of
+// the window into the page header, where the wheel turns nothing);
+// at 900px and below the scroller is the shell. The coarse
 // steps close the distance; when the goal's element is within reach
 // (near) the fine 10px steps take over, so the wheel lands where
 // the goal stands — the goals' standing bands are narrower than a

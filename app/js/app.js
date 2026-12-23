@@ -172,19 +172,49 @@
   }
 
   // The nav scrolls inside the sidebar: keep the active button in view.
+  // Only the nav moves: the shell keeps its scroll position.
   function revealCurrentButton() {
     var app = document.getElementById('app');
-    if (app.hidden) {
+    if (!app || app.hidden) {
       return;
     }
     var current = document.querySelector('.nav-btn[aria-current="page"]');
-    if (current) {
-      current.scrollIntoView({ block: 'nearest' });
+    if (!current) {
+      return;
     }
+    var nav = document.querySelector('.nav');
+    if (!nav || nav.scrollHeight <= nav.clientHeight) {
+      return;
+    }
+    var navRect = nav.getBoundingClientRect();
+    var buttonRect = current.getBoundingClientRect();
+    if (buttonRect.top < navRect.top) {
+      nav.scrollTop += buttonRect.top - navRect.top;
+    } else if (buttonRect.bottom > navRect.bottom) {
+      nav.scrollTop += buttonRect.bottom - navRect.bottom;
+    }
+  }
+
+  // The view the shell is showing, or null before the first one: a
+  // new screen starts at the top of .main, while a first load and an
+  // address that only changes the shown screen's query leave the
+  // shell where it is.
+  var shownView = null;
+
+  function scrollShellToMain() {
+    var app = document.getElementById('app');
+    var main = document.querySelector('.main');
+    if (!app || !main) {
+      return;
+    }
+    app.scrollTop =
+      main.getBoundingClientRect().top + app.scrollTop - app.getBoundingClientRect().top;
   }
 
   function setView(view) {
     var meta = VIEWS[view] || VIEWS[DEFAULT_VIEW];
+    var changed = shownView !== null && shownView !== view;
+    shownView = view;
 
     var sections = document.querySelectorAll('.view');
     for (var i = 0; i < sections.length; i++) {
@@ -274,6 +304,10 @@
 
     if (view === 'guidance' && global.Guidance) {
       global.Guidance.activate();
+    }
+
+    if (changed) {
+      scrollShellToMain();
     }
   }
 

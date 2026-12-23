@@ -652,13 +652,13 @@
 
 /* Narrow: the controls stack and the column's padding tightens.
    The stacked controls are too high to stay, so they scroll with
-   the rest of the column (which scrolls as one at every width; the
-   document — and the horizontal axis — never do), and nothing
-   stands pinned above a control the keyboard reaches. */
+   the rest of the column (the shell scrolls; the document — and
+   the horizontal axis — never do), and nothing stands pinned above
+   a control the keyboard reaches. */
 @media (max-width: 900px) {
   #view-aggregate.is-active #aggregate-root {
     padding: 0 var(--space-4) var(--space-4);
-    scroll-padding-top: 0;
+    overflow-y: visible;
   }
 
   .ag-controls {

@@ -807,13 +807,11 @@
    floor, and the page still never scrolls sideways. On the phone the
    shell's top bar and page header take most of the height, so the
    bar, the table's four rows and the two full sections cannot share
-   one viewport: the column scrolls instead, and the sections keep
-   their capped height (each still scrolling inside itself) rather
-   than being crushed to nothing. */
+   one viewport: the shell scrolls instead, and the sections size
+   to their content rather than being crushed to nothing. */
 @media (max-width: 900px) {
   #view-releases.is-active #releases-root > .rl {
     padding: var(--space-4);
-    overflow-y: auto;
   }
 
   .rl-refresh {
@@ -832,11 +830,10 @@
     flex: 1 1 100%;
   }
 
-  /* The sections keep their capped height on the phone: the column
-     above scrolls for them, so their controls stay reachable and
-     they scroll inside themselves when the cap hides content. */
+  /* The sections size to their content on the phone: the shell
+     scrolls for them, so their controls stay reachable. */
   .rl-transfers,
   .rl-grants {
-    flex-shrink: 0;
+    max-height: none;
   }
 }

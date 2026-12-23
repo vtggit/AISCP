@@ -885,8 +885,8 @@ code is the authority for details.
   another release has taken its tag in the meantime (#2205).
 - On phones the page now scrolls as one, with long lists keeping their own scroll capped at 75% of the
   window height and each new screen opening at its header (#2184).
-- The Expedite list now shows Odoo purchase lines by their purchase order number, keeping lines of the
-  same order apart by line number (#2197).
+- The Expedite list and the stockout remedy now name an Odoo purchase line's order by its number, where
+  they showed the database's name; a line stored before this takes its number at the next sync (#2197).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -981,6 +981,8 @@ code is the authority for details.
   its scroll (#2181).
 - Stockout risk rows now move their days of cover and run-out date on for open orders arriving in time,
   matching the Expedite list (#2172).
+- Draft purchase orders can now be created on Odoo 18 and 19 as well as 20, with the line's price kept
+  as entered (#2192).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

@@ -332,13 +332,14 @@ _NUL = chr(0)
 class OrderPlanTopUpEntry(BaseModel):
     """One chosen top-up of the order-plan release body: the supplier,
     the item and the site — exactly the keys the top-up suggestions
-    hold.  Each field is 1 to 64 characters without NUL bytes, and any
+    hold.  ``supplier_code`` is 1 to 255 characters and ``item_code``
+    and ``site_code`` are 1 to 64 characters, all without NUL bytes, and any
     extra field is refused with 422, like every other body in the app.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    supplier_code: constr(min_length=1, max_length=64)
+    supplier_code: constr(min_length=1, max_length=255)
     item_code: constr(min_length=1, max_length=64)
     site_code: constr(min_length=1, max_length=64)
 
@@ -348,10 +349,11 @@ class OrderPlanReleaseIn(BaseModel):
 
     ``horizon_days`` is the supply-plan horizon (1 to 60, default 7),
     ``supplier_codes`` the non-empty list of up to 50 supplier codes —
-    each 1 to 64 characters, no NUL bytes — ``top_ups`` the (default
+    each 1 to 255 characters, no NUL bytes — ``top_ups`` the (default
     empty) list of at most 200 chosen top-ups — each exactly
-    ``supplier_code``, ``item_code`` and ``site_code``, each 1 to 64
-    characters without NUL bytes, repeated entries counting once, and
+    ``supplier_code``, ``item_code`` and ``site_code`` — ``supplier_code``
+    1 to 255 characters and the other two 1 to 64 characters, all
+    without NUL bytes, repeated entries counting once, and
     each entry's ``supplier_code`` one of ``supplier_codes`` (a code
     that is not is refused with 422, naming that code) — and
     ``confirm`` the preview/confirm flag (default false).  Any extra
@@ -362,7 +364,7 @@ class OrderPlanReleaseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     horizon_days: int = Field(default=7, ge=1, le=60)
-    supplier_codes: list[constr(min_length=1, max_length=64)] = Field(
+    supplier_codes: list[constr(min_length=1, max_length=255)] = Field(
         min_length=1, max_length=50
     )
     top_ups: list[OrderPlanTopUpEntry] = Field(default_factory=list, max_length=200)

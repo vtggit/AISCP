@@ -297,7 +297,7 @@ def test_issue825_freeform(client, monkeypatch, user_token):
     assert columns["business_key"] == ("character varying", 255, "NO", None)
     assert columns["source_system"] == ("character varying", 32, "NO", None)
     assert columns["item_code"] == ("character varying", 64, "NO", None)
-    assert columns["supplier_code"] == ("character varying", 64, "NO", None)
+    assert columns["supplier_code"] == ("text", None, "NO", None)
     for column in ("min_order_qty", "max_order_qty", "lot_size", "lead_time_days"):
         assert columns[column] == ("numeric", None, "YES", None), column
     assert columns["is_default"] == ("boolean", None, "NO", "false")

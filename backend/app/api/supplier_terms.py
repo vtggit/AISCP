@@ -32,7 +32,7 @@ _repo = SupplierTermsPostgresRepository()
 @router.get("", response_model=list[SupplierTermsResponse])
 def list_supplier_terms(
     item_code: str | None = Query(default=None, max_length=64),
-    supplier_code: str | None = Query(default=None, max_length=64),
+    supplier_code: str | None = Query(default=None, max_length=255),
 ) -> list[dict]:
     """List stored supplier terms ordered by item_code, is_default
     descending, then supplier_code, optionally filtered by item_code and

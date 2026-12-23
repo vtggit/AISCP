@@ -8078,7 +8078,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 255
                 },
                 {
                   "type": "null"
@@ -11737,7 +11737,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 64
+                  "maxLength": 255
                 },
                 {
                   "type": "null"
@@ -19886,7 +19886,7 @@
           "supplier_codes": {
             "items": {
               "type": "string",
-              "maxLength": 64,
+              "maxLength": 255,
               "minLength": 1
             },
             "type": "array",
@@ -19914,13 +19914,13 @@
           "supplier_codes"
         ],
         "title": "OrderPlanReleaseIn",
-        "description": "The order-plan release body.\n\n``horizon_days`` is the supply-plan horizon (1 to 60, default 7),\n``supplier_codes`` the non-empty list of up to 50 supplier codes \u2014\neach 1 to 64 characters, no NUL bytes \u2014 ``top_ups`` the (default\nempty) list of at most 200 chosen top-ups \u2014 each exactly\n``supplier_code``, ``item_code`` and ``site_code``, each 1 to 64\ncharacters without NUL bytes, repeated entries counting once, and\neach entry's ``supplier_code`` one of ``supplier_codes`` (a code\nthat is not is refused with 422, naming that code) \u2014 and\n``confirm`` the preview/confirm flag (default false).  Any extra\nfield is refused with 422, like every other body in the app; a\nmissing body is 422 by request validation."
+        "description": "The order-plan release body.\n\n``horizon_days`` is the supply-plan horizon (1 to 60, default 7),\n``supplier_codes`` the non-empty list of up to 50 supplier codes \u2014\neach 1 to 255 characters, no NUL bytes \u2014 ``top_ups`` the (default\nempty) list of at most 200 chosen top-ups \u2014 each exactly\n``supplier_code``, ``item_code`` and ``site_code`` \u2014 ``supplier_code``\n1 to 255 characters and the other two 1 to 64 characters, all\nwithout NUL bytes, repeated entries counting once, and\neach entry's ``supplier_code`` one of ``supplier_codes`` (a code\nthat is not is refused with 422, naming that code) \u2014 and\n``confirm`` the preview/confirm flag (default false).  Any extra\nfield is refused with 422, like every other body in the app; a\nmissing body is 422 by request validation."
       },
       "OrderPlanTopUpEntry": {
         "properties": {
           "supplier_code": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 255,
             "minLength": 1,
             "title": "Supplier Code"
           },
@@ -19945,7 +19945,7 @@
           "site_code"
         ],
         "title": "OrderPlanTopUpEntry",
-        "description": "One chosen top-up of the order-plan release body: the supplier,\nthe item and the site \u2014 exactly the keys the top-up suggestions\nhold.  Each field is 1 to 64 characters without NUL bytes, and any\nextra field is refused with 422, like every other body in the app."
+        "description": "One chosen top-up of the order-plan release body: the supplier,\nthe item and the site \u2014 exactly the keys the top-up suggestions\nhold.  ``supplier_code`` is 1 to 255 characters and ``item_code``\nand ``site_code`` are 1 to 64 characters, all without NUL bytes, and any\nextra field is refused with 422, like every other body in the app."
       },
       "OrderQuantity": {
         "properties": {

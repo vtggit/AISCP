@@ -20,7 +20,7 @@ _repo = LeadTimeObservationPostgresRepository()
 def list_lead_time_observations(
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0, le=1_000_000_000),
-    supplier_code: str | None = Query(default=None, max_length=64),
+    supplier_code: str | None = Query(default=None, max_length=255),
     item_code: str | None = Query(default=None, max_length=64),
 ) -> list[dict]:
     """List lead time observations ordered by business_key."""

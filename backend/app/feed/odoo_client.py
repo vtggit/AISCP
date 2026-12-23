@@ -102,6 +102,7 @@ validation, or any request. The client performs no automatic retries.
 """
 
 import json
+import logging
 import math
 import re
 import ssl
@@ -114,6 +115,10 @@ import httpx
 from app.feed import erp_env
 from app.feed.switches import env_switch
 from app.numeric import finite_number as _finite_float
+
+logger = logging.getLogger(__name__)
+
+_MAX_ITEM_CODE_LENGTH = 64
 
 __all__ = [
     "OdooAuthError",
@@ -409,6 +414,29 @@ def _supplier_code(partner: object) -> str | None:
         if isinstance(value, str) and value.strip():
             return value
     return None
+
+
+def _usable_item_code(value: object) -> str | None:
+    """Return a usable ``default_code``, or None.
+
+    A non-empty string of at most 64 characters: the item code
+    columns hold 64 characters, so a longer code counts as no code.
+    """
+    if isinstance(value, str) and 0 < len(value) <= _MAX_ITEM_CODE_LENGTH:
+        return value
+    return None
+
+
+def _non_negative_float(value: object) -> float | None:
+    """Return a finite, non-negative number as a float, else None.
+
+    A negative cost or lead time is an unknown value, not a usable
+    one, so it reads as null just like a missing or non-finite one.
+    """
+    number = _finite_float(value)
+    if number is None or number < 0:
+        return None
+    return number
 
 
 def _ref_id(value: object) -> int | None:
@@ -913,9 +941,10 @@ class OdooClient:
 
         Over the given product ids (an ``id in [...]`` domain), omitted
         entirely when no id is seen. Returns ``(product_code,
-        product_unit)``; ``product_code`` holds only ids with a
-        non-empty code, and ``product_unit`` maps every resolved
-        product id to its unit id or None (the product has no unit).
+        product_unit)``; ``product_code`` holds only ids with a usable
+        code (a string of 1 to 64 characters), and ``product_unit``
+        maps every resolved product id to its unit id or None (the
+        product has no unit).
         Shared by the readers that convert line quantities to the
         product's base unit: :meth:`read_demand_events`,
         :meth:`read_open_purchase_lines` and
@@ -934,8 +963,8 @@ class OdooClient:
                 record_id = _ref_id(record.get("id"))
                 if record_id is None:
                     continue
-                code = record.get("default_code")
-                if isinstance(code, str) and code:
+                code = _usable_item_code(record.get("default_code"))
+                if code is not None:
                     product_code[record_id] = code
                 product_unit[record_id] = _ref_id(record.get("uom_id"))
         return product_code, product_unit
@@ -992,20 +1021,27 @@ class OdooClient:
     def read_products(self) -> list[dict]:
         """Read ``product.product`` records shaped for ``InventoryItemCreate``.
 
-        One dict per product with a non-empty ``default_code``:
+        One dict per product with a usable ``default_code`` (a string
+        of 1 to 64 characters):
         ``item_code`` the ``default_code``, ``description`` the ``name``,
         ``uom`` the ``uom_id`` display name (the second element of Odoo's
         ``[id, name]`` pair, or null when absent), and ``source_system``
-        ``"odoo"``. Products with no ``default_code`` are skipped (they
-        have no stable key).
+        ``"odoo"``. Products with no ``default_code``, and products
+        whose ``default_code`` is longer than 64 characters, are
+        skipped (they have no usable key); leaving overlong codes out
+        logs one warning naming how many were left out and one of
+        their codes, and products without a code are not counted.
         """
         records = self.search_read(
             "product.product", [], ["default_code", "name", "uom_id"]
         )
         items: list[dict] = []
+        left_out: list[str] = []
         for record in records:
             code = record.get("default_code")
-            if not isinstance(code, str) or not code:
+            if _usable_item_code(code) is None:
+                if isinstance(code, str) and len(code) > _MAX_ITEM_CODE_LENGTH:
+                    left_out.append(code)
                 continue
             name = record.get("name")
             items.append(
@@ -1015,6 +1051,13 @@ class OdooClient:
                     "uom": _uom_display_name(record.get("uom_id")),
                     "source_system": "odoo",
                 }
+            )
+        if left_out:
+            logger.warning(
+                "%d product(s) with a default_code longer than 64 "
+                "characters left out of the sync, e.g. %r",
+                len(left_out),
+                left_out[0],
             )
         return items
 
@@ -1032,7 +1075,8 @@ class OdooClient:
         :meth:`_resolve_location_warehouse`), each over an ``id in
         [...]`` domain and each omitted entirely when no id is seen.
         Returns ``(product_code, location_warehouse, warehouse_code)``;
-        ``product_code`` and ``warehouse_code`` hold only ids with a
+        ``product_code`` holds only ids with a usable code (a string
+        of 1 to 64 characters) and ``warehouse_code`` only ids with a
         non-empty code, and ``location_warehouse`` maps every resolved
         location id to its warehouse id or None.
         """
@@ -1045,8 +1089,8 @@ class OdooClient:
                 order=order,
             ):
                 record_id = _ref_id(record.get("id"))
-                code = record.get("default_code")
-                if record_id is not None and isinstance(code, str) and code:
+                code = _usable_item_code(record.get("default_code"))
+                if record_id is not None and code is not None:
                     product_code[record_id] = code
 
         location_warehouse, warehouse_code = self._resolve_location_warehouse(
@@ -1115,7 +1159,7 @@ class OdooClient:
         ``site_code``), and sums the ``quantity`` of every quant into
         one row per ``(item_code, site_code)``. A negative sum is kept
         (ERPs report negative stock) and a sum of exactly zero is still
-        emitted. A quant whose product has no ``default_code``, or whose
+        emitted. A quant whose product has no usable ``default_code``, or whose
         location resolves to no warehouse or to a warehouse with no
         ``code``, is skipped, as is a quant whose quantity is missing,
         non-numeric, non-finite, or too large to represent as a finite
@@ -1244,8 +1288,9 @@ class OdooClient:
         ascending order, requesting ``delay``, omitted entirely when
         no product names a first vendor. Returns the ``delay`` (as a
         float) for every product id, null when the product has no
-        ``seller_ids`` or that supplierinfo has no numeric
-        ``delay``. Shared by :meth:`read_item_sites` and
+        ``seller_ids``, that supplierinfo has no numeric ``delay``,
+        or its ``delay`` is negative. Shared by
+        :meth:`read_item_sites` and
         :meth:`read_sold_out_item_sites`.
         """
         primary_seller: dict[int, int | None] = {}
@@ -1267,7 +1312,7 @@ class OdooClient:
             ):
                 record_id = _ref_id(record.get("id"))
                 if record_id is not None:
-                    supplier_delay[record_id] = _finite_float(record.get("delay"))
+                    supplier_delay[record_id] = _non_negative_float(record.get("delay"))
         return {
             product_id: (
                 supplier_delay.get(seller_id) if seller_id is not None else None
@@ -1288,8 +1333,9 @@ class OdooClient:
         """Shape one item/site pair onto the ``ItemSiteUpsert`` shape.
 
         ``unit_cost`` is the product's ``standard_price`` as a float
-        (or null when it is not a finite number), ``safety_stock``
-        stays null, and ``master_lead_time_days`` is the lead time
+        (or null when it is not a finite, non-negative number),
+        ``safety_stock`` stays null, and ``master_lead_time_days``
+        is the lead time
         read by :meth:`_read_master_lead_times`. When exactly one
         rule matches the pair and both its ``product_min_qty`` and
         ``product_max_qty`` are finite numbers, ``reorder_point``
@@ -1317,7 +1363,7 @@ class OdooClient:
         return {
             "item_code": item_code,
             "site_code": site_code,
-            "unit_cost": _finite_float(record.get("standard_price")),
+            "unit_cost": _non_negative_float(record.get("standard_price")),
             "reorder_point": reorder_point,
             "safety_stock": None,
             "max_qty": max_qty,
@@ -1335,17 +1381,20 @@ class OdooClient:
         where a product holds internal stock: ``item_code`` the
         product's ``default_code`` and ``site_code`` the location's
         warehouse ``code``. A quant whose product has no
-        ``default_code``, or whose location resolves to no warehouse or
+        usable ``default_code`` (a string of 1 to 64 characters), or
+        whose location resolves to no warehouse or
         to a warehouse with no ``code``, contributes no pair, and the
         same pair reached from several internal locations of one
         warehouse is emitted exactly once. Each row carries
         ``source_system`` ``"odoo"``, ``unit_cost`` the product's
-        ``standard_price`` as a float (or null when it is not a finite
-        number), and ``master_lead_time_days`` the ``delay`` (as a
+        ``standard_price`` as a float (or null when it is not a
+        finite, non-negative number), and ``master_lead_time_days``
+        the ``delay`` (as a
         float) of the product's primary vendor — the
         ``product.supplierinfo`` named by the first id in the product's
         ``seller_ids``, or null when the product has no ``seller_ids``
-        or that supplierinfo has no numeric ``delay``. A product's cost
+        or that supplierinfo has no numeric, non-negative ``delay``.
+        A product's cost
         and lead time are the same across its sites, so the per-pair
         rows of one product repeat them; ``safety_stock`` stays null on
         every row. ``reorder_point``, ``max_qty`` and ``order_qty``
@@ -1420,8 +1469,8 @@ class OdooClient:
             record = products.get(product_id)
             if record is None:
                 continue
-            item_code = record.get("default_code")
-            if not isinstance(item_code, str) or not item_code:
+            item_code = _usable_item_code(record.get("default_code"))
+            if item_code is None:
                 continue
             warehouse_id = location_warehouse.get(_ref_id(quant.get("location_id")))
             if warehouse_id is None:
@@ -1462,6 +1511,8 @@ class OdooClient:
         codes named — ``default_code`` in the item codes and ``code``
         in the site codes — and neither read names ``active``, so
         Odoo leaves archived records out of its answers by itself.
+        A code longer than 64 characters counts as no code, like a
+        missing one.
         A pair whose product has no ``is_storable`` gives no row:
         Odoo keeps no stock record for such a product, so a missing
         stock record says nothing about it. When no pair is named,
@@ -1497,8 +1548,8 @@ class OdooClient:
             [["default_code", "in", item_codes]],
             ["default_code", "standard_price", "seller_ids", "is_storable"],
         ):
-            code = record.get("default_code")
-            if not isinstance(code, str) or not code or code not in item_codes:
+            code = _usable_item_code(record.get("default_code"))
+            if code is None or code not in item_codes:
                 continue
             if not record.get("is_storable"):
                 continue
@@ -1584,7 +1635,7 @@ class OdooClient:
         - ``source_system``: ``"odoo"``.
 
         A move is skipped, never an error, when it has no id, its
-        product has no ``default_code``, its source location resolves to
+        product has no usable ``default_code``, its source location resolves to
         no warehouse or to a warehouse with no ``code``, it names a
         destination location whose usage the destination lookup does
         not resolve, its ``quantity`` is missing, zero, non-numeric,
@@ -1754,7 +1805,7 @@ class OdooClient:
         ``purchase_line_id`` (or its chain does not resolve to a
         ``purchase.order``), the PO has no ``date_order``, the PO vendor
         has no usable ``supplier_code`` (no non-empty ``ref`` and no
-        non-empty ``name``), its product has no ``default_code``, its
+        non-empty ``name``), its product has no usable ``default_code``, its
         ``date`` is missing or not a parseable date, or its
         ``received_on`` precedes its ``ordered_on`` (a
         ``receipt_before_order`` skip, matching the Acumatica sync).
@@ -1924,7 +1975,7 @@ class OdooClient:
         - ``source_system``: ``"odoo"``.
 
         A line is skipped, never an error, when it has no id, its
-        product has no ``default_code``, its order does not resolve to
+        product has no usable ``default_code``, its order does not resolve to
         a warehouse with a ``code`` (no picking type, no warehouse, or
         the warehouse has no code), it is unusable — its unit differs
         from the product's unit while the product has no unit, or
@@ -2146,7 +2197,7 @@ class OdooClient:
 
         A line is skipped, never an error, when it has no id, its
         order does not resolve to an id, its product has no
-        ``default_code``, or its warehouse has no ``code``; a line
+        usable ``default_code``, or its warehouse has no ``code``; a line
         that is unusable — its unit differs from the product's unit
         while the product has no unit, or either unit's factor is
         missing, zero, negative, or non-finite — is skipped only when
@@ -2316,8 +2367,9 @@ class OdooClient:
         - ``source_system``: ``"odoo"``;
         - ``item_code``: the ``default_code`` of the line's
           ``product_id`` when it is set, otherwise of each variant of
-          the line's ``product_tmpl_id`` with a non-empty
-          ``default_code``, one row per such variant;
+          the line's ``product_tmpl_id`` with a usable
+          ``default_code`` (a string of 1 to 64 characters), one row
+          per such variant;
         - ``supplier_code``: the line's partner's ``ref`` when it is a
           non-empty string, else the partner's ``name`` — the same
           code :meth:`read_open_purchase_lines` emits for a vendor;
@@ -2328,8 +2380,8 @@ class OdooClient:
           maximum order quantity;
         - ``lot_size``: null — Odoo's supplierinfo carries no lot
           size;
-        - ``lead_time_days``: ``delay`` as a float, or null when
-          missing;
+        - ``lead_time_days``: ``delay`` as a float, or null when it
+          is missing or negative;
         - ``is_default``: true only for the first of the item's
           prices in the order the server answers them.
 
@@ -2339,8 +2391,8 @@ class OdooClient:
         unparseable, when its vendor is archived or has neither a
         reference nor a name, when it has no id, or when its item
         cannot be resolved (a ``product_id`` whose product has no
-        ``default_code``, or a ``product_tmpl_id`` with no coded
-        variant); a missing or null bound is unbounded. The unit of a
+        usable ``default_code``, or a ``product_tmpl_id`` with no
+        usable variant); a missing or null bound is unbounded. The unit of a
         price is the unit field :meth:`_unit_field_for` names for
         ``product.supplierinfo``, asked from the server before the
         price read, and a quantity whose unit cannot be converted to
@@ -2412,8 +2464,8 @@ class OdooClient:
                 record_id = _ref_id(record.get("id"))
                 if record_id is None:
                     continue
-                code = record.get("default_code")
-                if isinstance(code, str) and code:
+                code = _usable_item_code(record.get("default_code"))
+                if code is not None:
                     product_code[record_id] = code
                 product_unit[record_id] = _ref_id(record.get("uom_id"))
 
@@ -2426,10 +2478,10 @@ class OdooClient:
             ):
                 tmpl_id = _ref_id(record.get("product_tmpl_id"))
                 variant_id = _ref_id(record.get("id"))
-                code = record.get("default_code")
+                code = _usable_item_code(record.get("default_code"))
                 if tmpl_id is None or variant_id is None:
                     continue
-                if isinstance(code, str) and code:
+                if code is not None:
                     tmpl_variants.setdefault(tmpl_id, {})[variant_id] = (
                         code,
                         _ref_id(record.get("uom_id")),
@@ -2539,7 +2591,7 @@ class OdooClient:
                     "min_order_qty": min_qty,
                     "max_order_qty": None,
                     "lot_size": None,
-                    "lead_time_days": _finite_float(line.get("delay")),
+                    "lead_time_days": _non_negative_float(line.get("delay")),
                     "is_default": is_default,
                 }
             )

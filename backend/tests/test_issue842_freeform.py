@@ -708,7 +708,7 @@ def test_issue842_freeform(monkeypatch, client, user_token) -> None:
         == 422
     )
     assert admin.post(URL, json={"supplier_codes": ["S-0"] * 51}).status_code == 422
-    assert admin.post(URL, json={"supplier_codes": ["x" * 65]}).status_code == 422
+    assert admin.post(URL, json={"supplier_codes": ["x" * 256]}).status_code == 422
     assert admin.post(URL, json={"supplier_codes": ["S-\x00"]}).status_code == 422
     assert (
         admin.post(URL, json={"supplier_codes": [SUPPLIER_A], "extra": 1}).status_code

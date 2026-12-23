@@ -979,6 +979,8 @@ code is the authority for details.
 - Codes, amounts and buttons now stay on one line on Exceptions, Across ERPs, Settings and the
   Overview, with figure heads aligned to their figures and no sideways scrolling where the view owns
   its scroll (#2181).
+- Stockout risk rows now move their days of cover and run-out date on for open orders arriving in time,
+  matching the Expedite list (#2172).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

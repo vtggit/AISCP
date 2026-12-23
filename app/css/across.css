@@ -178,7 +178,7 @@
   white-space: nowrap;
 }
 
-/* The two sides, side by side; they stack below 720px. */
+/* The two sides, side by side; they stack at 1040px and below. */
 .across-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -9,7 +9,8 @@ have given up their rest — one of each with a return on its way —
 and finally everything has arrived, so the sync names no line at
 all.  In between, a sync with an older snapshot that names nothing
 closes nothing and one that names the lines reopens none, and an
-open line of Acumatica is as it was at the end.
+open purchase line and an open sales line of Acumatica are as they
+were at the end.
 """
 
 import json
@@ -560,6 +561,23 @@ def test_issue2200_freeform(client, monkeypatch):
     finally:
         conn.close()
 
+    # An open sales line of Acumatica too: no Odoo sync may close it.
+    acumatica_sales_key = f"SO:SO2200-{tag}:1"
+    OpenSalesLinePostgresRepository().upsert_many(
+        [
+            {
+                "business_key": acumatica_sales_key,
+                "item_code": item(14),
+                "site_code": site,
+                "order_type": "SO",
+                "open_units": 4.0,
+                "ship_on": today + timedelta(days=3),
+                "as_of": acumatica_as_of,
+                "source_system": "acumatica",
+            }
+        ]
+    )
+
     stage1 = f"{today.isoformat()}T00:00:00Z"
     stage2 = f"{today.isoformat()}T01:00:00Z"
     older = f"{today.isoformat()}T00:30:00Z"
@@ -678,6 +696,12 @@ def test_issue2200_freeform(client, monkeypatch):
                 (acumatica_key,),
             )
             acumatica_row = cur.fetchone()
+            cur.execute(
+                "SELECT open_units, as_of FROM open_sales_lines "
+                "WHERE business_key = %s",
+                (acumatica_sales_key,),
+            )
+            acumatica_sales_row = cur.fetchone()
     finally:
         conn.close()
     assert set(purchase_rows) == {
@@ -690,3 +714,5 @@ def test_issue2200_freeform(client, monkeypatch):
     assert all(units == 0.0 for units in sales_rows.values())
     assert acumatica_row[0] == 7.0
     assert acumatica_row[1] == acumatica_as_of
+    assert acumatica_sales_row[0] == 4.0
+    assert acumatica_sales_row[1] == acumatica_as_of

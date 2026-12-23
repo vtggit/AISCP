@@ -150,6 +150,18 @@ SITE_A = "154"
 SITE_C = "159"
 ORIGIN_A = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_A}"
 ORIGIN_B = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_B}"
+ORIGIN_A_2 = (
+    f"AIERP order plan {AS_OF.isoformat()} (2) site {SITE_A} vendor {SUPPLIER_A}"
+)
+ORIGIN_A_3 = (
+    f"AIERP order plan {AS_OF.isoformat()} (3) site {SITE_A} vendor {SUPPLIER_A}"
+)
+ORIGIN_A_4 = (
+    f"AIERP order plan {AS_OF.isoformat()} (4) site {SITE_A} vendor {SUPPLIER_A}"
+)
+ORIGIN_A_5 = (
+    f"AIERP order plan {AS_OF.isoformat()} (5) site {SITE_A} vendor {SUPPLIER_A}"
+)
 
 # The two Acumatica groups' known, different values: 125 x 4.5 and
 # 100 x 10.01 (10.005 rounded half-up to cents, as the release does).
@@ -695,12 +707,12 @@ def _feed_freshness(synced_at: datetime, missing: tuple = ()) -> None:
                 cur.execute(sql, params)
 
 
-def _order_a():
+def _order_a(origin=ORIGIN_A):
     """(a) in the wire format the release body sends to Acumatica."""
     return {
         "site_id": SITE_A,
         "vendor_id": SUPPLIER_A,
-        "origin": ORIGIN_A,
+        "origin": origin,
         "lines": [{"item_code": ITEM_A, "quantity": 125, "unit_cost": 4.5}],
     }
 
@@ -734,7 +746,7 @@ EXPECTED_PREVIEW_A = {
     "groups": [
         _group_body(
             SUPPLIER_A,
-            ORIGIN_A,
+            ORIGIN_A_5,
             {
                 "item_code": ITEM_A,
                 "quantity": 125,
@@ -1098,7 +1110,7 @@ def test_issue1198_freeform(monkeypatch, client, user_token) -> None:
         }
     ]
     assert len(create_calls) == 2
-    assert create_calls[-1] == [_order_a()]
+    assert create_calls[-1] == [_order_a(ORIGIN_A_2)]
     assert len(_run_rows()) == 5
     releases = _plan_release_rows()
     assert len(releases) == 2
@@ -1164,7 +1176,7 @@ def test_issue1198_freeform(monkeypatch, client, user_token) -> None:
     assert row["value"] == "1563.50"
     assert row["left_out"] == []
     assert len(create_calls) == 3
-    assert create_calls[-1] == [_order_a(), _order_b()]
+    assert create_calls[-1] == [_order_a(ORIGIN_A_3), _order_b()]
     # The group's order is its plan line alone — no top-up line.
     assert create_calls[-1][1]["lines"] == [
         {"item_code": ITEM_B, "quantity": 100, "unit_cost": 10.01}
@@ -1197,7 +1209,7 @@ def test_issue1198_freeform(monkeypatch, client, user_token) -> None:
             "source": "reorder_point",
         }
     ]
-    assert create_calls[-1] == [_order_a()]
+    assert create_calls[-1] == [_order_a(ORIGIN_A_4)]
 
     # -- Identity: a second pass after a full reload, as the
     # NON-ADMIN (role "user").  The page is booted the production
@@ -1240,4 +1252,4 @@ def test_issue1198_freeform(monkeypatch, client, user_token) -> None:
     assert len(_plan_release_rows()) == 5
     assert len(_run_rows()) == 8
     assert len(create_calls) == 4
-    assert preview_calls == [[_order_a()]]
+    assert preview_calls == [[_order_a(ORIGIN_A_5)]]

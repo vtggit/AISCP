@@ -176,6 +176,8 @@ def test_issue558_freeform(monkeypatch, client, admin_token) -> None:
 
     month = _shift_month(0)
     ORIGIN = f"AIERP plan {month} site {SITE} vendor {SUPPLIER}"
+    ORIGIN_2 = f"AIERP plan {month} (2) site {SITE} vendor {SUPPLIER}"
+    ORIGIN_3 = f"AIERP plan {month} (3) site {SITE} vendor {SUPPLIER}"
 
     # -- the four monkeypatched seams -----------------------------------
     orders_variant = {"orders": None}
@@ -357,11 +359,13 @@ def test_issue558_freeform(monkeypatch, client, admin_token) -> None:
 
     # -- 5. old unrounded snapshot: a rounding-only difference is not a
     #        plan conflict ----------------------------------------------
+    # An attempt cut off before its answer: an aborted row under the
+    # next free tag, with no order number, holding the old snapshot.
     old_id = repo.insert_pending(
         month=month,
         site_code=SITE,
         supplier_code=SUPPLIER,
-        origin=ORIGIN,
+        origin=ORIGIN_2,
         lines=[
             {
                 **line,
@@ -375,20 +379,44 @@ def test_issue558_freeform(monkeypatch, client, admin_token) -> None:
     )
     repo.update_outcome(
         old_id,
-        outcome="created",
-        order_nbr="PO003070",
+        outcome="aborted",
         warehouse_code=WAREHOUSE,
         vendor_code=VENDOR_CODE,
     )
     # Acumatica still holds the PO under the origin: the client answers
     # exists.
-    create_results["value"] = [_result(ORIGIN, "exists", "PO003070", 4)]
+    create_results["value"] = [_result(ORIGIN_2, "exists", "PO003070", 4)]
     response = admin.post(URL, json={"month": month, "confirm": True})
     assert response.status_code == 200, response.text
     assert response.json()["groups"][0]["outcome"] == "exists"
     assert response.json()["groups"][0]["order_nbr"] == "PO003070"
 
     # -- 6. a real quantity change is still a plan conflict --------------
+    # The next free tag is now (3): an aborted attempt under it, with
+    # no order number, holding the old snapshot.
+    old_id = repo.insert_pending(
+        month=month,
+        site_code=SITE,
+        supplier_code=SUPPLIER,
+        origin=ORIGIN_3,
+        lines=[
+            {
+                **line,
+                "unit_cost": Decimal(line["unit_cost"]),
+                "value": Decimal(line["value"]),
+            }
+            for line in OLD_LINES
+        ],
+        value=GROUP_VALUE,
+        actor="pre-558",
+    )
+    repo.update_outcome(
+        old_id,
+        outcome="aborted",
+        warehouse_code=WAREHOUSE,
+        vendor_code=VENDOR_CODE,
+    )
+    create_results["value"] = [_result(ORIGIN_3, "exists", "PO003070", 4)]
     orders_variant["orders"] = [
         ("CONBOTTLE1", 701, "20.830624512"),
         ("CONGRILL", 126, "139.99"),  # 125 -> 126: a real change
@@ -398,12 +426,12 @@ def test_issue558_freeform(monkeypatch, client, admin_token) -> None:
     response = admin.post(URL, json={"month": month, "confirm": True})
     assert response.status_code == 409
     detail = response.json()["detail"]
-    assert ORIGIN in detail
+    assert ORIGIN_3 in detail
     assert "re-confirmation" in detail
     rows = repo.list_newest()
     # The newest row is this confirm's: error (never exists), with the
     # changed line in its snapshot.
-    assert rows[0]["origin"] == ORIGIN
+    assert rows[0]["origin"] == ORIGIN_3
     assert rows[0]["outcome"] == "error"
     assert rows[0]["order_nbr"] is None
     assert rows[0]["lines"][1]["quantity"] == 126

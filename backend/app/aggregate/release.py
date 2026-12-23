@@ -44,9 +44,13 @@ its shortest decimal spelling and a ``str`` by parsing — and a bool,
 a non-finite number, a fractional quantity or a value that is not a
 number at all raises ``ValueError`` (422 at the route) rather than
 becoming an inexact number silently.  Each group carries its
-``origin`` tag, ``"AIERP plan <month> site <site_code> vendor
-<supplier_code>"``, which is the idempotency tag the draft PO is
-written under in Acumatica, its summed ``value`` and its lines.  The
+``origin`` tag, the first free tag for its site and supplier —
+``"AIERP plan <month> site <site_code> vendor <supplier_code>"``
+when that tag is free, else the same tag with a count right after
+the month (``(2)``, then ``(3)`` and so on) — which is the
+idempotency tag the draft PO is written under in Acumatica, its
+summed ``value`` and its lines.  The taken tags are read first,
+before the planned orders and the purchase-line history.  The
 function returns ``{"month", "groups", "unreleasable",
 "total_value"}`` — ``total_value`` the summed value of every line of
 every group — and writes nothing.
@@ -61,9 +65,32 @@ from app.aggregate.projection import planned_orders
 from app.repositories.open_purchase_lines_postgres_repository import (
     OpenPurchaseLinePostgresRepository,
 )
+from app.repositories.plan_releases_postgres_repository import (
+    PlanReleasePostgresRepository,
+)
 
 _MONTH_RE = re.compile(r"([0-9]{4})-([0-9]{2})")
 NO_SUPPLIER_REASON = "no supplier in purchase history"
+
+
+def free_origin(head: str, tail: str, taken) -> str:
+    """The first free origin tag for ``head`` and ``tail``.
+
+    ``head`` names the plan (its month or day) and ``tail`` the site
+    and supplier, joined by a space.  When the joined tag is not in
+    ``taken`` — the taken tags, keyed by origin — it is returned as
+    it is; otherwise the count ``(2)``, then ``(3)`` and so on, goes
+    right after ``head`` until a tag not in ``taken`` is found.
+    """
+    base = f"{head} {tail}"
+    if taken is None or base not in taken:
+        return base
+    count = 2
+    while True:
+        candidate = f"{head} ({count}) {tail}"
+        if candidate not in taken:
+            return candidate
+        count += 1
 
 
 def _parse_month(month: object) -> tuple[int, int]:
@@ -204,8 +231,10 @@ def plan_release(month: object) -> dict:
     (``unit_cost`` the planned unit cost rounded half-up to two
     decimal places, 0 when the planned order has none), each group
     tagged with its origin
-    ``"AIERP plan <month> site <site_code> vendor <supplier_code>"``
-    and its summed value.  Returns ``{"month", "groups",
+    — the first free tag for its site and supplier, with a count
+    right after the month when the plain tag is taken — and its
+    summed value.  The taken tags are read before the planned
+    orders.  Returns ``{"month", "groups",
     "unreleasable", "total_value"}`` and writes nothing.
     """
     year, month_number = _parse_month(month)
@@ -220,6 +249,7 @@ def plan_release(month: object) -> dict:
             "month must be the current month or one of the next eleven months"
         )
 
+    taken = PlanReleasePostgresRepository().orders_by_origin(month)
     orders = [
         order
         for order in planned_orders(months=offset + 1)
@@ -255,7 +285,11 @@ def plan_release(month: object) -> dict:
             {
                 "site_code": order["site_code"],
                 "supplier_code": supplier,
-                "origin": f"AIERP plan {month} site {order['site_code']} vendor {supplier}",
+                "origin": free_origin(
+                    f"AIERP plan {month}",
+                    f"site {order['site_code']} vendor {supplier}",
+                    taken,
+                ),
                 "lines": [],
                 "value": Decimal(0),
             },

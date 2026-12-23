@@ -135,18 +135,21 @@ and answers with the existing ``ReleasePlan`` model: the plan of
 ``app.supply.release.order_plan_release(horizon_days,
 supplier_codes)`` — the builder's lines of ``horizon_days``, kept for
 the named suppliers, one group per (site, supplier) of the
-``acumatica`` lines with the origin tag "AIERP order plan <as_of>
-site <site_code> vendor <supplier_code>" (the as-of is the builder's
-resolved as-of, so the tag — and the plan's ``month``, the as-of's
-``YYYY-MM`` — is stable across the preview and the confirm, never
-regenerated from the server date at confirm time), the named
+``acumatica`` lines with its first free origin tag — "AIERP order
+plan <as_of> site <site_code> vendor <supplier_code>" when that tag
+is free, else a count right after the as-of — (the as-of is the
+builder's resolved as-of, so the tag — and the plan's ``month``, the
+as-of's ``YYYY-MM`` — is stable across the preview and the confirm,
+never regenerated from the server date at confirm time), the named
 suppliers' lines from another source system as ``unreleasable`` —
 run through the shared ``release_groups`` body of
 ``app.api.aggregate``: any signed-in user may preview, the confirm is
 admin only (403), the release holds the advisory lock (a second
 confirm 409), incomplete Acumatica configuration 503, switched-off
-writes 409, one ``plan_releases`` row per group with its outcome,
-and an aborted batch 502 with the rows ``aborted`` — the releases
+writes 409, a tag another release has taken since the plan was built
+refusing the confirm 409 naming that order, one ``plan_releases`` row
+per group with its outcome, and an aborted batch 502 with the rows
+``aborted`` — the releases
 appear in ``GET /api/aggregate/release/audit`` and the exceptions
 inbox unchanged, being ordinary ``plan_releases`` rows.  A supplier
 code no line of the plan carries is simply absent: 200 with the
@@ -1089,9 +1092,11 @@ def release_order_plan(
     supplier_codes, top_ups)`` — the lines the ``GET /api/supply-plan``
     builder produces for ``horizon_days``, kept for the named
     suppliers, one group per (site, supplier) of the ``acumatica``
-    lines with its origin tag "AIERP order plan <as_of> site
-    <site_code> vendor <supplier_code>" (the as-of is the builder's
-    resolved as-of, never regenerated at confirm time) — and the
+    lines with its first free origin tag — "AIERP order plan <as_of>
+    site <site_code> vendor <supplier_code>", with a count right
+    after the as-of when that tag is taken — (the as-of is the
+    builder's resolved as-of, never regenerated at confirm time) — and
+    the
     body's ``top_ups`` are passed through to it: each named top-up the
     ``GET /api/supply-plan/top-ups`` suggestions hold at the release's
     as-of joins its (site, supplier) group as a line — the group
@@ -1102,10 +1107,12 @@ def release_order_plan(
     shared ``release_groups`` body of ``app.api.aggregate``: a preview
     (``confirm`` false or absent, any signed-in user) with the
     Acumatica outcome of each group on top, and a confirm (admin only
-    — 403 otherwise — the advisory lock, 409 on a second confirm, 503
+     — 403 otherwise — the advisory lock, 409 on a second confirm, 503
     on incomplete Acumatica configuration, 409 on switched-off writes,
-    one ``plan_releases`` row per group with its outcome, a 502 marking
-    the rows aborted) exactly as ``POST /api/aggregate/release`` does
+    a tag another release has taken since the plan was built
+    refusing the confirm 409 naming that order, one ``plan_releases``
+    row per group with its outcome, a 502 marking the rows aborted)
+    exactly as ``POST /api/aggregate/release`` does
     it.  A named supplier's lines from another source system come back
     as ``unreleasable``; a code no line of the plan carries is simply
     absent — 200 with the groups the named suppliers hold, never a

@@ -40,16 +40,20 @@ and the origin tag are a function of the request and the data alone:
 stable for a given release, across the preview and the confirm, and
 never regenerated from the server clock at confirm time (when no data
 has been synced at all the builder's ``default_as_of`` fallback
-answers, the plan is empty, and no origin tag is ever written).
+answers, the plan is empty, and no origin tag is ever written).  The
+taken tags are read before the plan is built when the data as-of
+answers, and from the fallback-resolved as-of otherwise.
 The groups keep only the builder's supplier groups whose
 ``supplier_code`` is in ``supplier_codes`` (a code no line carries is
 simply absent — the answer is 200 with the groups the named suppliers
 hold, never an error) and take only the ``acumatica`` ones: one group
 per ``(site_code, supplier_code)`` — groups by site then supplier,
-lines by item code — each tagged with its origin
-``"AIERP order plan <as_of> site <site_code> vendor
-<supplier_code>"``, the idempotency tag the draft PO is written under
-in Acumatica.  Each line is ``{"item_code", "quantity", "unit_cost",
+lines by item code — each tagged with the first free origin for its
+site and supplier, ``"AIERP order plan <as_of> site <site_code>
+vendor <supplier_code>"`` when that tag is free, else the same tag
+with a count right after the as-of (``(2)``, then ``(3)`` and so
+on), the idempotency tag the draft PO is written under in
+Acumatica.  Each line is ``{"item_code", "quantity", "unit_cost",
 "value", "source"}``: ``quantity`` the line's fitted quantity in
 whole units, ``unit_cost`` the line's unit cost rounded half-up to
 two decimal places exactly the way ``plan_release`` rounds it —
@@ -68,12 +72,23 @@ from decimal import Decimal
 
 from app.aggregate.release import (
     exact_decimal,
+    free_origin,
     round_half_up_cents,
     whole_units,
+)
+from app.repositories.plan_releases_postgres_repository import (
+    PlanReleasePostgresRepository,
 )
 
 NOT_ACUMATICA_REASON = "only Acumatica lines are released here"
 NOT_SUGGESTED_REASON = "not a suggested top-up"
+
+
+def _month_of(as_of) -> str:
+    """The ``YYYY-MM`` of a data as-of date, or of its spelling."""
+    if hasattr(as_of, "strftime"):
+        return as_of.strftime("%Y-%m")
+    return str(as_of)[:7]
 
 
 def _data_as_of():
@@ -118,7 +133,9 @@ def order_plan_release(
     ``top_ups_by_supplier(horizon_days, as_of)`` hold at the release's
     as-of joins its (site, supplier) group as a line, the rest listed
     in ``unreleasable`` as "not a suggested top-up" — the suggestions
-    read only when a top-up is named.  ``supplier_codes=None`` means
+    read only when a top-up is named.  A top-up for a supplier not
+    in ``supplier_codes`` is ignored, as due lines of such a supplier
+    are.  ``supplier_codes=None`` means
     every supplier the plan holds — a list of codes keeps its meaning,
     and a line without a supplier never goes out either way.  Returns
     ``{"month", "groups", "unreleasable", "total_value"}`` and writes
@@ -134,8 +151,17 @@ def order_plan_release(
     # own resolution (default_as_of) clamps to the server's
     # date.today(), and a confirm must carry the preview's tag, not a
     # tag rebuilt from the server clock.
-    plan = build_supply_plan(horizon_days, _data_as_of())
+    data_as_of = _data_as_of()
+    taken = None
+    if data_as_of is not None:
+        taken = PlanReleasePostgresRepository().orders_by_origin(_month_of(data_as_of))
+    plan = build_supply_plan(horizon_days, data_as_of)
     as_of = plan["as_of"]
+    if taken is None:
+        # No data as-of: the fallback-resolved as-of names the month
+        # whose taken tags are read, before the plan's lines are
+        # grouped or any top-up suggestion is read.
+        taken = PlanReleasePostgresRepository().orders_by_origin(_month_of(as_of))
     chosen = None if supplier_codes is None else set(supplier_codes)
 
     groups: dict[tuple[str, str], dict] = {}
@@ -156,9 +182,10 @@ def order_plan_release(
                     {
                         "site_code": site_code,
                         "supplier_code": supplier_code,
-                        "origin": (
-                            f"AIERP order plan {as_of.isoformat()} "
-                            f"site {site_code} vendor {supplier_code}"
+                        "origin": free_origin(
+                            f"AIERP order plan {as_of.isoformat()}",
+                            f"site {site_code} vendor {supplier_code}",
+                            taken,
                         ),
                         "lines": [],
                         "value": Decimal(0),
@@ -217,6 +244,8 @@ def order_plan_release(
         named: set[tuple[str, str, str]] = set()
         for supplier_code, item_code, site_code in top_ups:
             key = (supplier_code, item_code, site_code)
+            if chosen is not None and supplier_code not in chosen:
+                continue
             if key in named:
                 continue  # repeated entries count once
             named.add(key)
@@ -238,9 +267,10 @@ def order_plan_release(
                 {
                     "site_code": site_code,
                     "supplier_code": supplier_code,
-                    "origin": (
-                        f"AIERP order plan {as_of.isoformat()} "
-                        f"site {site_code} vendor {supplier_code}"
+                    "origin": free_origin(
+                        f"AIERP order plan {as_of.isoformat()}",
+                        f"site {site_code} vendor {supplier_code}",
+                        taken,
                     ),
                     "lines": [],
                     "value": Decimal(0),

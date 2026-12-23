@@ -154,6 +154,8 @@ def test_issue538_freeform(monkeypatch, client, admin_token, user_token) -> None
     month = _shift_month(0)
     ORIGIN_154 = f"AIERP plan {month} site 154 vendor 4851"
     ORIGIN_159 = f"AIERP plan {month} site 159 vendor 4870"
+    ORIGIN_154_2 = f"AIERP plan {month} (2) site 154 vendor 4851"
+    ORIGIN_159_2 = f"AIERP plan {month} (2) site 159 vendor 4870"
     LINES_154 = [
         {"item_code": "A", "quantity": 10, "unit_cost": "2.0", "value": "20.0"},
         {"item_code": "B", "quantity": 5, "unit_cost": "10.0", "value": "50.0"},
@@ -562,7 +564,7 @@ def test_issue538_freeform(monkeypatch, client, admin_token, user_token) -> None
     assert len(rows) == 4
     # Both rows of that release — the two newest — are aborted.
     assert [row["outcome"] for row in rows[:2]] == ["aborted", "aborted"]
-    assert [row["origin"] for row in rows[:2]] == [ORIGIN_159, ORIGIN_154]
+    assert [row["origin"] for row in rows[:2]] == [ORIGIN_159_2, ORIGIN_154_2]
     assert all(row["error"] and "401" in row["error"] for row in rows[:2])
     create_exc["value"] = None
 
@@ -572,27 +574,27 @@ def test_issue538_freeform(monkeypatch, client, admin_token, user_token) -> None
     # answers exists — but the stored snapshot differs.
     plan_variant["b_quantity"] = 6
     create_results["value"] = [
-        _result(ORIGIN_154, "exists", "PO003100", "154", 2),
-        _result(ORIGIN_159, "exists", "PO000777", "159", 1),
+        _result(ORIGIN_154_2, "exists", "PO003100", "154", 2),
+        _result(ORIGIN_159_2, "exists", "PO000777", "159", 1),
     ]
     calls.clear()
     response = admin.post(URL, json={"month": month, "confirm": True})
     # The confirm fails with a conflict: it does not return exists.
     assert response.status_code == 409
-    assert ORIGIN_154 in response.json()["detail"]
+    assert ORIGIN_154_2 in response.json()["detail"]
     assert "re-confirmation" in response.json()["detail"]
     rows = repo.list_newest()
     assert len(rows) == 6
     # The stale group's row is error (never exists) with the changed
     # line snapshot; the unchanged group's row is exists.
     stale_row = rows[1]
-    assert stale_row["origin"] == ORIGIN_154
+    assert stale_row["origin"] == ORIGIN_154_2
     assert stale_row["outcome"] == "error"
     assert stale_row["order_nbr"] is None
     assert stale_row["lines"] == LINES_154_STALE
     assert isinstance(stale_row["value"], Decimal)
     assert stale_row["value"] == Decimal("80.0")
-    assert rows[0]["origin"] == ORIGIN_159
+    assert rows[0]["origin"] == ORIGIN_159_2
     assert rows[0]["outcome"] == "exists"
     assert rows[0]["order_nbr"] == "PO000777"
     # Re-confirming the same changed plan fails the same way: the
@@ -602,7 +604,7 @@ def test_issue538_freeform(monkeypatch, client, admin_token, user_token) -> None
     assert response.status_code == 409
     rows = repo.list_newest()
     assert len(rows) == 8
-    assert rows[1]["origin"] == ORIGIN_154
+    assert rows[1]["origin"] == ORIGIN_154_2
     assert rows[1]["outcome"] == "error"
 
     # The plan back to the stored snapshot: exists is accepted again.

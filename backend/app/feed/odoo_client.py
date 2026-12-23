@@ -33,6 +33,23 @@ state and nothing is created — and gated by the
 ``preview_draft_purchase_order()`` read-only previews that same
 resolution and existing-order lookup: only ``search_read`` reads,
 never a create, and it does not consult the write switch.
+``create_draft_purchase_orders()`` and
+``preview_draft_purchase_orders()`` take a whole batch of
+``{site_code, supplier_code, origin, lines}`` entries, each line
+``{item_code, quantity, unit_cost}`` with the quantity in the
+item's own unit and the cost in the API user's company's currency,
+and answer one ``{origin, outcome, order_nbr, status,
+warehouse_code, vendor_code, line_count, error}`` result per entry
+in input order, with ``created`` (or ``would_create`` in a preview),
+``exists`` or ``error`` as the outcome and the order's ``name`` and
+``state`` as ``order_nbr`` and ``status``. They read the records
+for all entries at once — one ``search_read`` per model for
+``stock.warehouse``, ``res.partner``, ``product.product``,
+``res.company`` and ``res.currency``, plus one unbounded
+``purchase.order`` existence read on ``state != 'cancel'`` with
+exact post-filtering on the origin — and convert each cost by the
+target currency's ``rate`` against the ``res.currency`` record
+with rate 1.0.
 ``write_reorder_rule()`` writes the ``product_min_qty`` and
 ``product_max_qty`` of the one active ``stock.warehouse.orderpoint``
 for an item/site, gated by the same write switch, and verifies the
@@ -134,7 +151,14 @@ class OdooError(Exception):
     The message names the model (for ``search_read``-phase failures) or
     the failure class; it never contains the API key, the login, or a
     response body.
+
+    ``answered`` is True when the server answered with a JSON-RPC
+    envelope, and False when no JSON-RPC answer arrived — a
+    transport failure, an HTTP error status, or a body that is not a
+    JSON-RPC envelope. It is True by default.
     """
+
+    answered = True
 
 
 class OdooConfigError(OdooError):
@@ -469,6 +493,97 @@ def _draft_po_several_message(names: list[str]) -> str:
     )
 
 
+def _validate_batch_draft_po_orders(orders: object) -> list[dict[str, Any]]:
+    """Validate a batch of draft-PO entries with no network; return them.
+
+    ``orders`` must be a list of ``{site_code, supplier_code, origin,
+    lines}`` dicts, each line a ``{item_code, quantity, unit_cost}``
+    dict. A code or origin that is not a non-empty string, an origin
+    containing a comma or repeated by an earlier entry, no lines, a
+    line that is not a dict or has no non-empty item code, a quantity
+    that is not a finite number above 0, and a unit cost that is not a
+    finite number of at least 0 (bools are not numbers) all raise
+    ``ValueError`` naming ``orders[<index>]``.
+    """
+    if not isinstance(orders, list):
+        raise ValueError(
+            "orders must be a list of {site_code, supplier_code, origin, lines} dicts"
+        )
+    validated: list[dict[str, Any]] = []
+    seen_origins: dict[str, int] = {}
+    for index, entry in enumerate(orders):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"orders[{index}] must be a dict with site_code, "
+                "supplier_code, origin and lines"
+            )
+        for field in ("site_code", "supplier_code", "origin"):
+            if not isinstance(entry.get(field), str) or not entry.get(field):
+                raise ValueError(f"orders[{index}].{field} must be a non-empty string")
+        origin = entry["origin"]
+        if "," in origin:
+            raise ValueError(f"orders[{index}].origin must not contain a comma")
+        if origin in seen_origins:
+            raise ValueError(
+                f"orders[{index}].origin is a duplicate of "
+                f"orders[{seen_origins[origin]}].origin"
+            )
+        seen_origins[origin] = index
+        lines = entry.get("lines")
+        if not isinstance(lines, list) or not lines:
+            raise ValueError(
+                f"orders[{index}].lines must be a non-empty list of "
+                "{item_code, quantity, unit_cost} dicts"
+            )
+        validated_lines: list[dict[str, Any]] = []
+        for line_index, line in enumerate(lines):
+            if not isinstance(line, dict):
+                raise ValueError(
+                    f"orders[{index}].lines[{line_index}] must be a dict "
+                    "with item_code, quantity and unit_cost"
+                )
+            item_code = line.get("item_code")
+            if not isinstance(item_code, str) or not item_code:
+                raise ValueError(
+                    f"orders[{index}].lines[{line_index}].item_code "
+                    "must be a non-empty string"
+                )
+            quantity_value = _finite_float(line.get("quantity"))
+            if quantity_value is None or quantity_value <= 0:
+                raise ValueError(
+                    f"orders[{index}].lines[{line_index}].quantity "
+                    "must be a positive finite number"
+                )
+            unit_cost_value = _finite_float(line.get("unit_cost"))
+            if unit_cost_value is None or unit_cost_value < 0:
+                raise ValueError(
+                    f"orders[{index}].lines[{line_index}].unit_cost "
+                    "must be a finite number of at least 0"
+                )
+            quantity = line.get("quantity")
+            validated_lines.append(
+                {
+                    "item_code": item_code,
+                    "quantity": (
+                        quantity
+                        if isinstance(quantity, (int, float))
+                        else quantity_value
+                    ),
+                    "quantity_value": quantity_value,
+                    "unit_cost_value": unit_cost_value,
+                }
+            )
+        validated.append(
+            {
+                "site_code": entry["site_code"],
+                "supplier_code": entry["supplier_code"],
+                "origin": origin,
+                "lines": validated_lines,
+            }
+        )
+    return validated
+
+
 def _usable_unit_factor(factors: dict, unit_id: int | None) -> float | None:
     """Return the unit's factor when it is a usable base-unit factor.
 
@@ -574,6 +689,12 @@ class OdooClient:
     def _failure(error_cls: type[OdooError], subject: str, detail: str) -> OdooError:
         return error_cls(f"{subject} {detail}")
 
+    @staticmethod
+    def _unanswered(error_cls: type[OdooError], subject: str, detail: str) -> OdooError:
+        error = error_cls(f"{subject} {detail}")
+        error.answered = False
+        return error
+
     def _rpc(
         self,
         origin: str,
@@ -611,33 +732,33 @@ class OdooClient:
                 timeout=timeout,
             )
         except httpx.HTTPError as exc:
-            raise self._failure(
+            raise self._unanswered(
                 error_cls, subject, f"failed with {type(exc).__name__}"
             ) from None
         except (ssl.SSLError, OSError) as exc:
-            raise self._failure(
+            raise self._unanswered(
                 error_cls, subject, f"failed with {type(exc).__name__}"
             ) from None
         if not 200 <= response.status_code < 300:
-            raise self._failure(
+            raise self._unanswered(
                 error_cls, subject, f"returned HTTP {response.status_code}"
             )
         try:
             envelope = response.json()
         except (ValueError, httpx.HTTPError) as exc:
-            raise self._failure(
+            raise self._unanswered(
                 error_cls,
                 subject,
                 f"response is not valid JSON ({type(exc).__name__})",
             ) from None
         if not isinstance(envelope, dict):
-            raise self._failure(
+            raise self._unanswered(
                 error_cls, subject, "returned a malformed JSON-RPC envelope"
             )
         if "error" in envelope:
             raise self._failure(error_cls, subject, "returned a JSON-RPC error")
         if "result" not in envelope:
-            raise self._failure(
+            raise self._unanswered(
                 error_cls, subject, "returned a malformed JSON-RPC envelope"
             )
         return envelope["result"]
@@ -2499,6 +2620,489 @@ class OdooClient:
             "origin": origin,
             "existing": self._draft_po_existing(existing[0]) if existing else None,
         }
+
+    def create_draft_purchase_orders(self, orders: object) -> list[dict[str, Any]]:
+        """Create a batch of DRAFT ``purchase.order``s in Odoo.
+
+        Fails closed on writes: the first action, before any network
+        call, is the explicit write switch — writes are enabled only
+        when ``ODOO_ALLOW_WRITES`` is ``1``, ``true``, ``yes``, or
+        ``on`` (case-insensitive, whitespace-trimmed); anything else
+        raises ``OdooWritesDisabledError`` and no request of any kind
+        is made, before authentication or configuration validation,
+        even for an empty list. All entries are then checked before
+        the first request: ``orders`` must be a list of
+        ``{site_code, supplier_code, origin, lines}`` dicts, each
+        line a ``{item_code, quantity, unit_cost}`` dict with the
+        quantity in the item's own unit and the cost in the currency
+        of the API user's company. A code or origin that is not a
+        non-empty string, an origin containing a comma or repeated
+        by an earlier entry, no lines, a line that is not a dict or
+        has no non-empty item code, a quantity that is not a finite
+        number above 0, and a unit cost that is not a finite number
+        of at least 0 (bools are not numbers) raise ``ValueError``
+        naming ``orders[<index>]``. An empty list returns ``[]``
+        with no request.
+
+        The records for all entries are read at once — one bulk
+        ``purchase.order`` existence read, then one ``search_read``
+        per model for ``stock.warehouse`` by ``code``, ``res.partner``
+        by ``ref`` or ``name``, ``product.product`` by
+        ``default_code``, ``res.company`` and ``res.currency`` — and
+        a failure of any of those reads, or a refused sign-in,
+        raises for the whole batch. Per entry, in input order, an
+        order that is not cancelled already carrying the entry's
+        origin (alone or among other ``", "``-separated origins)
+        gives ``exists`` and nothing is created; otherwise the
+        entry's codes are resolved to exactly one record each (a
+        vendor by the code the sync gives it, its ``ref`` or its
+        ``name`` when it has no ``ref``), and one ``purchase.order``
+        is created with all its lines and read back for its name
+        and state, or the entry is a per-entry ``error`` and the
+        next entry follows. The answer is one result per entry, in
+        the same order: ``{origin, outcome, order_nbr, status,
+        warehouse_code, vendor_code, line_count, error}`` with
+        ``outcome`` ``created``, ``exists`` or ``error``,
+        ``order_nbr`` and ``status`` the order's ``name`` and
+        ``state`` (None when there is no such order), the two codes
+        the entry's own, ``line_count`` the entry's line count, and
+        ``error`` the message for an ``error`` entry, else None. A
+        create that Odoo answers with an error is a per-entry
+        ``error``; a create that gets no JSON-RPC answer ends the
+        batch, with that entry and all after it errors and nothing
+        more sent. An unanswered read-back raises for the whole
+        batch.
+        """
+        if not _writes_enabled():
+            raise OdooWritesDisabledError(
+                "Odoo writes are disabled; set ODOO_ALLOW_WRITES to 1, "
+                "true, or yes to enable purchase order creation"
+            )
+        entries = _validate_batch_draft_po_orders(orders)
+        if not entries:
+            return []
+        return self._run_draft_po_batch(entries, write=True)
+
+    def preview_draft_purchase_orders(self, orders: object) -> list[dict[str, Any]]:
+        """Preview a batch of draft ``purchase.order`` resolutions.
+
+        Read-only: the method performs only reads, never a create,
+        and it does NOT consult ``ODOO_ALLOW_WRITES``. All entries
+        are checked before the first request, exactly as
+        :meth:`create_draft_purchase_orders` checks them, and an
+        empty list returns ``[]`` with no request.
+
+        It performs the identical bulk-read set as the create —
+        one bulk ``purchase.order`` existence read, then one
+        ``search_read`` per model for ``stock.warehouse`` by
+        ``code``, ``res.partner`` by ``ref`` or ``name``,
+        ``product.product`` by ``default_code``, ``res.company``
+        and ``res.currency`` — and answers one result per entry, in
+        the same order, in the same shape as the create:
+        ``{origin, outcome, order_nbr, status, warehouse_code,
+        vendor_code, line_count, error}``, differing only in that a
+        resolvable entry with no existing order reports
+        ``would_create`` instead of ``created`` (with no order
+        number or state) and nothing is created. An order that is
+        not cancelled already carrying the entry's origin gives
+        ``exists``; a resolution or currency fault is a per-entry
+        ``error`` and the batch continues. A failure of a bulk
+        read, or a refused sign-in, raises for the whole batch.
+        """
+        entries = _validate_batch_draft_po_orders(orders)
+        if not entries:
+            return []
+        return self._run_draft_po_batch(entries, write=False)
+
+    def _bulk_existing_purchase_orders(self) -> dict[str, list[dict]]:
+        """Group non-cancelled ``purchase.order`` rows by origin part.
+
+        One unbounded ``search_read`` with domain
+        ``[["state", "!=", "cancel"]]`` and fields ``id``, ``name``,
+        ``state`` and ``origin`` — no ``limit`` or ``offset``.
+        Rows are kept only when their ``state`` is not ``cancel``
+        and their ``origin`` is a string, and each ``", "``-separated
+        part of that origin is matched exactly and case-sensitively,
+        so ``%`` and ``_`` in an entry's origin are ordinary
+        characters and a merged origin counts. Any failure raises
+        for the whole batch.
+        """
+        origin, db, _login, api_key, ca_bundle, timeout = self._load_config()
+        uid = self._ensure_uid()
+        subject = "Odoo request for model 'purchase.order'"
+        result = self._rpc(
+            origin,
+            ca_bundle,
+            timeout,
+            "object",
+            "execute_kw",
+            [
+                db,
+                uid,
+                api_key,
+                "purchase.order",
+                "search_read",
+                [[["state", "!=", "cancel"]]],
+                {"fields": ["id", "name", "state", "origin"]},
+            ],
+            OdooError,
+            subject,
+        )
+        if not isinstance(result, list) or not all(
+            isinstance(row, dict) for row in result
+        ):
+            raise OdooError(f"{subject} returned a malformed result")
+        grouped: dict[str, list[dict]] = {}
+        for record in result:
+            state = record.get("state")
+            record_origin = record.get("origin")
+            if not isinstance(state, str) or state == "cancel":
+                continue
+            if not isinstance(record_origin, str):
+                continue
+            for part in record_origin.split(", "):
+                grouped.setdefault(part, []).append(record)
+        return grouped
+
+    def _run_draft_po_batch(
+        self, entries: list[dict[str, Any]], *, write: bool
+    ) -> list[dict[str, Any]]:
+        """Run one validated batch; one result per entry, in order.
+
+        The bulk existence read and the five code, company and
+        currency reads happen once, before any per-entry work; a
+        failure of any of them raises for the whole batch. Each
+        entry then checks the existence map before its codes are
+        used, resolves its lines, vendor, warehouse and currency
+        from the bulk reads, and — on the write path only — creates
+        and reads back its order. Answered failures of a create or
+        a read-back are per-entry errors; an unanswered create ends
+        the batch with error results for it and all after it, and
+        an unanswered read-back raises for the whole batch.
+        """
+
+        def distinct(values: list[str]) -> list[str]:
+            seen: set[str] = set()
+            ordered: list[str] = []
+            for value in values:
+                if value not in seen:
+                    seen.add(value)
+                    ordered.append(value)
+            return ordered
+
+        def base_result(entry: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "origin": entry["origin"],
+                "outcome": "error",
+                "order_nbr": None,
+                "status": None,
+                "warehouse_code": entry["site_code"],
+                "vendor_code": entry["supplier_code"],
+                "line_count": len(entry["lines"]),
+                "error": None,
+            }
+
+        existing_by_origin = self._bulk_existing_purchase_orders()
+        warehouses = self.search_read(
+            "stock.warehouse",
+            [["code", "in", distinct([e["site_code"] for e in entries])]],
+            ["id", "code", "in_type_id", "company_id"],
+        )
+        suppliers = distinct([e["supplier_code"] for e in entries])
+        partners = self.search_read(
+            "res.partner",
+            ["|", ["ref", "in", suppliers], ["name", "in", suppliers]],
+            ["id", "ref", "name", "property_purchase_currency_id"],
+        )
+        products = self.search_read(
+            "product.product",
+            [
+                [
+                    "default_code",
+                    "in",
+                    distinct(
+                        [line["item_code"] for e in entries for line in e["lines"]]
+                    ),
+                ]
+            ],
+            ["id", "default_code", "uom_id"],
+        )
+        companies = self.search_read("res.company", [], ["id", "currency_id"])
+        currencies = self.search_read("res.currency", [], ["id", "name", "rate"])
+
+        company_by_id: dict[int, dict] = {}
+        for record in companies:
+            company_id = _ref_id(record.get("id"))
+            if company_id is not None:
+                company_by_id[company_id] = record
+        currency_by_id: dict[int, dict] = {}
+        for record in currencies:
+            currency_id = _ref_id(record.get("id"))
+            if currency_id is not None:
+                currency_by_id[currency_id] = record
+        base_count = sum(
+            1 for record in currencies if _finite_float(record.get("rate")) == 1.0
+        )
+
+        results: list[dict[str, Any]] = []
+        for index, entry in enumerate(entries):
+            result = base_result(entry)
+            results.append(result)
+            matches = existing_by_origin.get(entry["origin"], [])
+            if len(matches) > 1:
+                names: list[str] = []
+                for record in matches:
+                    if not isinstance(record.get("name"), str):
+                        names = []
+                        break
+                    names.append(record["name"])
+                result["error"] = (
+                    _draft_po_several_message(names)
+                    if names
+                    else "the draft purchase order read back is malformed"
+                )
+                continue
+            if len(matches) == 1:
+                record = matches[0]
+                if not isinstance(record.get("name"), str) or not isinstance(
+                    record.get("state"), str
+                ):
+                    result["error"] = "the draft purchase order read back is malformed"
+                    continue
+                result["outcome"] = "exists"
+                result["order_nbr"] = record["name"]
+                result["status"] = record["state"]
+                continue
+
+            resolved_lines: list[tuple[dict, int, int]] = []
+            entry_error: str | None = None
+            for line in entry["lines"]:
+                candidates = [
+                    record
+                    for record in products
+                    if record.get("default_code") == line["item_code"]
+                ]
+                if not candidates:
+                    entry_error = f"no product matches item code '{line['item_code']}'"
+                    break
+                if len(candidates) > 1:
+                    entry_error = (
+                        f"multiple products match item code '{line['item_code']}'"
+                    )
+                    break
+                product_id = _ref_id(candidates[0].get("id"))
+                if product_id is None:
+                    entry_error = (
+                        f"the product matching item code '{line['item_code']}' "
+                        "has no id"
+                    )
+                    break
+                uom_id = _ref_id(candidates[0].get("uom_id"))
+                if uom_id is None:
+                    entry_error = (
+                        f"item '{line['item_code']}' has no unit of measure " "in Odoo"
+                    )
+                    break
+                resolved_lines.append((line, product_id, uom_id))
+            if entry_error is not None:
+                result["error"] = entry_error
+                continue
+
+            vendor_candidates = [
+                record
+                for record in partners
+                if _supplier_code(record) == entry["supplier_code"]
+            ]
+            if not vendor_candidates:
+                result["error"] = (
+                    f"no vendor matches supplier code '{entry['supplier_code']}'"
+                )
+                continue
+            if len(vendor_candidates) > 1:
+                result["error"] = (
+                    f"multiple vendors match supplier code "
+                    f"'{entry['supplier_code']}'"
+                )
+                continue
+            partner_id = _ref_id(vendor_candidates[0].get("id"))
+            if partner_id is None:
+                result["error"] = (
+                    f"the vendor matching supplier code "
+                    f"'{entry['supplier_code']}' has no id"
+                )
+                continue
+
+            warehouse_candidates = [
+                record
+                for record in warehouses
+                if record.get("code") == entry["site_code"]
+            ]
+            if not warehouse_candidates:
+                result["error"] = (
+                    f"no warehouse matches site code '{entry['site_code']}'"
+                )
+                continue
+            if len(warehouse_candidates) > 1:
+                result["error"] = (
+                    f"multiple warehouses match site code '{entry['site_code']}'"
+                )
+                continue
+            picking_type_id = _ref_id(warehouse_candidates[0].get("in_type_id"))
+            if picking_type_id is None:
+                result["error"] = (
+                    f"the warehouse matching site code '{entry['site_code']}' "
+                    "has no receipt operation (in_type_id)"
+                )
+                continue
+            warehouse_company_id = _ref_id(warehouse_candidates[0].get("company_id"))
+            if warehouse_company_id is None:
+                result["error"] = (
+                    f"the warehouse matching site code '{entry['site_code']}' "
+                    "has no company (company_id)"
+                )
+                continue
+
+            if base_count != 1:
+                result["error"] = "no base currency with rate 1.0 in Odoo"
+                continue
+            vendor_currency_id = _ref_id(
+                vendor_candidates[0].get("property_purchase_currency_id")
+            )
+            if vendor_currency_id is not None:
+                target_currency_id = vendor_currency_id
+            else:
+                company = company_by_id.get(warehouse_company_id)
+                if company is None:
+                    result["error"] = (
+                        f"no company matches company id {warehouse_company_id}"
+                    )
+                    continue
+                target_currency_id = _ref_id(company.get("currency_id"))
+                if target_currency_id is None:
+                    result["error"] = (
+                        f"the company matching company id "
+                        f"{warehouse_company_id} has no currency (currency_id)"
+                    )
+                    continue
+            currency_record = currency_by_id.get(target_currency_id)
+            if currency_record is None:
+                result["error"] = (
+                    f"no currency matches currency id {target_currency_id}"
+                )
+                continue
+            rate = _finite_float(currency_record.get("rate"))
+            if rate is None or rate <= 0:
+                result["error"] = (
+                    f"currency {target_currency_id} has no usable rate in Odoo"
+                )
+                continue
+
+            if not write:
+                result["outcome"] = "would_create"
+                continue
+
+            try:
+                unit_field = self._unit_field_for("purchase.order.line")
+            except OdooError as exc:
+                if not getattr(exc, "answered", True):
+                    result["error"] = str(exc)
+                    for remaining in entries[index + 1 :]:
+                        tail = base_result(remaining)
+                        tail["error"] = (
+                            f"batch aborted after an unanswered request "
+                            f"for orders[{index}]: {exc}"
+                        )
+                        results.append(tail)
+                    break
+                result["error"] = str(exc)
+                continue
+            values = {
+                "partner_id": partner_id,
+                "picking_type_id": picking_type_id,
+                "company_id": warehouse_company_id,
+                "currency_id": target_currency_id,
+                "origin": entry["origin"],
+                "order_line": [
+                    (
+                        0,
+                        0,
+                        {
+                            "product_id": product_id,
+                            "product_qty": line["quantity"],
+                            "price_unit": round(line["unit_cost_value"] * rate, 6),
+                            unit_field: uom_id,
+                            "discount": 0,
+                        },
+                    )
+                    for line, product_id, uom_id in resolved_lines
+                ],
+            }
+            origin_url, db, _login, api_key, ca_bundle, timeout = self._load_config()
+            uid = self._ensure_uid()
+            subject = "Odoo request for model 'purchase.order'"
+            try:
+                created_id = self._rpc(
+                    origin_url,
+                    ca_bundle,
+                    timeout,
+                    "object",
+                    "execute_kw",
+                    [
+                        db,
+                        uid,
+                        api_key,
+                        "purchase.order",
+                        "create",
+                        [values],
+                    ],
+                    OdooError,
+                    subject,
+                )
+            except OdooError as exc:
+                if not getattr(exc, "answered", True):
+                    result["error"] = str(exc)
+                    for remaining in entries[index + 1 :]:
+                        tail = base_result(remaining)
+                        tail["error"] = (
+                            f"batch aborted after an unanswered request "
+                            f"for orders[{index}]: {exc}"
+                        )
+                        results.append(tail)
+                    break
+                result["error"] = str(exc)
+                continue
+            if (
+                isinstance(created_id, bool)
+                or not isinstance(created_id, int)
+                or created_id <= 0
+            ):
+                result["error"] = f"{subject} create returned a malformed id"
+                continue
+            try:
+                created = self.search_read(
+                    "purchase.order",
+                    [["id", "=", created_id]],
+                    ["id", "name", "state"],
+                )
+            except OdooError as exc:
+                if not getattr(exc, "answered", True):
+                    raise
+                result["error"] = str(exc)
+                continue
+            if len(created) != 1:
+                result["error"] = f"{subject} create could not be read back"
+                continue
+            if (
+                _ref_id(created[0].get("id")) is None
+                or not isinstance(created[0].get("name"), str)
+                or not isinstance(created[0].get("state"), str)
+            ):
+                result["error"] = "the draft purchase order read back is malformed"
+                continue
+            result["outcome"] = "created"
+            result["order_nbr"] = created[0]["name"]
+            result["status"] = created[0]["state"]
+        return results
 
     def write_reorder_rule(
         self,

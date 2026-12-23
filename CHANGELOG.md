@@ -889,6 +889,9 @@ code is the authority for details.
   they showed the database's name; a line stored before this takes its number at the next sync (#2197).
 - At 1000 px and below, the Exceptions table becomes a stack of cards with the column heads hidden from
   sight but still read out, links and buttons at least 44 px high, and no sideways scrolling (#2185).
+- At 901 to 1279 px the sidebar now runs as a top bar with the list and detail panes side by side below
+  it, and the Work queue, Demand, Across ERPs and Exceptions tables adjust their columns so their text
+  fits without sideways scrolling (#2187).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

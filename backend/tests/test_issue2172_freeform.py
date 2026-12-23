@@ -15,9 +15,13 @@ on the whole position. Without demand both figures are None.
 The ranked rows, each with days of cover, run-out date, open supply,
 P(stockout), units short and money at risk: 20 units expected on
 the 20th and on the 15th, 20 units on the ERP's default promise
-dated on the 15th by the supplier's average lead time, and 20
-overdue units; plus a stale line and no line at all, whose
-P(stockout) of 0.7836 comes from the stock alone.
+of the 5th, dated on the 15th by the supplier's average lead time
+(dated by the promise they would be overdue and move nothing), and
+20 overdue units; plus a stale line and no line at all, whose
+P(stockout) of 0.7836 comes from the stock alone. The stale line
+is on the ERP's default promise of 8-01 with a slow supplier, whose
+average lead time would date it on the 14th: it would move the
+date if the stale window did not leave it out.
 
 The suppliers: the rows with no as-of and the rows at the newest
 data's date both ask ``supplier_performance`` with no argument, the
@@ -54,6 +58,7 @@ FUTURE = date(2026, 11, 20)
 FIXED_TODAY = date(2026, 11, 12)
 SITE = "SITE-1"
 SUPPLIER = "SUP-2172"
+SLOW_SUPPLIER = "SUP-2172-SLOW"
 ON_HAND = 80.0
 UNIT_COST = 2.0
 D, SD_D, LT, SD_LT = 10.0, 5.0, 10.0, 2.0
@@ -93,8 +98,8 @@ LINES = [
         "item_code": "DEFAULT-2172",
         "site_code": SITE,
         "supplier_code": SUPPLIER,
-        "ordered_on": date(2026, 11, 10),
-        "promised_on": date(2026, 11, 10),
+        "ordered_on": date(2026, 11, 5),
+        "promised_on": date(2026, 11, 5),
         "open_units": 20.0,
     },
     {
@@ -110,8 +115,8 @@ LINES = [
         "business_key": "RO:2172:5",
         "item_code": "STALE-2172",
         "site_code": SITE,
-        "supplier_code": SUPPLIER,
-        "ordered_on": date(2026, 7, 20),
+        "supplier_code": SLOW_SUPPLIER,
+        "ordered_on": date(2026, 8, 1),
         "promised_on": date(2026, 8, 1),
         "open_units": 20.0,
     },
@@ -145,9 +150,14 @@ def _performance() -> dict:
         "suppliers": [
             {
                 "supplier_code": SUPPLIER,
-                "avg_lead_time_days": 5.0,
+                "avg_lead_time_days": 10.0,
                 "on_time_rate": 1.0,
-            }
+            },
+            {
+                "supplier_code": SLOW_SUPPLIER,
+                "avg_lead_time_days": 105.0,
+                "on_time_rate": 1.0,
+            },
         ],
     }
 

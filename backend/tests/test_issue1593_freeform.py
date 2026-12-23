@@ -13,7 +13,7 @@ Proved here:
   * the unit is sent: with a product whose ``uom_id`` is
     ``[7, "Units"]`` the one create's line is exactly
     ``[0, 0, {"product_id": 11, "product_qty": 24,
-    "price_unit": 4.25, "uom_id": 7}]`` — the payload is read
+    "price_unit": 4.25, "uom_id": 7, "discount": 0}]`` — the payload is read
     strictly (``line["uom_id"]``, never a defaulted ``.get``);
   * the read: the create's product request asked the fields
     ``["id", "uom_id"]`` and the requests are the same models in the
@@ -42,6 +42,7 @@ from fastapi.testclient import TestClient
 import app.api.replenishment_actions as replenishment_actions
 from app.feed.odoo_client import OdooClient, OdooError
 from app.main import app
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -128,6 +129,23 @@ class _OdooStub:
         service = body["params"]["service"]
         method = body["params"]["method"]
         args = body["params"]["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                content=json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": body["id"],
+                        "result": fields_get_result(args[3]),
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
         self.calls.append((service, method, args))
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}], f"unexpected authenticate {args}"
@@ -295,6 +313,7 @@ def test_issue1593_freeform(monkeypatch):
             "product_qty": 24,
             "price_unit": 4.25,
             "uom_id": UNIT_ID,
+            "discount": 0,
         },
     ]
     assert len(_object_calls(stub, "purchase.order", "create")) == 1

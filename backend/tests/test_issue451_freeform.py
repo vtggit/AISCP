@@ -64,6 +64,7 @@ from fastapi.testclient import TestClient
 import app.api.replenishment_actions as replenishment_actions
 from app.feed.odoo_client import OdooClient
 from app.main import app
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -134,6 +135,13 @@ class _OdooStub:
         envelope = json.loads(request.content)
         params = envelope["params"]
         service, method, args = params["service"], params["method"], params["args"]
+        if (
+            service == "object"
+            and method == "execute_kw"
+            and len(args) > 4
+            and args[4] == "fields_get"
+        ):
+            return self._result(envelope["id"], fields_get_result(args[3]))
         self.calls.append((service, method, args))
         if service == "common" and method == "authenticate":
             assert args[0] == DB
@@ -386,6 +394,7 @@ def test_issue451_freeform(monkeypatch, client, caplog):
                     "product_qty": 12.0,
                     "price_unit": 4.25,
                     "uom_id": 1,
+                    "discount": 0,
                 },
             ]
         ],

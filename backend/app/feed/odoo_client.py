@@ -42,6 +42,9 @@ The sync reads Odoo 18, 19 and 20. Field names that differ between
 those versions are resolved from the server itself with
 ``fields_get``, asked once per model for the client's lifetime;
 a product's unit is ``uom_id`` in every version.
+A draft purchase order line carries its unit under the name
+``purchase.order.line`` has for it, asked with ``fields_get``
+just before the create.
 
 Configuration is read from the environment at call time:
 
@@ -784,8 +787,12 @@ class OdooClient:
         active clause, so a deactivated unit still answers its factor.
         The factor field is ``factor_inv`` when ``uom.uom`` has it,
         and ``factor`` otherwise, resolved with :meth:`_fields_get`
-        for Odoo 18, 19 and 20. Returns the unit id to raw factor
-        map (empty when no read was issued).
+        for Odoo 18, 19 and 20. Both give how many reference units
+        one unit is: Odoo 18's ``factor_inv`` ("Bigger Ratio") and
+        Odoo 19 and 20's ``factor`` answer 12 for a dozen whose
+        reference is the unit and 0.001 for a gram whose reference
+        is the kilogram, so the value is kept as read. Returns the
+        unit id to raw factor map (empty when no read was issued).
         """
         unit_ids: set[int] = set()
         for line in lines:
@@ -2162,15 +2169,26 @@ class OdooClient:
         quantity within 0.005; lines of other items do not matter.
         Any other existing order raises ``OdooDraftConflictError``
         naming the order's ``name`` and state and creates nothing.
-        Otherwise one ``purchase.order``
-        ``create`` posts ``{partner_id, picking_type_id, origin,
+        Otherwise, just before the create, one ``fields_get`` asks
+        ``purchase.order.line`` for its field names (kept for the
+        client's lifetime, so the model is asked once) and the
+        line's unit goes under the first of ``uom_id``,
+        ``product_uom_id`` and ``product_uom`` the answer has — the
+        names the sync's reads use for a purchase line's unit. A
+        server with none of the three, or that refuses the question,
+        raises ``OdooError`` naming ``purchase.order.line`` and
+        creates nothing. An order that already exists, and a preview,
+        ask no ``fields_get``. One ``purchase.order`` ``create``
+        then posts ``{partner_id, picking_type_id, origin,
         order_line: [(0, 0, {product_id, product_qty, price_unit,
-        uom_id})]}`` — the ``uom_id`` is the product's base unit id
-        from the one product read — and the order is left in its
-        default ``draft`` state — the method never calls
-        ``button_confirm``, ``button_cancel``,
-        ``write``, or ``unlink``. The result is read back via
-        ``search_read`` of ``["id", "name", "state"]`` and returned as
+        <unit field>, discount})]}`` — the unit field carries the
+        product's base unit id from the one product read, and
+        ``discount`` is ``0`` so the confirmed price is the line's
+        price with no discount applied — and the order is left in
+        its default ``draft`` state — the method never calls
+        ``button_confirm``, ``button_cancel``, ``write``, or
+        ``unlink``. The result is read back via ``search_read`` of
+        ``["id", "name", "state"]`` and returned as
         ``{"odoo_id": int, "name": str, "state": str,
         "already_existed": bool}``. The method performs only these
         reads and the single create; it schedules nothing.
@@ -2232,6 +2250,7 @@ class OdooClient:
                 )
             return result
 
+        unit_field = self._unit_field_for("purchase.order.line")
         values = {
             "partner_id": partner_id,
             "picking_type_id": picking_type_id,
@@ -2244,7 +2263,8 @@ class OdooClient:
                         "product_id": product_id,
                         "product_qty": quantity,
                         "price_unit": unit_price,
-                        "uom_id": uom_id,
+                        unit_field: uom_id,
+                        "discount": 0,
                     },
                 )
             ],

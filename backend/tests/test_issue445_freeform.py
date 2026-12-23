@@ -444,6 +444,7 @@ def test_issue445_freeform(monkeypatch):
                         "product_qty": 12,
                         "price_unit": 4.25,
                         "uom_id": 1,
+                        "discount": 0,
                     },
                 ]
             ],
@@ -500,6 +501,7 @@ def test_issue445_freeform(monkeypatch):
                         "product_qty": 12,
                         "price_unit": 4.25,
                         "uom_id": 1,
+                        "discount": 0,
                     },
                 ]
             ],

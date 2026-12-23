@@ -870,6 +870,9 @@ code is the authority for details.
 - Proposed DDMRP adjustment factors now count a forecast period AIERP proposes to correct with the
   proposed quantity, and each proposal carries the uncorrected daily demand alongside the corrected
   forecast daily demand (#2228).
+- Odoo supplier terms now follow Odoo's own rules for which prices count, expanding template prices to
+  each coded variant, converting minimum quantities into the item's unit, marking the first returned
+  price as the default, and replacing all stored Odoo terms on each successful sync (#2193).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -981,6 +984,8 @@ code is the authority for details.
   its scroll (#2181).
 - Stockout risk rows now move their days of cover and run-out date on for open orders arriving in time,
   matching the Expedite list (#2172).
+- Draft purchase orders can now be created on Odoo 18 and 19 as well as 20, with the line's price kept
+  as entered (#2192).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

@@ -14,8 +14,9 @@ After the six reads, ``run_sync`` reads ``read_supplier_terms()`` as an
 optional seventh: it is skipped — the six read models proceed either
 way — when the client has no such method or when it raises
 ``OdooError`` (Odoo may refuse the ``product.supplierinfo`` model for a
-user without purchase rights). When the read happens, its rows are
-written through the ``supplier_terms`` repository and the result gains
+user without purchase rights). When the read happens, its rows replace
+all rows of ``odoo`` through the ``supplier_terms`` repository and the
+result gains
 ``supplier_terms`` alongside the six table names.
 
 After the supplier-terms read, ``run_sync`` reads ``read_products()``
@@ -185,9 +186,10 @@ def run_sync(
         optional seventh: it is skipped — the six read models proceed
         either way — when the client has no such method or when it raises
         ``OdooError`` (Odoo may refuse ``product.supplierinfo`` for a user
-        without purchase rights). When the read happens, its rows are
-        written through the ``supplier_terms`` repository (defaulting to
-        the Postgres implementation) and the result gains
+        without purchase rights). When the read happens, its rows replace
+        all rows of ``odoo`` through the ``supplier_terms`` repository's
+        ``replace_for`` (defaulting to the Postgres implementation) and
+        the result gains
         ``supplier_terms`` alongside the six table names.
 
         After the supplier-terms read, ``read_products()`` is read as an
@@ -352,8 +354,8 @@ def run_sync(
             "open_sales_lines": open_sales_lines_repo.upsert_many(open_sales_line_rows),
         }
         if supplier_term_rows is not None:
-            result["supplier_terms"] = supplier_terms_repo.upsert_many(
-                supplier_term_rows
+            result["supplier_terms"] = supplier_terms_repo.replace_for(
+                "odoo", supplier_term_rows
             )
         if inventory_item_rows is not None:
             result["inventory_items"] = inventory_items_repo.upsert_many(

@@ -282,6 +282,11 @@ def _validate_limit_offset(limit: object, offset: object) -> None:
 
 _ORDER_ITEM_RE = re.compile(r"^[a-z_][a-z0-9_.]*( asc| desc)?$", re.IGNORECASE)
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_DATE_BOUND_RE = re.compile(
+    r"(\d{4})-(\d{2})-(\d{2})"
+    r"(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?"
+    r"(?:Z|([+-])(\d{2})(?::?(\d{2}))?)?)?"
+)
 
 
 def _validate_order(order: object) -> None:
@@ -315,6 +320,44 @@ def _date_part(value: object) -> str | None:
     except ValueError:
         return None
     return match.group(0)
+
+
+def _date_bound(value: object) -> tuple[bool, date | None]:
+    """Return ``(True, bound)`` for a usable date bound, ``(False, None)``
+    for a present but unparseable one.
+
+    A missing or ``False`` (or null) bound is unbounded, yielding
+    ``(True, None)``; a value that is wholly a parseable date or
+    datetime yields the date part, and any other present value —
+    including one with trailing garbage or an invalid time — is
+    unparseable.
+    """
+    if value is None or value is False:
+        return True, None
+    if not isinstance(value, str):
+        return False, None
+    match = _DATE_BOUND_RE.fullmatch(value.strip())
+    if match is None:
+        return False, None
+    year, month, day, hour, minute, second, _sign, offset_hour, offset_minute = (
+        match.groups()
+    )
+    try:
+        bound = date(int(year), int(month), int(day))
+    except ValueError:
+        return False, None
+    if hour is not None and not (
+        0 <= int(hour) <= 23
+        and 0 <= int(minute) <= 59
+        and (second is None or 0 <= int(second) <= 59)
+    ):
+        return False, None
+    if offset_hour is not None and not (
+        0 <= int(offset_hour) <= 23
+        and (offset_minute is None or 0 <= int(offset_minute) <= 59)
+    ):
+        return False, None
+    return True, bound
 
 
 def _uom_display_name(uom_id: object) -> str | None:
@@ -1909,47 +1952,56 @@ class OdooClient:
         """Read ``product.supplierinfo`` rows shaped for the ``supplier_terms`` upsert.
 
         Reads every supplierinfo line in one ``search_read`` and maps
-        each resolvable line onto one row:
+        each resolvable line onto one row per product it is for:
 
-        - ``business_key``: ``odoo:{db}:product.supplierinfo:{id}``,
-          where ``{db}`` is the configured Odoo database identifier
-          and ``{id}`` the line's id — namespaced by source system,
-          database, and entity type so it cannot collide with a key
-          from another system, database, or entity;
+        - ``business_key``:
+          ``odoo:{db}:product.supplierinfo:{id}:{product id}``, where
+          ``{db}`` is the configured Odoo database identifier, ``{id}``
+          the line's id and ``{product id}`` the specific product the
+          row is for, so rows expanded from one line to several
+          variants do not collide;
         - ``source_system``: ``"odoo"``;
-        - ``item_code``: the product's ``default_code``, resolved via
-          the line's ``product_id`` when it is set, otherwise via the
-          line's ``product_tmpl_id`` when that template has exactly
-          one product variant with a non-empty ``default_code``;
+        - ``item_code``: the ``default_code`` of the line's
+          ``product_id`` when it is set, otherwise of each variant of
+          the line's ``product_tmpl_id`` with a non-empty
+          ``default_code``, one row per such variant;
         - ``supplier_code``: the line's partner's ``ref`` when it is a
           non-empty string, else the partner's ``name`` — the same
-          code :meth:`read_open_purchase_lines` emits for a vendor —
-          or null when the partner has neither;
-        - ``min_order_qty``: ``min_qty`` as a float, with ``0`` read
-          as null;
+          code :meth:`read_open_purchase_lines` emits for a vendor;
+        - ``min_order_qty``: the smallest ``min_qty`` among the
+          supplier's prices for the item, converted from the price's
+          unit to the item's own unit, with ``0`` read as null;
         - ``max_order_qty``: null — Odoo's supplierinfo carries no
           maximum order quantity;
         - ``lot_size``: null — Odoo's supplierinfo carries no lot
           size;
         - ``lead_time_days``: ``delay`` as a float, or null when
           missing;
-        - ``is_default``: true only for the line with the lowest
-          ``sequence`` (then lowest id) among the product's lines.
+        - ``is_default``: true only for the first of the item's
+          prices in the order the server answers them.
 
-        A line is skipped, never an error, when it has no id or its
-        item cannot be resolved (a ``product_id`` whose product has no
-        ``default_code``, or a ``product_tmpl_id`` whose variants do
-        not give exactly one non-empty ``default_code``); a partner
-        with neither ``ref`` nor ``name`` contributes a null
-        ``supplier_code``, not a skip. The product, template-variant
-        and partner lookups are one ``search_read`` each over the ids
-        actually seen (an ``id in [...]`` or ``product_tmpl_id in
-        [...]`` domain), each omitted entirely when no id is seen.
+        A line gives no row, never an error, when today (UTC) lies
+        before its ``date_start`` or after its ``date_end`` — both
+        days themselves count — when either bound is present but
+        unparseable, when its vendor is archived or has neither a
+        reference nor a name, when it has no id, or when its item
+        cannot be resolved (a ``product_id`` whose product has no
+        ``default_code``, or a ``product_tmpl_id`` with no coded
+        variant); a missing or null bound is unbounded. The unit of a
+        price is the unit field :meth:`_unit_field_for` names for
+        ``product.supplierinfo``, asked from the server before the
+        price read, and a quantity whose unit cannot be converted to
+        the item's unit is left out of the minimum. The product,
+        template-variant and partner lookups are one ``search_read``
+        each over the ids actually seen (an ``id in [...]`` or
+        ``product_tmpl_id in [...]`` domain), each omitted entirely
+        when no id is seen, and the price read asks for no order.
         The method only reads through :meth:`search_read`; it writes
         nothing.
         """
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
+        unit_field = self._unit_field_for("product.supplierinfo")
         lines = self.search_read(
             "product.supplierinfo",
             [],
@@ -1960,14 +2012,31 @@ class OdooClient:
                 "partner_id",
                 "min_qty",
                 "delay",
-                "sequence",
+                unit_field,
+                "date_start",
+                "date_end",
             ],
         )
+
+        today = datetime.now(UTC).date()
+        dated_lines: list[dict] = []
+        for line in lines:
+            start_ok, start = _date_bound(line.get("date_start"))
+            if not start_ok:
+                continue
+            end_ok, end = _date_bound(line.get("date_end"))
+            if not end_ok:
+                continue
+            if start is not None and today < start:
+                continue
+            if end is not None and today > end:
+                continue
+            dated_lines.append(line)
 
         product_ids: set[int] = set()
         tmpl_ids: set[int] = set()
         partner_ids: set[int] = set()
-        for line in lines:
+        for line in dated_lines:
             product_id = _ref_id(line.get("product_id"))
             if product_id is not None:
                 product_ids.add(product_id)
@@ -1980,24 +2049,27 @@ class OdooClient:
                 partner_ids.add(partner_id)
 
         product_code: dict[int, str] = {}
+        product_unit: dict[int, int | None] = {}
         if product_ids:
             for record in self.search_read(
                 "product.product",
                 [["id", "in", sorted(product_ids)]],
-                ["default_code"],
+                ["default_code", "uom_id"],
             ):
                 record_id = _ref_id(record.get("id"))
+                if record_id is None:
+                    continue
                 code = record.get("default_code")
-                if record_id is not None and isinstance(code, str) and code:
+                if isinstance(code, str) and code:
                     product_code[record_id] = code
+                product_unit[record_id] = _ref_id(record.get("uom_id"))
 
-        tmpl_code: dict[int, str] = {}
         if tmpl_ids:
-            tmpl_variants: dict[int, dict[int, str]] = {}
+            tmpl_variants: dict[int, dict[int, tuple[str, int | None]]] = {}
             for record in self.search_read(
                 "product.product",
                 [["product_tmpl_id", "in", sorted(tmpl_ids)]],
-                ["product_tmpl_id", "default_code"],
+                ["product_tmpl_id", "default_code", "uom_id"],
             ):
                 tmpl_id = _ref_id(record.get("product_tmpl_id"))
                 variant_id = _ref_id(record.get("id"))
@@ -2005,10 +2077,11 @@ class OdooClient:
                 if tmpl_id is None or variant_id is None:
                     continue
                 if isinstance(code, str) and code:
-                    tmpl_variants.setdefault(tmpl_id, {})[variant_id] = code
-            for tmpl_id, variants in tmpl_variants.items():
-                if len(variants) == 1:
-                    tmpl_code[tmpl_id] = next(iter(variants.values()))
+                    tmpl_variants.setdefault(tmpl_id, {})[variant_id] = (
+                        code,
+                        _ref_id(record.get("uom_id")),
+                    )
+                    product_unit[variant_id] = _ref_id(record.get("uom_id"))
 
         partner_code: dict[int, str] = {}
         if partner_ids:
@@ -2022,46 +2095,99 @@ class OdooClient:
                 if record_id is not None and code is not None:
                     partner_code[record_id] = code
 
-        candidates: list[tuple[dict, int, str]] = []
-        for line in lines:
+        candidates: list[dict] = []
+        for line in dated_lines:
             line_id = _ref_id(line.get("id"))
             if line_id is None:
                 continue
-            product_id = _ref_id(line.get("product_id"))
-            item_code = product_code.get(product_id) if product_id is not None else None
-            if item_code is None and product_id is None:
-                tmpl_id = _ref_id(line.get("product_tmpl_id"))
-                if tmpl_id is not None:
-                    item_code = tmpl_code.get(tmpl_id)
-            if item_code is None:
+            supplier_code = partner_code.get(_ref_id(line.get("partner_id")))
+            if supplier_code is None:
                 continue
-            candidates.append((line, line_id, item_code))
+            product_id = _ref_id(line.get("product_id"))
+            if product_id is not None:
+                item_code = product_code.get(product_id)
+                if item_code is None:
+                    continue
+                candidates.append(
+                    {
+                        "line": line,
+                        "line_id": line_id,
+                        "product_id": product_id,
+                        "item_code": item_code,
+                        "supplier_code": supplier_code,
+                        "unit": _ref_id(line.get(unit_field)),
+                    }
+                )
+                continue
+            tmpl_id = _ref_id(line.get("product_tmpl_id"))
+            if tmpl_id is None:
+                continue
+            for variant_id, (item_code, _variant_unit) in tmpl_variants.get(
+                tmpl_id, {}
+            ).items():
+                candidates.append(
+                    {
+                        "line": line,
+                        "line_id": line_id,
+                        "product_id": variant_id,
+                        "item_code": item_code,
+                        "supplier_code": supplier_code,
+                        "unit": _ref_id(line.get(unit_field)),
+                    }
+                )
 
-        default_rank: dict[str, tuple[float, int]] = {}
-        default_line: dict[str, int] = {}
-        for line, line_id, item_code in candidates:
-            sequence = _finite_float(line.get("sequence"))
-            rank = (math.inf if sequence is None else sequence, line_id)
-            if item_code not in default_rank or rank < default_rank[item_code]:
-                default_rank[item_code] = rank
-                default_line[item_code] = line_id
+        pseudo_lines = [
+            {"product_id": candidate["product_id"], unit_field: candidate["unit"]}
+            for candidate in candidates
+        ]
+        factors = self._read_line_unit_factors(pseudo_lines, unit_field, product_unit)
+        for candidate in candidates:
+            raw_qty = _finite_float(candidate["line"].get("min_qty"))
+            candidate["converted_qty"] = (
+                _to_base_unit(
+                    raw_qty,
+                    candidate["unit"],
+                    product_unit.get(candidate["product_id"]),
+                    factors,
+                )
+                if raw_qty is not None
+                else None
+            )
+
+        group_min: dict[tuple[str, str], float] = {}
+        for candidate in candidates:
+            converted = candidate["converted_qty"]
+            if converted is None:
+                continue
+            key = (candidate["item_code"], candidate["supplier_code"])
+            if key not in group_min or converted < group_min[key]:
+                group_min[key] = converted
 
         rows: list[dict] = []
-        for line, line_id, item_code in candidates:
-            min_qty = _finite_float(line.get("min_qty"))
+        seen_items: set[str] = set()
+        for candidate in candidates:
+            line = candidate["line"]
+            line_id = candidate["line_id"]
+            item_code = candidate["item_code"]
+            min_qty = group_min.get((item_code, candidate["supplier_code"]))
             if min_qty == 0:
                 min_qty = None
+            is_default = item_code not in seen_items
+            seen_items.add(item_code)
             rows.append(
                 {
-                    "business_key": f"odoo:{db}:product.supplierinfo:{line_id}",
+                    "business_key": (
+                        f"odoo:{db}:product.supplierinfo:{line_id}:"
+                        f"{candidate['product_id']}"
+                    ),
                     "source_system": "odoo",
                     "item_code": item_code,
-                    "supplier_code": partner_code.get(_ref_id(line.get("partner_id"))),
+                    "supplier_code": candidate["supplier_code"],
                     "min_order_qty": min_qty,
                     "max_order_qty": None,
                     "lot_size": None,
                     "lead_time_days": _finite_float(line.get("delay")),
-                    "is_default": default_line[item_code] == line_id,
+                    "is_default": is_default,
                 }
             )
         return rows

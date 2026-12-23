@@ -2724,8 +2724,8 @@ class OdooClient:
         and their ``origin`` is a string, and each ``", "``-separated
         part of that origin is matched exactly and case-sensitively,
         so ``%`` and ``_`` in an entry's origin are ordinary
-        characters and a merged origin counts. Any failure raises
-        for the whole batch.
+        characters and a merged origin counts, once even when it
+        lists a part twice. Any failure raises for the whole batch.
         """
         origin, db, _login, api_key, ca_bundle, timeout = self._load_config()
         uid = self._ensure_uid()
@@ -2760,7 +2760,9 @@ class OdooClient:
                 continue
             if not isinstance(record_origin, str):
                 continue
-            for part in record_origin.split(", "):
+            # A part listed twice (a merge of two orders that both
+            # carried it) still names one order.
+            for part in dict.fromkeys(record_origin.split(", ")):
                 grouped.setdefault(part, []).append(record)
         return grouped
 

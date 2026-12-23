@@ -185,6 +185,21 @@ class _StandinOdoo:
             },
             {"id": 905, "name": "PO-DUP-B", "state": "sent", "origin": "ORD-DUP-EXIST"},
             {"id": 906, "name": "PO-DONE", "state": "done", "origin": "ORD-DONE"},
+            # One order from a merge of two that both carried
+            # ORD-TWICE: its origin lists that part twice.
+            {
+                "id": 907,
+                "name": "PO-TWICE",
+                "state": "draft",
+                "origin": "ORD-TWICE, ORD-TWICE",
+            },
+            # An origin that starts with ORD-PREFIX but is not it.
+            {
+                "id": 908,
+                "name": "PO-PREFIX-2",
+                "state": "draft",
+                "origin": "ORD-PREFIX-2",
+            },
         ]
         self.created = []
         self.fail_auth = False
@@ -195,6 +210,7 @@ class _StandinOdoo:
         self.fail_create_once = {}
         self.readback_fail_once_ids = set()
         self.readback_unanswered_once_ids = set()
+        self.fields_get_unanswered_once = False
         self._next_id = 1001
 
     def client(self):
@@ -231,6 +247,9 @@ class _StandinOdoo:
             raise AssertionError(f"unexpected call {service}.{method} {args!r}")
         model, kw_method = args[3], args[4]
         if kw_method == "fields_get":
+            if self.fields_get_unanswered_once:
+                self.fields_get_unanswered_once = False
+                raise httpx.ConnectError("simulated network reset")
             if model == "purchase.order.line":
                 return self._result(
                     envelope["id"],
@@ -547,6 +566,15 @@ def _main_batch():
         entry("ORD-MISSINGCURRENCY", supplier="SUPMISSINGCUR"),
         entry("ORD-REFUSED"),
         entry("ORD-CREATE-AFTER-REFUSAL", site="WH2"),
+        entry("ORD-TWICE"),
+        # A cost below a cent, and a cost of 0.
+        entry(
+            "ORD-PREFIX",
+            lines=[
+                {"item_code": "ITEM-1", "quantity": 1, "unit_cost": 0.123456},
+                {"item_code": "ITEM-2", "quantity": 1, "unit_cost": 0},
+            ],
+        ),
     ]
 
 
@@ -734,6 +762,10 @@ def _expected_create():
             1,
             None,
         ),
+        _result("ORD-TWICE", "exists", "PO-TWICE", "draft", "WH1", "SUP-1", 1, None),
+        _result(
+            "ORD-PREFIX", "created", "PO-2199-1008", "draft", "WH1", "SUP-1", 2, None
+        ),
     ]
 
 
@@ -781,6 +813,16 @@ def _expected_created():
         order(1005, 11, 101, 1, 11, "ORD-CASE", [_line(21, 2, 9.0, 1)]),
         order(1006, 11, 101, 1, 11, "ORD%_WILD", [_line(21, 2, 9.0, 1)]),
         order(1007, 11, 102, 2, 11, "ORD-CREATE-AFTER-REFUSAL", [_line(21, 2, 9.0, 1)]),
+        # 0.123456 at a rate of 0.9 is 0.1111104: six decimals keep 0.11111.
+        order(
+            1008,
+            11,
+            101,
+            1,
+            11,
+            "ORD-PREFIX",
+            [_line(21, 1, 0.11111, 1), _line(22, 1, 0.0, 2)],
+        ),
     ]
 
 
@@ -1034,16 +1076,16 @@ def test_issue2199_freeform(monkeypatch):
         results = client.create_draft_purchase_orders(batch)
     assert results == _expected_create()
     assert standin.created == _expected_created()
-    # One bulk existence read plus seven read-backs by id, and no
+    # One bulk existence read plus eight read-backs by id, and no
     # other purchase.order read.
-    _assert_bulk_reads(standin, batch, purchase_order_searches=8)
+    _assert_bulk_reads(standin, batch, purchase_order_searches=9)
     assert len([args for args in _kw_args(standin) if args[4] == "fields_get"]) == 1
     readbacks = [
         args
         for args in _search_args(standin, "purchase.order")
         if args[5] and args[5][0][0][0] == "id"
     ]
-    assert len(readbacks) == 7
+    assert len(readbacks) == 8
 
     # 6. The same batch again creates nothing and finds its orders.
     with OdooClient(client=standin.client()) as client:
@@ -1056,12 +1098,12 @@ def test_issue2199_freeform(monkeypatch):
         second_expected.append(copied)
     assert again == second_expected
     assert standin.created == _expected_created()
-    # Eight create attempts in the first call (seven created plus the
+    # Nine create attempts in the first call (eight created plus the
     # refused one), and only the refused one again in the second.
-    assert len(_create_args(standin)) == 9
+    assert len(_create_args(standin)) == 10
     # The second call adds exactly one purchase.order read, the bulk
     # existence lookup: no per-entry lookups and no read-backs.
-    assert len(_search_args(standin, "purchase.order")) == 9
+    assert len(_search_args(standin, "purchase.order")) == 10
     assert (
         len(
             [
@@ -1226,7 +1268,30 @@ def test_issue2199_freeform(monkeypatch):
         ),
     ]
 
-    # 12. The single-order create keeps its own requests and shape.
+    # 12. An unanswered unit-field lookup ends the batch before any
+    #     create, as a lost create does; the next call creates both.
+    unit_standin = _StandinOdoo()
+    unit_standin.fields_get_unanswered_once = True
+    with OdooClient(client=unit_standin.client()) as client:
+        lost = client.create_draft_purchase_orders(
+            [_valid_entry("ORD-UNIT"), _valid_entry("ORD-AFTER-UNIT")]
+        )
+    assert [result["outcome"] for result in lost] == ["error", "error"]
+    assert "ConnectError" in lost[0]["error"]
+    assert lost[1]["error"].startswith(
+        "batch aborted after an unanswered request for orders[0]: "
+    )
+    assert _create_args(unit_standin) == []
+    assert (
+        len([args for args in _kw_args(unit_standin) if args[4] == "fields_get"]) == 1
+    )
+    with OdooClient(client=unit_standin.client()) as client:
+        recreated = client.create_draft_purchase_orders(
+            [_valid_entry("ORD-UNIT"), _valid_entry("ORD-AFTER-UNIT")]
+        )
+    assert [result["outcome"] for result in recreated] == ["created", "created"]
+
+    # 13. The single-order create keeps its own requests and shape.
     single = _StandinOdoo()
     with OdooClient(client=single.client()) as client:
         assert client.create_draft_purchase_order(

@@ -48,6 +48,12 @@ TRANSFER_RELEASED_ERP_STATUSES = (
     MISSING_ERP_STATUS,
 )
 
+# The erp statuses of a transfer order the ERP is done with: a read
+# that leaves such a row's number out leaves the row as it is.  A row
+# stored ``Missing`` is not one of them, so a transfer that stays
+# missing gets the time of each read that leaves it out.
+_FINISHED_TRANSFER_ERP_STATUSES = ("Released", "Completed", "Canceled")
+
 # How long (in milliseconds) a confirm waits for the transfer release
 # lock before the route refuses it with a 409.
 TRANSFER_RELEASE_LOCK_TIMEOUT_MS = 5000
@@ -271,11 +277,13 @@ class TransferReleasePostgresRepository:
         When ``requested`` is given — the reference numbers the read
         asked for — every requested number the answer leaves out
         gets ``MISSING_ERP_STATUS`` and ``erp_status_checked_at``
-        now on every row carrying it; a row already in
-        ``TRANSFER_RELEASED_ERP_STATUSES`` stays as it is, and a
-        number outside ``requested`` is never marked.  The missing
-        numbers are stored in the same transaction as the found
-        ones.  Without ``requested`` no number is marked.
+        now on every row carrying it, a row already stored
+        ``Missing`` included; a row already ``Released``,
+        ``Completed`` or ``Canceled`` stays as it is, and a number
+        outside ``requested`` is never marked.  The missing numbers
+        are stored in the same transaction, and in the same
+        ascending walk, as the found ones.  Without ``requested``
+        no number is marked.
         """
         missing = (
             sorted(set(requested) - set(statuses)) if requested is not None else []
@@ -286,28 +294,30 @@ class TransferReleasePostgresRepository:
         try:
             updated = 0
             with conn.cursor() as cur:
-                for reference_nbr in sorted(statuses):
-                    status = statuses[reference_nbr]
-                    cur.execute(
-                        "UPDATE transfer_releases SET erp_status = %s, "
-                        "erp_status_checked_at = now() "
-                        "WHERE reference_nbr = %s",
-                        (status, reference_nbr),
-                    )
-                    updated += cur.rowcount
-                for reference_nbr in missing:
-                    cur.execute(
-                        "UPDATE transfer_releases SET erp_status = %s, "
-                        "erp_status_checked_at = now() "
-                        "WHERE reference_nbr = %s "
-                        "AND (erp_status IS NULL "
-                        "OR erp_status NOT IN %s)",
-                        (
-                            MISSING_ERP_STATUS,
-                            reference_nbr,
-                            tuple(TRANSFER_RELEASED_ERP_STATUSES),
-                        ),
-                    )
+                # One walk over the found and the missing numbers
+                # together, in ascending order, so two calls at once take
+                # the rows' locks in the same order.
+                for reference_nbr in sorted(set(statuses) | set(missing)):
+                    if reference_nbr in statuses:
+                        cur.execute(
+                            "UPDATE transfer_releases SET erp_status = %s, "
+                            "erp_status_checked_at = now() "
+                            "WHERE reference_nbr = %s",
+                            (statuses[reference_nbr], reference_nbr),
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE transfer_releases SET erp_status = %s, "
+                            "erp_status_checked_at = now() "
+                            "WHERE reference_nbr = %s "
+                            "AND (erp_status IS NULL "
+                            "OR erp_status NOT IN %s)",
+                            (
+                                MISSING_ERP_STATUS,
+                                reference_nbr,
+                                _FINISHED_TRANSFER_ERP_STATUSES,
+                            ),
+                        )
                     updated += cur.rowcount
             conn.commit()
             return updated

@@ -3,27 +3,33 @@ stored ``Missing`` and no longer counts as in flight.
 
 Against the test database, with one pinned ``today`` (2026-11-10):
 three items with demand and little stock at two sites, three
-released orders (two on hold, one completed) and two released
-transfers, and the reads of Acumatica replaced.
+released orders (two on hold, one completed, each line ordered on a
+buffer's signal), two released transfers and a completed one, and
+the reads of Acumatica replaced.
 
   * The ERP has them all: the orders' and transfers' units are in
     ``on_order_units``, the order plan does not buy the two
     receiving items, both on-hold orders wait in Exceptions, and
-    the scorecard counts three orders read back and unchanged.
+    the scorecard counts three orders, and three buffer lines,
+    read back and unchanged.
   * The first order is deleted and the completed one is left out
     too: one read of ``GET /api/aggregate/releases`` stores
     ``Missing`` for the first, keeping its lines and the time of
     the read, and leaves the completed one as it was; its units
     are gone, the order plan buys its item again, only the second
-    order waits, and the scorecard counts two of three unchanged.
+    order waits, and the scorecard counts two of three unchanged,
+    orders and buffer lines alike.
   * The ERP cannot be read: the first order is still ``missing``
     and three reads leave every stored row as it was.
   * The maintenance read, with the first back and the second
     deleted: it asks for both, and the two change places in the
     units, the order plan, Exceptions and the scorecard.
-  * A transfer is deleted: its units are gone at both sites and
-    it no longer waits in Exceptions; when it is back, it counts
-    again.
+  * A transfer is deleted: its units are gone at both sites, it
+    no longer waits in Exceptions and the plan summary's
+    ``transfers_in_flight`` has one fewer; the completed transfer,
+    which every read asks for and no answer holds, stays as it was.
+    Read again while it is still missing, it gets the time of that
+    read.  When it is back, it counts again.
 """
 
 import copy
@@ -81,6 +87,7 @@ ORDER_TWO = "PO-2204-2"
 ORDER_DONE = "PO-2204-3"
 REF_A = "TR-2204-A"
 REF_B = "TR-2204-B"
+REF_DONE = "TR-2204-C"
 ORIGIN = "issue-2204"
 TAG = "2204"
 
@@ -113,6 +120,7 @@ def _released_line(item_code, quantity):
         "quantity": quantity,
         "unit_cost": "10.00",
         "value": float(quantity * 10),
+        "source": "buffer",
     }
 
 
@@ -214,6 +222,19 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
             if process["key"] == "order_release":
                 return process
         raise AssertionError("no order_release process in the scorecard")
+
+    def scorecard_buffer_order() -> dict:
+        response = client.get("/api/work/scorecard")
+        assert response.status_code == 200, response.text
+        for process in response.json()["processes"]:
+            if process["key"] == "buffer_order":
+                return process
+        raise AssertionError("no buffer_order process in the scorecard")
+
+    def transfers_in_flight() -> int:
+        response = client.get("/api/supply-plan/summary")
+        assert response.status_code == 200, response.text
+        return response.json()["transfers_in_flight"]
 
     def stored_releases() -> dict:
         return {
@@ -341,6 +362,18 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
                 created_at=OLD,
                 updated_at=OLD,
             )
+            insert_transfer_release(
+                cur,
+                SITE_B,
+                SITE_A,
+                [{"item_code": ITEM_C, "quantity": 20}],
+                origin=ORIGIN,
+                reference_nbr=REF_DONE,
+                erp_status="Completed",
+                erp_status_checked_at=OLD,
+                created_at=OLD,
+                updated_at=OLD,
+            )
         conn.commit()
 
         try:
@@ -360,6 +393,7 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
             assert rows[(ITEM_A, SITE_B)]["on_order_units"] == -20
             assert rows[(ITEM_B, SITE_B)]["on_order_units"] == -20
             assert rows[(ITEM_C, SITE_B)]["on_order_units"] == 0
+            in_flight = transfers_in_flight()
             pairs = plan_pairs()
             assert (ITEM_A, SITE_A) not in pairs
             assert (ITEM_B, SITE_A) not in pairs
@@ -368,6 +402,12 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
                 "transfer": {REF_A, REF_B},
             }
             counts = scorecard_order_release()
+            assert (
+                counts["decisions"],
+                counts["with_proposal"],
+                counts["at_proposal"],
+            ) == (3, 3, 3)
+            counts = scorecard_buffer_order()
             assert (
                 counts["decisions"],
                 counts["with_proposal"],
@@ -399,6 +439,12 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
             assert (ITEM_B, SITE_A) not in pairs
             assert exceptions()["release"] == {ORDER_TWO}
             counts = scorecard_order_release()
+            assert (
+                counts["decisions"],
+                counts["with_proposal"],
+                counts["at_proposal"],
+            ) == (3, 3, 2)
+            counts = scorecard_buffer_order()
             assert (
                 counts["decisions"],
                 counts["with_proposal"],
@@ -450,14 +496,20 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
                 counts["with_proposal"],
                 counts["at_proposal"],
             ) == (3, 3, 2)
+            counts = scorecard_buffer_order()
+            assert (
+                counts["decisions"],
+                counts["with_proposal"],
+                counts["at_proposal"],
+            ) == (3, 3, 2)
 
             # -- A transfer is deleted ----------------------------------
             del transfer_answers[REF_A]
             transfer_calls.clear()
             before = datetime.now(UTC)
             result = refresh_transfer_release_statuses()
-            assert result == {"checked": 2, "updated": 2}
-            assert transfer_calls == [[REF_A, REF_B]]
+            assert result == {"checked": 3, "updated": 2}
+            assert transfer_calls == [[REF_A, REF_B, REF_DONE]]
             stored = stored_transfers()
             assert stored[REF_A]["erp_status"] == "Missing"
             stamp = stored[REF_A]["erp_status_checked_at"]
@@ -467,22 +519,46 @@ def test_issue2204_freeform(monkeypatch, client) -> None:
                 stamp = stamp.replace(tzinfo=UTC)
             assert stamp >= before
             assert stored[REF_B]["erp_status"] == "On Hold"
+            # The completed transfer the answer leaves out stays as it was.
+            assert stored[REF_DONE]["erp_status"] == "Completed"
+            done_stamp = stored[REF_DONE]["erp_status_checked_at"]
+            if isinstance(done_stamp, str):
+                done_stamp = datetime.fromisoformat(done_stamp)
+            if done_stamp.tzinfo is None:
+                done_stamp = done_stamp.replace(tzinfo=UTC)
+            assert done_stamp == OLD
             rows = recommendations()
             assert rows[(ITEM_A, SITE_A)]["on_order_units"] == 100
             assert rows[(ITEM_A, SITE_B)]["on_order_units"] == 0
             assert rows[(ITEM_B, SITE_A)]["on_order_units"] == 20
             assert rows[(ITEM_B, SITE_B)]["on_order_units"] == -20
             assert exceptions()["transfer"] == {REF_B}
+            assert transfers_in_flight() == in_flight - 1
+
+            # -- Read again while it is still missing ------------------
+            before = datetime.now(UTC)
+            result = refresh_transfer_release_statuses()
+            assert result == {"checked": 3, "updated": 2}
+            stored = stored_transfers()
+            assert stored[REF_A]["erp_status"] == "Missing"
+            stamp = stored[REF_A]["erp_status_checked_at"]
+            if isinstance(stamp, str):
+                stamp = datetime.fromisoformat(stamp)
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=UTC)
+            assert stamp >= before
+            assert stored[REF_DONE]["erp_status"] == "Completed"
 
             # -- The transfer is back -----------------------------------
             transfer_answers[REF_A] = "On Hold"
             result = refresh_transfer_release_statuses()
-            assert result == {"checked": 2, "updated": 2}
+            assert result == {"checked": 3, "updated": 2}
             assert stored_transfers()[REF_A]["erp_status"] == "On Hold"
             rows = recommendations()
             assert rows[(ITEM_A, SITE_A)]["on_order_units"] == 120
             assert rows[(ITEM_A, SITE_B)]["on_order_units"] == -20
             assert exceptions()["transfer"] == {REF_A, REF_B}
+            assert transfers_in_flight() == in_flight
         finally:
             with conn.cursor() as cur:
                 delete_release_rows(cur, origin=ORIGIN)

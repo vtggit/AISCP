@@ -235,8 +235,11 @@ def insert_lead_times(
     number of rows stored.
 
     ``lead_time_days`` is never written: the database computes it from
-    the two dates.
+    the two dates.  A row's id and business key carry the site when one
+    is given, so one item and supplier can have spans at several sites
+    under one tag.
     """
+    site_part = f"-{site_code}" if site_code is not None else ""
     stored = 0
     for n, (ordered_on, received_on) in enumerate(spans):
         cur.execute(
@@ -245,8 +248,8 @@ def insert_lead_times(
             "ordered_on, received_on, source_system) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (
-                f"id-lt-{tag}-{item_code}-{supplier_code}-{site_code or 'any'}-{n}",
-                f"lt-{tag}-{item_code}-{supplier_code}-{site_code or 'any'}-{n}",
+                f"id-lt-{tag}-{item_code}-{supplier_code}{site_part}-{n}",
+                f"lt-{tag}-{item_code}-{supplier_code}{site_part}-{n}",
                 supplier_code,
                 item_code,
                 site_code,

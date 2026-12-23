@@ -1037,11 +1037,9 @@ def supply_plan_summary() -> SupplyPlanSummaryResponse:
     answers from it, so the recommendations are computed exactly
     once per request.  ``transfers_in_flight`` counts the rows
     ``TransferReleasePostgresRepository.list_in_flight`` returns
-    whose ``erp_status`` is null or none of "Released", "Completed"
-    , "Canceled" or "Missing", and
-    ``transfers_awaiting_release`` how
-    many of
-    those are at least the
+    whose ``erp_status`` is null or none of "Released", "Completed",
+    "Canceled" or "Missing", and ``transfers_awaiting_release`` how
+    many of those are at least the
     ``exceptions.release_approval_days`` system setting (default 3)
     old by ``updated_at`` — a missing or out-of-range stored value
     falls back to the registry default, the exact cutoff inclusive,

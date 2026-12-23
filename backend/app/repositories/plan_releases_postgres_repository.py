@@ -266,8 +266,8 @@ class PlanReleasePostgresRepository:
         a row already ``Completed``, ``Closed`` or ``Canceled``
         stays as it is, and a number outside ``requested`` is never
         marked.  The missing numbers are stored in the same
-        transaction as the found ones.  Without ``requested`` no
-        number is marked.
+        transaction, and in the same ascending walk, as the found
+        ones.  Without ``requested`` no number is marked.
         """
         missing = sorted(set(requested) - set(found)) if requested is not None else []
         if not found and not missing:
@@ -276,28 +276,31 @@ class PlanReleasePostgresRepository:
         try:
             updated = 0
             with conn.cursor() as cur:
-                for order_nbr in sorted(found):
-                    record = found[order_nbr]
-                    cur.execute(
-                        "UPDATE plan_releases SET erp_status = %s, "
-                        "erp_lines = %s::jsonb, erp_checked_at = now() "
-                        "WHERE order_nbr = %s",
-                        (
-                            record["status"],
-                            json.dumps(record["lines"]),
-                            order_nbr,
-                        ),
-                    )
-                    updated += cur.rowcount
-                for order_nbr in missing:
-                    cur.execute(
-                        "UPDATE plan_releases SET erp_status = %s, "
-                        "erp_checked_at = now() WHERE order_nbr = %s "
-                        "AND (erp_status IS NULL "
-                        "OR erp_status NOT IN "
-                        "('Completed', 'Closed', 'Canceled'))",
-                        (MISSING_ERP_STATUS, order_nbr),
-                    )
+                # One walk over the found and the missing numbers
+                # together, in ascending order, so two calls at once take
+                # the rows' locks in the same order.
+                for order_nbr in sorted(set(found) | set(missing)):
+                    if order_nbr in found:
+                        record = found[order_nbr]
+                        cur.execute(
+                            "UPDATE plan_releases SET erp_status = %s, "
+                            "erp_lines = %s::jsonb, erp_checked_at = now() "
+                            "WHERE order_nbr = %s",
+                            (
+                                record["status"],
+                                json.dumps(record["lines"]),
+                                order_nbr,
+                            ),
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE plan_releases SET erp_status = %s, "
+                            "erp_checked_at = now() WHERE order_nbr = %s "
+                            "AND (erp_status IS NULL "
+                            "OR erp_status NOT IN "
+                            "('Completed', 'Closed', 'Canceled'))",
+                            (MISSING_ERP_STATUS, order_nbr),
+                        )
                     updated += cur.rowcount
             conn.commit()
             return updated

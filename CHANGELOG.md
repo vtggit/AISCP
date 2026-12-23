@@ -409,6 +409,8 @@ code is the authority for details.
 - The Demand view's list columns now have fixed minimums so no column's width depends on its content,
   the Method column is hidden between 901 and 1365 px (named in the detail pane instead), and period
   dates never break across lines (#2182).
+- Odoo demand now includes components issued to production as production issues alongside customer
+  shipments, so production-only items get demand, daily usage and reorder points (#2195).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

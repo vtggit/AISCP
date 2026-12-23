@@ -5,29 +5,34 @@ With the Odoo server fully mocked (httpx.MockTransport answers every
 test_issue757_freeform.py does it: it answers ``authenticate`` and
 ``search_read`` only, so any write would fail loudly. It checks:
 
-  * the read: exactly one ``product.supplierinfo`` search_read with
+  * the read: one ``fields_get`` for ``product.supplierinfo`` naming
+    its unit field, exactly one ``product.supplierinfo`` search_read
+    with
     the stated fields, plus the reads it needs — one
     ``product.product`` read over the ``product_id``s actually seen
-    (``default_code``), one over the ``product_tmpl_id``s actually
-    seen (``product_tmpl_id``, ``default_code``), and one
+    (``default_code``, ``uom_id``), one over the
+    ``product_tmpl_id``s actually seen (``product_tmpl_id``,
+    ``default_code``, ``uom_id``), and one
     ``res.partner`` read over the partners actually seen
     (``ref``, ``name``);
   * the rows: a line with ``product_id`` set, ``min_qty`` 50,
-    ``delay`` 7 and ``sequence`` 1 maps to ``min_order_qty`` 50,
-    ``lead_time_days`` 7 and ``is_default`` true, with null
-    ``max_order_qty`` and ``lot_size`` (Odoo's supplierinfo carries
-    neither); a second line of the same product with ``min_qty`` 0
-    and ``sequence`` 5 maps to a null minimum and ``is_default``
-    false; a line carrying only ``product_tmpl_id`` on a template
-    with exactly one coded variant resolves to that variant's code;
-    a line on a template with two coded variants is skipped;
+    ``delay`` 7 maps to ``min_order_qty`` 50, ``lead_time_days`` 7
+    and ``is_default`` true, with null ``max_order_qty`` and
+    ``lot_size`` (Odoo's supplierinfo carries neither); a second
+    line of the same product with ``min_qty`` 0 maps to a null
+    minimum and ``is_default`` false; a line carrying only
+    ``product_tmpl_id`` on a template with exactly one coded variant
+    resolves to that variant's code; a line on a template with two
+    coded variants gives a row for each variant, keyed by that
+    variant's product id;
   * ``supplier_code``: the partner's ``ref`` when it is a non-empty
     string, else its ``name`` — the same code
     ``read_open_purchase_lines`` emits for a vendor;
   * the sync: ``run_sync`` with a stub client and stub repositories
     reads the six models first and ``read_supplier_terms`` last,
-    stores the rows through the ``supplier_terms`` repository and the
-    result carries ``supplier_terms``; a client whose
+    replaces the rows through the ``supplier_terms`` repository's
+    ``replace_for`` and the result carries ``supplier_terms``; a
+    client whose
     ``read_supplier_terms`` raises ``OdooError`` still syncs the six
     read models and its result has no ``supplier_terms`` key; a
     pre-#827 client with no such method behaves the same;
@@ -40,6 +45,7 @@ import httpx
 
 from app.feed.odoo_client import OdooClient, OdooError
 from app.sync.odoo import run_sync
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -54,12 +60,14 @@ SUPPLIERINFO_FIELDS = [
     "partner_id",
     "min_qty",
     "delay",
-    "sequence",
+    "product_uom_id",
+    "date_start",
+    "date_end",
 ]
 
 SUPPLIER_LINES = [
-    # (a) 801: product 11 (WIDGET-1), min_qty 50, delay 7, sequence 1
-    #     -> the product's default line, supplier 51 (ref VEN-1).
+    # (a) 801: product 11 (WIDGET-1), min_qty 50, delay 7
+    #     -> the product's first line, supplier 51 (ref VEN-1).
     {
         "id": 801,
         "product_id": 11,
@@ -67,10 +75,12 @@ SUPPLIER_LINES = [
         "partner_id": 51,
         "min_qty": 50,
         "delay": 7,
-        "sequence": 1,
+        "product_uom_id": 1,
+        "date_start": False,
+        "date_end": False,
     },
-    # (b) 802: the same product, min_qty 0 (-> null), no delay,
-    #     sequence 5 -> not the default line; supplier 52 has no ref,
+    # (b) 802: the same product, min_qty 0 (-> null), no delay
+    #     -> not the default line; supplier 52 has no ref,
     #     so its name is the supplier code.
     {
         "id": 802,
@@ -79,7 +89,9 @@ SUPPLIER_LINES = [
         "partner_id": 52,
         "min_qty": 0,
         "delay": False,
-        "sequence": 5,
+        "product_uom_id": 1,
+        "date_start": False,
+        "date_end": False,
     },
     # (c) 803: no product_id, only template 31, whose single variant
     #     (22) is coded BRACKET-2 -> resolves to that variant's code.
@@ -90,10 +102,12 @@ SUPPLIER_LINES = [
         "partner_id": 52,
         "min_qty": 10,
         "delay": 3,
-        "sequence": 10,
+        "product_uom_id": 1,
+        "date_start": False,
+        "date_end": False,
     },
     # (d) 804: no product_id, only template 32, which has TWO coded
-    #     variants (23 and 24) -> unresolvable, skipped.
+    #     variants (23 and 24) -> one row for each.
     {
         "id": 804,
         "product_id": False,
@@ -101,17 +115,19 @@ SUPPLIER_LINES = [
         "partner_id": 51,
         "min_qty": 5,
         "delay": 2,
-        "sequence": 1,
+        "product_uom_id": 1,
+        "date_start": False,
+        "date_end": False,
     },
 ]
 
 PRODUCTS = [
-    {"id": 11, "product_tmpl_id": 21, "default_code": "WIDGET-1"},
+    {"id": 11, "product_tmpl_id": 21, "default_code": "WIDGET-1", "uom_id": 1},
     # Template 31's only variant, coded.
-    {"id": 22, "product_tmpl_id": 31, "default_code": "BRACKET-2"},
-    # Template 32's two variants, both coded -> its lines are skipped.
-    {"id": 23, "product_tmpl_id": 32, "default_code": "BOLT-4"},
-    {"id": 24, "product_tmpl_id": 32, "default_code": "BOLT-5"},
+    {"id": 22, "product_tmpl_id": 31, "default_code": "BRACKET-2", "uom_id": 1},
+    # Template 32's two variants, both coded.
+    {"id": 23, "product_tmpl_id": 32, "default_code": "BOLT-4", "uom_id": 1},
+    {"id": 24, "product_tmpl_id": 32, "default_code": "BOLT-5", "uom_id": 1},
 ]
 
 PARTNERS = [
@@ -122,7 +138,7 @@ PARTNERS = [
 
 EXPECTED = [
     {
-        "business_key": f"odoo:{DB}:product.supplierinfo:801",
+        "business_key": f"odoo:{DB}:product.supplierinfo:801:11",
         "source_system": "odoo",
         "item_code": "WIDGET-1",
         "supplier_code": "VEN-1",
@@ -133,7 +149,7 @@ EXPECTED = [
         "is_default": True,
     },
     {
-        "business_key": f"odoo:{DB}:product.supplierinfo:802",
+        "business_key": f"odoo:{DB}:product.supplierinfo:802:11",
         "source_system": "odoo",
         "item_code": "WIDGET-1",
         "supplier_code": "Acme Fasteners",
@@ -144,7 +160,7 @@ EXPECTED = [
         "is_default": False,
     },
     {
-        "business_key": f"odoo:{DB}:product.supplierinfo:803",
+        "business_key": f"odoo:{DB}:product.supplierinfo:803:22",
         "source_system": "odoo",
         "item_code": "BRACKET-2",
         "supplier_code": "Acme Fasteners",
@@ -154,11 +170,34 @@ EXPECTED = [
         "lead_time_days": 3.0,
         "is_default": True,
     },
+    {
+        "business_key": f"odoo:{DB}:product.supplierinfo:804:23",
+        "source_system": "odoo",
+        "item_code": "BOLT-4",
+        "supplier_code": "VEN-1",
+        "min_order_qty": 5.0,
+        "max_order_qty": None,
+        "lot_size": None,
+        "lead_time_days": 2.0,
+        "is_default": True,
+    },
+    {
+        "business_key": f"odoo:{DB}:product.supplierinfo:804:24",
+        "source_system": "odoo",
+        "item_code": "BOLT-5",
+        "supplier_code": "VEN-1",
+        "min_order_qty": 5.0,
+        "max_order_qty": None,
+        "lot_size": None,
+        "lead_time_days": 2.0,
+        "is_default": True,
+    },
 ]
 
 
 class _OdooServer:
-    """MockTransport handler answering authenticate and search_read only.
+    """MockTransport handler answering authenticate, fields_get and
+    search_read only.
 
     Records every request per model; an unknown model, a write (any
     ``execute_kw`` method other than ``search_read``), or a wrong
@@ -174,6 +213,7 @@ class _OdooServer:
         }
         self.requests: list[httpx.Request] = []
         self.bodies: list[dict] = []
+        self.fields_get_calls: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -186,6 +226,9 @@ class _OdooServer:
         if service == "common" and method == "authenticate":
             assert args == [DB, LOGIN, API_KEY, {}]
             result = self.uid
+        elif service == "object" and method == "execute_kw" and args[4] == "fields_get":
+            self.fields_get_calls.append(args[3])
+            result = fields_get_result(args[3])
         else:
             assert (
                 service == "object" and method == "execute_kw"
@@ -248,10 +291,16 @@ class _StubRepository:
     def __init__(self, table):
         self.table = table
         self.calls = []
+        self.replace_calls = []
 
     def upsert_many(self, rows):
         self.calls.append(rows)
         return {"inserted": len(rows), "updated": 0, "table": self.table}
+
+    def replace_for(self, source_system, rows):
+        self.calls.append(rows)
+        self.replace_calls.append((source_system, rows))
+        return {"inserted": len(rows), "updated": 0, "removed": 0}
 
 
 class _SixReaderClient:
@@ -332,8 +381,9 @@ def test_issue827_freeform(monkeypatch):
     with OdooClient(client=server.client()) as client:
         rows = client.read_supplier_terms()
 
-    # 1. The read: exactly one product.supplierinfo search_read with
-    #    the stated fields.
+    # 1. The read: one fields_get naming the unit field, then exactly
+    #    one product.supplierinfo search_read with the stated fields.
+    assert server.fields_get_calls == ["product.supplierinfo"]
     supplier_info = server.models["product.supplierinfo"]
     assert supplier_info["calls"] == 1
     assert supplier_info["domains"] == [[]]
@@ -343,9 +393,9 @@ def test_issue827_freeform(monkeypatch):
     # 2. The rows.
     assert rows == EXPECTED
     by_key = {row["business_key"]: row for row in rows}
-    # (a) product_id set, min_qty 50, delay 7, sequence 1: the
+    # (a) product_id set, min_qty 50, delay 7: the
     #     product's default line, with null max and lot.
-    line_a = by_key[f"odoo:{DB}:product.supplierinfo:801"]
+    line_a = by_key[f"odoo:{DB}:product.supplierinfo:801:11"]
     assert line_a["item_code"] == "WIDGET-1"
     assert line_a["supplier_code"] == "VEN-1"
     assert line_a["min_order_qty"] == 50.0
@@ -353,21 +403,24 @@ def test_issue827_freeform(monkeypatch):
     assert line_a["is_default"] is True
     assert line_a["max_order_qty"] is None
     assert line_a["lot_size"] is None
-    # (b) the same product, min_qty 0, sequence 5: a null minimum and
+    # (b) the same product, min_qty 0: a null minimum and
     #     not the default line.
-    line_b = by_key[f"odoo:{DB}:product.supplierinfo:802"]
+    line_b = by_key[f"odoo:{DB}:product.supplierinfo:802:11"]
     assert line_b["item_code"] == "WIDGET-1"
     assert line_b["min_order_qty"] is None
     assert line_b["lead_time_days"] is None
     assert line_b["is_default"] is False
     # (c) only product_tmpl_id, on a template with exactly one coded
     #     variant: resolves to that variant's code.
-    line_c = by_key[f"odoo:{DB}:product.supplierinfo:803"]
+    line_c = by_key[f"odoo:{DB}:product.supplierinfo:803:22"]
     assert line_c["item_code"] == "BRACKET-2"
     assert line_c["is_default"] is True
     # (d) only product_tmpl_id, on a template with two coded variants:
-    #     unresolvable, skipped.
-    assert f"odoo:{DB}:product.supplierinfo:804" not in by_key
+    #     one row for each, keyed by its variant's product id.
+    assert by_key[f"odoo:{DB}:product.supplierinfo:804:23"]["item_code"] == "BOLT-4"
+    assert by_key[f"odoo:{DB}:product.supplierinfo:804:23"]["is_default"] is True
+    assert by_key[f"odoo:{DB}:product.supplierinfo:804:24"]["item_code"] == "BOLT-5"
+    assert by_key[f"odoo:{DB}:product.supplierinfo:804:24"]["is_default"] is True
     assert all(row["source_system"] == "odoo" for row in rows)
 
     # 3. The reads it needs: one product.product read over the
@@ -380,12 +433,12 @@ def test_issue827_freeform(monkeypatch):
         [["product_tmpl_id", "in", [31, 32]]],
     ]
     assert product_info["fields"] == [
-        ["default_code"],
-        ["product_tmpl_id", "default_code"],
+        ["default_code", "uom_id"],
+        ["product_tmpl_id", "default_code", "uom_id"],
     ]
     assert product_info["kwargs"] == [
-        {"fields": ["default_code"], "offset": 0},
-        {"fields": ["product_tmpl_id", "default_code"], "offset": 0},
+        {"fields": ["default_code", "uom_id"], "offset": 0},
+        {"fields": ["product_tmpl_id", "default_code", "uom_id"], "offset": 0},
     ]
     partner_info = server.models["res.partner"]
     assert partner_info["calls"] == 1
@@ -393,9 +446,10 @@ def test_issue827_freeform(monkeypatch):
     assert partner_info["fields"] == [["ref", "name"]]
     assert partner_info["kwargs"] == [{"fields": ["ref", "name"], "offset": 0}]
 
-    # 4. Read-only: one authenticate plus four search_reads and no
+    # 4. Read-only: one authenticate, one fields_get and four
+    #    search_reads and no
     #    create or write call anywhere.
-    assert len(server.requests) == 5
+    assert len(server.requests) == 6
     for body in server.bodies:
         params = body["params"]
         if params["service"] == "common":
@@ -403,10 +457,11 @@ def test_issue827_freeform(monkeypatch):
         else:
             assert params["service"] == "object"
             assert params["method"] == "execute_kw"
-            assert params["args"][4] == "search_read"
+            assert params["args"][4] in ("fields_get", "search_read")
 
     # 5. The sync: the six models first, read_supplier_terms last; the
-    #    supplier_terms repository receives the reader's exact list and
+    #    supplier_terms repository replaces with the reader's exact
+    #    list for "odoo" and
     #    the result carries "supplier_terms".
     stub = _StubClient()
     repos = {table: _StubRepository(table) for table in TABLES}
@@ -432,10 +487,12 @@ def test_issue827_freeform(monkeypatch):
     for table in TABLES:
         assert repos[table].calls == [CANNED[table]]
     assert repos["supplier_terms"].calls[0] is EXPECTED
+    assert repos["supplier_terms"].replace_calls == [("odoo", EXPECTED)]
+    assert repos["supplier_terms"].replace_calls[0][1] is EXPECTED
     assert result["supplier_terms"] == {
         "inserted": len(EXPECTED),
         "updated": 0,
-        "table": "supplier_terms",
+        "removed": 0,
     }
     assert set(result) == set(TABLES)
 

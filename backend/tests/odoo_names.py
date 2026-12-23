@@ -6,13 +6,16 @@ request, so the reads and writes those proofs pin stay unchanged.
 Only the models those proofs ask about are named: ``stock.move``
 and ``purchase.order.line`` carry their unit in ``uom_id``,
 ``sale.order.line`` in ``product_uom_id``, and ``uom.uom`` carries
-its factor in ``factor``. Any other model answers no fields.
+its factor in ``factor``. A supplier price on
+``product.supplierinfo`` carries its unit in ``product_uom_id``.
+Any other model answers no fields.
 """
 
 _FIELDS: dict[str, dict[str, str]] = {
     "stock.move": {"uom_id": "many2one"},
     "purchase.order.line": {"uom_id": "many2one"},
     "sale.order.line": {"product_uom_id": "many2one"},
+    "product.supplierinfo": {"product_uom_id": "many2one"},
     "uom.uom": {"factor": "float"},
 }
 

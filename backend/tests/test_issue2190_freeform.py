@@ -3,8 +3,10 @@
 The stand-in server holds one company, names each model's fields
 as the given version does, applies the domains it is sent, and
 refuses a read naming a field the version does not have. The
-optional ``product.supplierinfo`` model is not installed, so the
-supplier-terms read is refused and skipped. A whole ``run_sync``
+optional ``product.supplierinfo`` model is not installed, so its
+search_read is refused and the supplier-terms read is skipped,
+although its unit field is named as the given version does. A whole
+``run_sync``
 on each version completes with no required read refused and gives
 the same rows, with a service line on a sales order giving none.
 """
@@ -27,14 +29,20 @@ UNIT_NAMES = {1: "Units", 3: "Dozens"}
 UNIT_VALUES = {1: 1.0, 3: 12.0}
 
 _UNIT_FIELDS = {
-    18: {"stock.move": ("product_uom",), "sale.order.line": ("product_uom",)},
+    18: {
+        "stock.move": ("product_uom",),
+        "sale.order.line": ("product_uom",),
+        "product.supplierinfo": ("product_uom",),
+    },
     19: {
         "stock.move": ("product_uom_id", "product_uom"),
         "sale.order.line": ("product_uom_id", "product_uom"),
+        "product.supplierinfo": ("product_uom_id", "product_uom"),
     },
     20: {
         "stock.move": ("uom_id", "product_uom_id"),
         "sale.order.line": ("product_uom_id",),
+        "product.supplierinfo": ("product_uom_id",),
     },
 }
 _FACTOR_FIELD = {18: "factor_inv", 19: "factor_inv", 20: "factor"}
@@ -94,6 +102,16 @@ _BASE_FIELDS = {
     },
     "sale.order": {"id", "state", "commitment_date", "expected_date"},
     "res.company": {"id", "currency_id"},
+    "product.supplierinfo": {
+        "id",
+        "product_id",
+        "product_tmpl_id",
+        "partner_id",
+        "min_qty",
+        "delay",
+        "date_start",
+        "date_end",
+    },
     "uom.uom": {"id", "active"},
 }
 
@@ -125,8 +143,10 @@ def _field_names(version, model, stock_no_unit=False):
 def _field_type(name):
     if name in ("active", "display_type"):
         return "boolean"
-    if name.endswith("_id"):
+    if name.endswith("_id") or name == "product_uom":
         return "many2one"
+    if name in ("date_start", "date_end"):
+        return "date"
     if name in (
         "factor",
         "factor_inv",
@@ -364,10 +384,16 @@ class _Repo:
     def __init__(self, table):
         self.table = table
         self.calls = []
+        self.replace_calls = []
 
     def upsert_many(self, rows):
         self.calls.append(rows)
         return {"inserted": len(rows), "updated": 0, "table": self.table}
+
+    def replace_for(self, source_system, rows):
+        self.calls.append(rows)
+        self.replace_calls.append((source_system, rows))
+        return {"inserted": len(rows), "updated": 0, "removed": 0}
 
 
 class _CurrenciesRepo:
@@ -686,6 +712,7 @@ def test_issue2190_freeform(monkeypatch):
             "stock.move": 1,
             "purchase.order.line": 1,
             "sale.order.line": 1,
+            "product.supplierinfo": 1,
             "uom.uom": 1,
         }
 

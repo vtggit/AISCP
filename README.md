@@ -497,6 +497,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   expected date (`backend/app/aggregate/tracking.py`). When Acumatica cannot be read, it falls back to each
   order's last stored read-back, or the order as sent if never read back, and marks the answer with
   `erp_error` and `checked_at`; a successful read is stored for the next fallback.
+- When the releases answer carries a non-empty `erp_error`, the Releases screen shows a stored-orders line
+  above the table or empty state, with the last-read time in UTC when present, and a read note beneath a
+  changeable order's state when it was last read on another day or not read yet; the Overview's Released
+  orders card ends with a stored note, also when there are no orders (`app/js/releases.js`,
+  `app/js/overview.js`).
 - The Released cell on the Releases screen reads an order released by `standing-grant:<id>`
   (with `<id>` one or more digits) as `by standing grant #<id>` (`app/js/releases.js`).
 - The Releases screen marks a release line whose `source` is exactly `buffer` with a small "Buffer" badge in

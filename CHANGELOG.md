@@ -425,6 +425,8 @@ code is the authority for details.
   before they are used (#1592).
 - The Across ERPs view's site rows now show daily demand and days of cover with thousands separators
   and at most two decimals, trailing zeros dropped (#2026).
+- The Releases screen and the Overview's Released orders card now say when the ERP cannot be read,
+  showing the orders as last read with their read dates instead of presenting them as live (#2179).
 
 **Supplier risk**
 - A risk rating per supplier (`GET /api/supplier-risk`): Medium for late deliveries or variable

@@ -13,6 +13,19 @@ money at risk. ``stockout_ranked`` applies the assessment to every
 the pair's ``on_hand`` quantity, the ``item_sites`` unit cost and the
 open purchase lines due inside the lead time window) and ranks the
 results by stockout probability.
+Its ``days_of_cover`` and ``projected_stockout_on`` instead come from
+``app.recommend.run_out.run_out`` over the on-hand quantity and the
+``arrivals`` of open lines expected in time, so an arrival that reaches
+the item-site in time moves the run-out date on while the probability,
+expected units short and money at risk stay priced on the whole
+position. ``stockout_ranked`` collects those arrivals with
+``app.recommend.expedite.arrivals_by_key`` from the open lines it
+already reads once, keyed off the suppliers of
+``app.recommend.supplier_performance.supplier_performance`` — called
+with no argument when the as-of is ``default_as_of`` (including when
+no as-of is given), otherwise with ``as_of`` the date, clamped to
+today when the date is later — and gives each row its own pair's
+arrivals.
 """
 
 from __future__ import annotations
@@ -24,9 +37,11 @@ from decimal import Decimal
 
 from app.db.connection import get_cursor
 from app.db.read_cache import cached_read
+from app.recommend.expedite import arrivals_by_key
 from app.recommend.reorder import recommendations_for_all
 from app.recommend.run_out import STALE_WINDOW_DAYS as _STALE_WINDOW_DAYS
-from app.recommend.run_out import floor_days as _floor_days
+from app.recommend.run_out import run_out
+from app.recommend.supplier_performance import supplier_performance
 from app.repositories.item_sites_postgres_repository import (
     ItemSitePostgresRepository,
 )
@@ -43,6 +58,11 @@ _NO_OPEN_SUPPLY_NOTE = "no open purchase orders due in the lead time"
 _on_hand_repo = OnHandPostgresRepository()
 _item_site_repo = ItemSitePostgresRepository()
 _open_po_repo = OpenPurchaseLinePostgresRepository()
+
+
+def _today() -> date:
+    """The server's current date; tests substitute a fixed date here."""
+    return date.today()
 
 
 def _at_or_below_acceptable(p_stockout: float, service_level: float) -> bool:
@@ -73,6 +93,7 @@ def assess_stockout(
     as_of,
     *,
     open_supply_units: float = 0,
+    arrivals=(),
 ) -> dict | None:
     """Assess one item-site's on hand for stockout risk.
 
@@ -80,6 +101,14 @@ def assess_stockout(
     ``open_supply_units`` the open purchase supply due within the lead
     time (0 when none); the stock position
     ``on_hand_units + open_supply_units`` is what is priced below.
+    ``arrivals`` are the item-site's open lines as (expected date,
+    units) pairs, in any order (empty when none); only the arrivals
+    expected in time move the run-out date, so ``days_of_cover`` and
+    ``projected_stockout_on`` are ``run_out(on_hand_units, d,
+    arrivals, as_of)`` — both None when ``d`` is 0. The probability,
+    expected units short, money at risk, category and arithmetic stay
+    on the whole position, on-hand plus the open supply due in the
+    lead time.
     ``unit_cost`` the item-site's unit cost (None when unknown); ``d``
     the mean daily demand, ``sd_d`` its standard deviation; ``lt`` the
     mean lead time in days, ``sd_lt`` its standard deviation;
@@ -101,11 +130,9 @@ def assess_stockout(
     and ``"at_risk"`` otherwise, and carries ``on_hand_units``,
     ``open_supply_units``, ``unit_cost``, ``lead_time_days`` (``lt``,
     rounded to 2 decimals), ``lead_time_demand`` (``mu``, rounded to 2
-    decimals), ``p_stockout``, ``days_of_cover`` (position / ``d``
-    rounded to 1 decimal, None when ``d`` is 0),
-    ``projected_stockout_on`` (``as_of`` plus floor (position / ``d``)
-    days, the floor taken over the decimal values so an exact whole day
-    of cover is not lost to binary float error, None when ``d`` is 0),
+    decimals), ``p_stockout``, ``days_of_cover`` and
+    ``projected_stockout_on`` (``run_out(on_hand_units, d,
+    arrivals, as_of)``, both None when ``d`` is 0),
     ``recommended_reorder_point_units``, ``expected_units_short``
     (``sigma * (pdf(z) - z * (1 - Phi(z)))`` with ``z = (position -
     mu) / sigma``, rounded to 2 decimals; max(0, mu - position) when
@@ -144,8 +171,9 @@ def assess_stockout(
         days_of_cover = None
         projected_stockout_on = None
     else:
-        days_of_cover = round(position / d, 1)
-        projected_stockout_on = as_of + timedelta(days=_floor_days(position, d))
+        days_of_cover, projected_stockout_on = run_out(
+            on_hand_units, d, arrivals, as_of
+        )
 
     expected_units_short = round(expected_units_short, 2)
     notes: list[str] = []
@@ -291,6 +319,19 @@ def stockout_ranked(as_of: date | None = None) -> list[dict]:
     ``excess_ranked`` when it is None
     (``app.stats.demand.default_as_of``).
 
+    Each row also gets its own pair's ``arrivals``, collected once
+    with ``app.recommend.expedite.arrivals_by_key`` from the same
+    ``list_latest`` read, from the start of the stale window at
+    ``as_of`` (``_shift_back(as_of, 90)``) and the suppliers by code
+    from ``supplier_performance``, and passed to ``assess_stockout``
+    so that only arrivals in time move the row's ``days_of_cover``
+    and ``projected_stockout_on``. The suppliers are read as Expedite
+    reads them: when the resolved ``as_of`` is ``default_as_of`` —
+    including when no as-of is given and it is resolved that way —
+    ``supplier_performance`` is called with no argument; for any
+    other as-of it is called with ``as_of`` that date, or with
+    ``as_of`` today when the date is later than today.
+
     Returns the non-None ``assess_stockout`` rows with the
     recommendation's own ``notes`` appended to the row's notes and with
     ``item_code``, ``site_code`` and a 1-based ``rank`` added, ordered
@@ -300,11 +341,30 @@ def stockout_ranked(as_of: date | None = None) -> list[dict]:
     if as_of is None:
         with get_cursor() as cur:
             as_of = default_as_of(cur)
+        is_default_as_of = True
+    else:
+        with get_cursor() as cur:
+            is_default_as_of = as_of == default_as_of(cur)
+    if is_default_as_of:
+        performance = supplier_performance()
+    elif as_of > _today():
+        performance = supplier_performance(as_of=_today())
+    else:
+        performance = supplier_performance(as_of=as_of)
+    suppliers_by_code = {
+        entry["supplier_code"]: entry
+        for entry in performance.get("suppliers", [])
+        if isinstance(entry, dict) and entry.get("supplier_code") is not None
+    }
     on_hand_by_key = _on_hand_by_key()
     item_site_rows = _item_sites_by_key()
+    lines = _open_po_repo.list_latest()
     lines_by_key: dict[tuple[str, str], list[dict]] = {}
-    for line in _open_po_repo.list_latest():
+    for line in lines:
         lines_by_key.setdefault((line["item_code"], line["site_code"]), []).append(line)
+    arrivals_by_pair = arrivals_by_key(
+        lines, _shift_back(as_of, _STALE_WINDOW_DAYS), suppliers_by_code
+    )
 
     results: list[dict] = []
     for recommendation in recommendations_for_all(as_of):
@@ -332,6 +392,7 @@ def stockout_ranked(as_of: date | None = None) -> list[dict]:
             inputs["service_level"],
             as_of,
             open_supply_units=open_supply_units,
+            arrivals=arrivals_by_pair.get(key, ()),
         )
         if assessed is None:
             continue

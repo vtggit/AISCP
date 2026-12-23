@@ -9,7 +9,8 @@ and sigma sqrt(650)):
   * 80 on hand plus 70 open units due 2026-07-05 gives a position of
     150 -> p_stockout 0.0249 is at or below 1 - 0.95 -> None,
   * the position (on hand + open supply), not the on hand alone, drives
-    expected_units_short, days_of_cover and projected_stockout_on,
+    expected_units_short, while an arrival in time moves
+    days_of_cover and projected_stockout_on,
   * lead_time_days is rounded to 2 decimals.
 
 Against the test database (every date a fixed past calendar date, the
@@ -135,7 +136,10 @@ def test_issue115_freeform(client, monkeypatch):
     )
 
     # --- pure: the position drives every position-dependent field -----------
-    # 80 on hand + 20 open units: position 100, z 0.
+    # 80 on hand + 20 open units: position 100, z 0. The arrival on
+    # 2026-07-05 is in time — the stock alone lasts until 2026-07-08 —
+    # so it moves days_of_cover to 10.0 and projected_stockout_on to
+    # 2026-07-10.
     row = assess_stockout(
         80,
         2.0,
@@ -147,6 +151,7 @@ def test_issue115_freeform(client, monkeypatch):
         SERVICE_LEVEL,
         AS_OF,
         open_supply_units=20,
+        arrivals=[(date(2026, 7, 5), 20.0)],
     )
     assert row["category"] == "at_risk"
     assert row["on_hand_units"] == 80

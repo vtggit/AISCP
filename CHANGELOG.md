@@ -111,6 +111,9 @@ code is the authority for details.
 - The Work queue's Stockout risk remedy now names the oldest released order still waiting for approval
   in the ERP when no open expedite line is available, showing the order's number, supplier and units,
   and noting when more orders of the item wait at the same site (#2174).
+- Batch draft purchase orders in Odoo can now be created or previewed for many site and supplier
+  combinations at once, with one result per entry showing whether it was created, already existed, or
+  failed (#2199).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

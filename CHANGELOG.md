@@ -242,6 +242,9 @@ code is the authority for details.
 - The Exceptions screen's Signal column and Signal filter now show a kind's title when the kind is not
   named in the kind map, falling back to the raw kind only when the title is missing or holds no text
   (#2188).
+- The Exceptions list now shows a medium "Month over budget" row for each of the next six months whose
+  projected purchases exceed its stored purchase budget, saying how much is over and whether the
+  planned orders can still be deferred (#2189).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -860,6 +863,11 @@ code is the authority for details.
   the displayed monthly demand stays the whole month's (#2166).
 - Intermittent and lumpy forecasts are now halved for every empty bucket after the last sale beyond the
   longest gap between two sales, in the forecast and its backtest alike (#2222).
+- Failed ERP pushes now name the item and site and the requested values, and give a plain reason for
+  the failure in the confirm answer, history, and Exceptions inbox (#2226).
+- Proposed DDMRP adjustment factors now count a forecast period AIERP proposes to correct with the
+  proposed quantity, and each proposal carries the uncorrected daily demand alongside the corrected
+  forecast daily demand (#2228).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -865,6 +865,9 @@ code is the authority for details.
   longest gap between two sales, in the forecast and its backtest alike (#2222).
 - Failed ERP pushes now name the item and site and the requested values, and give a plain reason for
   the failure in the confirm answer, history, and Exceptions inbox (#2226).
+- Proposed DDMRP adjustment factors now count a forecast period AIERP proposes to correct with the
+  proposed quantity, and each proposal carries the uncorrected daily demand alongside the corrected
+  forecast daily demand (#2228).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

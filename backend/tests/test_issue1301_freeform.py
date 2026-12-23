@@ -115,6 +115,12 @@ SITE_A = "154"
 SITE_C = "159"
 ORIGIN_A = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_A}"
 ORIGIN_B = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_B}"
+ORIGIN_B_2 = (
+    f"AIERP order plan {AS_OF.isoformat()} (2) site {SITE_A} vendor {SUPPLIER_B}"
+)
+ORIGIN_B_3 = (
+    f"AIERP order plan {AS_OF.isoformat()} (3) site {SITE_A} vendor {SUPPLIER_B}"
+)
 
 # The two Acumatica groups' known, different values: 125 x 4.5 and
 # 100 x 10.01 (10.005 rounded half-up to cents, as the release does).
@@ -513,13 +519,13 @@ def _feed_freshness(synced_at: datetime) -> None:
                 cur.execute(sql, params)
 
 
-def _order_b():
+def _order_b(origin=ORIGIN_B):
     """(b) in the wire format the release body sends to Acumatica —
     the other group's order, the one the runs send."""
     return {
         "site_id": SITE_A,
         "vendor_id": SUPPLIER_B,
-        "origin": ORIGIN_B,
+        "origin": origin,
         "lines": [{"item_code": ITEM_B, "quantity": 100, "unit_cost": 10.01}],
     }
 
@@ -602,7 +608,11 @@ def _no_value_entry() -> dict:
 
 
 def _assert_other_group_sent(
-    row: dict, grant_id: int, started_at: datetime, create_calls: list[list]
+    row: dict,
+    grant_id: int,
+    started_at: datetime,
+    create_calls: list[list],
+    origin: str = ORIGIN_B,
 ) -> None:
     """One run: released, documents 1, the other group's value, the
     mixed group left out with no_value, exactly the other group's
@@ -615,7 +625,7 @@ def _assert_other_group_sent(
     assert row["documents"] == 1
     assert row["value"] == VALUE_B
     assert row["left_out"] == [_no_value_entry()]
-    assert create_calls[-1] == [_order_b()]
+    assert create_calls[-1] == [_order_b(origin)]
     # Never the mixed group, never the line without a cost.
     assert ITEM_A not in str(create_calls)
     assert ITEM_D not in str(create_calls)
@@ -623,7 +633,7 @@ def _assert_other_group_sent(
     assert releases[-1]["actor"] == f"standing-grant:{grant_id}"
     assert releases[-1]["outcome"] == "created"
     assert releases[-1]["supplier_code"] == SUPPLIER_B
-    assert releases[-1]["origin"] == ORIGIN_B
+    assert releases[-1]["origin"] == origin
     assert releases[-1]["value"] == Decimal(VALUE_B)
     assert releases[-1]["lines"] == [
         {
@@ -750,7 +760,9 @@ def test_issue1301_freeform(monkeypatch, client) -> None:
     second_day = NOW + timedelta(days=1)
     _feed_freshness(_fresh(second_day))
     row = standing_release.run_order_plan_grant(now=second_day)
-    _assert_other_group_sent(row, grant_1_id, second_day, create_calls)
+    _assert_other_group_sent(
+        row, grant_1_id, second_day, create_calls, origin=ORIGIN_B_2
+    )
     assert len(create_calls) == 2
     assert len(_plan_release_rows()) == 2
     assert len(_run_rows()) == 2
@@ -759,7 +771,9 @@ def test_issue1301_freeform(monkeypatch, client) -> None:
     third_day = NOW + timedelta(days=2)
     _feed_freshness(_fresh(third_day))
     row = standing_release.run_order_plan_grant(now=third_day)
-    _assert_other_group_sent(row, grant_1_id, third_day, create_calls)
+    _assert_other_group_sent(
+        row, grant_1_id, third_day, create_calls, origin=ORIGIN_B_3
+    )
     assert len(create_calls) == 3
     assert len(_plan_release_rows()) == 3
     assert len(_run_rows()) == 3
@@ -881,5 +895,9 @@ def test_issue1301_freeform(monkeypatch, client) -> None:
     # Still nothing new written, no new call.
     assert len(_plan_release_rows()) == 3
     assert len(_run_rows()) == 4
-    assert create_calls == [[_order_b()]] * 3
+    assert create_calls == [
+        [_order_b()],
+        [_order_b(ORIGIN_B_2)],
+        [_order_b(ORIGIN_B_3)],
+    ]
     assert preview_calls == [[_mixed_order()]]

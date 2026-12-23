@@ -122,6 +122,9 @@ SITE_A = "154"
 SITE_C = "159"
 ORIGIN_A = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_A}"
 ORIGIN_B = f"AIERP order plan {AS_OF.isoformat()} site {SITE_A} vendor {SUPPLIER_B}"
+ORIGIN_A_2 = (
+    f"AIERP order plan {AS_OF.isoformat()} (2) site {SITE_A} vendor {SUPPLIER_A}"
+)
 NOT_ACUMATICA_REASON = "only Acumatica lines are released here"
 ADMIN_DETAIL = "Role 'admin' is required to perform this action."
 WRITES_OFF_DETAIL = "Acumatica writes are disabled"
@@ -268,11 +271,11 @@ def _release_body(month, groups, unreleasable, total_value):
     }
 
 
-def _group_a(outcome, order_nbr):
+def _group_a(outcome, order_nbr, origin=ORIGIN_A):
     return {
         "site_code": SITE_A,
         "supplier_code": SUPPLIER_A,
-        "origin": ORIGIN_A,
+        "origin": origin,
         "lines": [
             # The fitted quantity (125, the lot over the raw 120) at
             # the unit cost — 4.50, no rounding needed — as exact
@@ -340,6 +343,9 @@ def _order_b():
 
 EXPECTED_PREVIEW_ONE = _release_body(
     AS_OF_MONTH, [_group_a("would_create", None)], [], "562.5"
+)
+EXPECTED_PREVIEW_ONE_AGAIN = _release_body(
+    AS_OF_MONTH, [_group_a("would_create", None, origin=ORIGIN_A_2)], [], "562.5"
 )
 EXPECTED_PREVIEW_BOTH = _release_body(
     AS_OF_MONTH,
@@ -840,7 +846,7 @@ def test_issue842_freeform(monkeypatch, client, user_token) -> None:
     # is still a 401.
     viewer_preview = viewer.post(URL, json={"supplier_codes": [SUPPLIER_A]})
     assert viewer_preview.status_code == 200, viewer_preview.text
-    assert viewer_preview.json() == EXPECTED_PREVIEW_ONE
+    assert viewer_preview.json() == EXPECTED_PREVIEW_ONE_AGAIN
     viewer_confirm = viewer.post(
         URL, json={"supplier_codes": [SUPPLIER_A], "confirm": True}
     )

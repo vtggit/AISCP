@@ -222,6 +222,41 @@ class PlanReleasePostgresRepository:
             result.setdefault(row["origin"], []).append(row["lines"])
         return result
 
+    def orders_by_origin(self, month: str) -> dict[str, str]:
+        """The origin tags of ``month`` that an order in the ERP holds.
+
+        The newest row of each origin speaks for it: an origin is
+        held, mapping to its order number, when that newest row has
+        outcome ``created`` or ``exists``, carries an order number
+        and its ``erp_status`` is not ``Missing`` — a completed,
+        closed or canceled order still holds its tag, because the
+        ERP still has it under it.  A newest row without an order
+        number (``pending``, ``aborted`` or ``error``) or stored
+        ``Missing`` leaves the tag free.
+        """
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT origin, order_nbr, outcome, erp_status "
+                "FROM plan_releases WHERE month = %s "
+                "ORDER BY created_at DESC, id DESC",
+                (month,),
+            )
+            rows = cur.fetchall()
+        taken: dict[str, str] = {}
+        seen: set[str] = set()
+        for row in rows:
+            origin = row["origin"]
+            if origin in seen:
+                continue
+            seen.add(origin)
+            if (
+                row["outcome"] in ("created", "exists")
+                and row["order_nbr"]
+                and row["erp_status"] != MISSING_ERP_STATUS
+            ):
+                taken[origin] = row["order_nbr"]
+        return taken
+
     def list_readback_order_nbrs(self) -> list[str]:
         """The distinct order numbers the readback must read.
 

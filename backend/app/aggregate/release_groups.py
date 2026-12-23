@@ -23,7 +23,11 @@ each row updated to the group's outcome (``created``, ``exists`` or
 ``error``) with its order number, codes and error.  An Acumatica auth
 or transport failure that aborts the batch is 502 and marks the
 release's rows ``aborted``, so the audit always shows every release
-attempt.  A confirm with no releasable groups is 200 with empty
+attempt.  Under the lock, after the write-switch check and before
+any row is written, the taken tags of the plan's month are read
+again: a group whose tag another release has taken by now is refused
+409 naming that release's order number, with nothing written and
+nothing sent.  A confirm with no releasable groups is 200 with empty
 groups and calls Acumatica not at all.  ``acumatica_config_complete()``
 runs the client's own call-time configuration check (no request) and
 answers whether the four ``ACUMATICA_*`` credentials are present and
@@ -181,26 +185,30 @@ def preview_release_groups(plan: dict) -> dict:
 
 def confirm_release_groups(plan: dict, actor: str) -> dict:
     """The confirm half of the release body, one path for a person and
-    for a grant.
+        for a grant.
 
-    ``plan`` is the plan dict to release — the same shape the shared
-    body of ``app.api.aggregate`` takes — and ``actor`` the actor the
-    release's ``plan_releases`` rows record (the caller's username or
-    subject for a person's confirm, ``standing-grant:<id>`` for the
-    standing-grant run's).  Checked in order with nothing written to
-    Acumatica before every check passes: the whole release holds the
-    PostgreSQL advisory lock on its own connection (a second confirm
-    while one is running gets 409), released in a ``finally`` so the
+        ``plan`` is the plan dict to release — the same shape the shared
+        body of ``app.api.aggregate`` takes — and ``actor`` the actor the
+        release's ``plan_releases`` rows record (the caller's username or
+        subject for a person's confirm, ``standing-grant:<id>`` for the
+        standing-grant run's).  Checked in order with nothing written to
+        Acumatica before every check passes: the whole release holds the
+        PostgreSQL advisory lock on its own connection (a second confirm
+        while one is running gets 409), released in a ``finally`` so the
     guarantee holds across several API worker processes; incomplete
     Acumatica configuration gets 503; switched-off writes get 409
-    saying writes are off.  Otherwise one ``pending`` ``plan_releases``
-    row per group is written (``actor`` as its actor, the group's
-    exact lines), ``create_draft_purchase_orders`` is called once with
-    every group — the drafts are created on hold, committing the spend
-    still requires releasing the hold under Acumatica's own approval
-    process — and each row is updated to the group's outcome
-    (``created``, ``exists`` or ``error``) with its order number, codes
-    and error, returning the plan with each group's outcome.  An
+    saying writes are off.  The taken tags of the plan's month are then
+    read again under the lock: when another release has taken a group's
+    tag since the plan was built, the confirm is refused 409 naming
+    that release's order number(s), with no row written and nothing sent
+    to Acumatica.  Otherwise one ``pending`` ``plan_releases`` row per
+    group is written (``actor`` as its actor, the group's exact lines),
+    ``create_draft_purchase_orders`` is called once with every group —
+    the drafts are created on hold, committing the spend still requires
+    releasing the hold under Acumatica's own approval process — and each
+    row is updated to the group's outcome (``created``, ``exists`` or
+    ``error``) with its order number, codes and error, returning the
+    plan with each group's outcome.  An
     Acumatica auth or transport failure that aborts the batch is 502
     and marks the release's rows ``aborted``, so the audit always shows
     every release attempt.  An ``exists`` outcome is refused — 409, the
@@ -208,7 +216,10 @@ def confirm_release_groups(plan: dict, actor: str) -> dict:
     the stored snapshot of the same origin — a difference of rounding
     alone is not a difference, the stored line's ``unit_cost`` and
     ``value`` are rounded the same half-up way before the comparison —
-    so a changed plan is never reported as already bought.  A confirm
+    so a changed plan is never reported as already bought.  An
+    ``exists`` outcome for a tag the taken read left free is the order
+    of an attempt whose answer was lost, and is handled by that same
+    snapshot check.  A confirm
     with no releasable groups is 200 with empty groups and calls
     Acumatica not at all.
     """
@@ -235,6 +246,22 @@ def confirm_release_groups(plan: dict, actor: str) -> dict:
             raise HTTPException(
                 status_code=409, detail="Acumatica writes are disabled"
             ) from None
+        taken = _repo.orders_by_origin(plan["month"])
+        interlopers = []
+        for group in plan["groups"]:
+            order_nbr = taken.get(group["origin"])
+            if order_nbr is not None and order_nbr not in interlopers:
+                interlopers.append(order_nbr)
+        if interlopers:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Nothing was released: another release came first "
+                    "and created "
+                    + ", ".join(interlopers)
+                    + ". Preview the plan again."
+                ),
+            )
         release_ids = [
             _repo.insert_pending(
                 month=plan["month"],

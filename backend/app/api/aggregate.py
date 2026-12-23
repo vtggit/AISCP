@@ -41,7 +41,9 @@ scaled inputs overflow the reorder formula.
 "confirm": false}`` and answers with the release plan of
 ``app.aggregate.release.plan_release`` — the baseline plan's planned
 orders of the month (no levers), grouped one draft PO per (site,
-supplier) pair with each group's origin tag, lines and value, the
+supplier) pair with each group's first free origin tag (a count
+right after the month when the plain tag is taken), lines and value,
+the
 orders whose item-site has no supplier in its purchase-line history as
 ``unreleasable`` and the total value — with the Acumatica outcome of
 each group on top.  A bad month, a missing body or an extra field is
@@ -58,7 +60,10 @@ confirm (``confirm`` true) is checked in order — a non-admin gets 403
 lock`` on a fixed key, on its own connection held for the duration and
 released in a ``finally``, so the guarantee holds across several API
 worker processes), incomplete Acumatica configuration gets 503,
-switched-off writes get 409 saying writes are off — and then writes
+switched-off writes get 409 saying writes are off, and the taken
+tags of the plan's month are re-read under the lock, a tag another
+release has taken since the plan was built refusing the confirm
+409 naming that order, with nothing written — and then writes
 one ``pending`` ``plan_releases`` row per group (the caller's username
 as actor, the group's exact lines), calls
 ``create_draft_purchase_orders`` once with every group, and updates
@@ -299,14 +304,18 @@ def release_plan(
     running gets 409), released in a ``finally`` so the guarantee holds
     across several API worker processes; incomplete Acumatica
     configuration gets 503; switched-off writes get 409 saying writes
-    are off.  Otherwise one ``pending`` ``plan_releases`` row per
-    group is written (the caller's username as actor, the group's
-    exact lines), ``create_draft_purchase_orders`` is called once with
-    every group — the drafts are created on hold, committing the spend
-    still requires releasing the hold under Acumatica's own approval
-    process — and each row is updated to the group's outcome
-    (``created``, ``exists`` or ``error``) with its order number, codes
-    and error, returning the plan with each group's outcome.  An
+    are off.  The taken tags of the plan's month are then re-read
+    under the lock: a tag another release has taken since the plan
+    was built refuses the confirm 409, naming that order, with no
+    row written and nothing sent.  Otherwise one ``pending``
+    ``plan_releases`` row per group is written (the caller's username
+    as actor, the group's exact lines), ``create_draft_purchase_orders``
+    is called once with every group — the drafts are created on hold,
+    committing the spend still requires releasing the hold under
+    Acumatica's own approval process — and each row is updated to
+    the group's outcome (``created``, ``exists`` or ``error``) with
+    its order number, codes and error, returning the plan with each
+    group's outcome.  An
     Acumatica auth or transport failure that aborts the batch is 502
     and marks the release's rows ``aborted``, so the audit always shows
     every release attempt.  An ``exists`` outcome is refused — 409, the

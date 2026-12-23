@@ -357,6 +357,9 @@ def test_issue1831_freeform(monkeypatch, client) -> None:
         def list_snapshots_for_origins(self, origins):
             return {}
 
+        def orders_by_origin(self, month):
+            return {}
+
     monkeypatch.setattr(
         AcumaticaClient, "create_draft_purchase_orders", fake_confirm_write
     )

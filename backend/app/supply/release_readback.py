@@ -12,10 +12,15 @@ ascending order, merging the answers.  For every number the ERP
 returns, each row with that number gets the answer's ``status`` in
 ``erp_status``, the answer's ``lines`` — exactly as returned — in
 ``erp_lines``, and now in ``erp_checked_at``; a number the ERP does
-not return leaves its rows unchanged.
+not return gets ``MISSING_ERP_STATUS`` in ``erp_status`` and now
+in ``erp_checked_at``, keeping its last-read ``erp_lines``; the
+rows of a ``Completed``, ``Closed`` or ``Canceled`` order stay as
+they are.  A row stored ``Missing`` is read again, so an order
+that is back in the ERP gets its status again.
 
 Returns ``{"checked", "updated"}`` — the order numbers sent to the
-ERP and the rows whose readback was stored.  With no row to read it
+ERP and the rows whose readback was stored, missing ones included.
+With no row to read it
 returns ``{"checked": 0, "updated": 0}`` and makes no call.  When
 Acumatica is not configured it returns ``{"checked": 0, "updated": 0,
 "skipped": "not configured"}`` without raising and without touching a
@@ -31,7 +36,8 @@ and writes nothing: it sums the ``order_qty`` of the ``erp_lines``
 whose ``item_code`` is the released line's and whose ``cancelled`` is
 not true, and answers whether that sum is within the module's
 tolerance of the line's ``quantity`` while ``erp_status`` is not
-``Canceled`` — the one-line judgement of ``release_unchanged``, which
+``Canceled`` or ``Missing`` — the one-line judgement of
+``release_unchanged``, which
 compares the whole order.  A null ``erp_lines`` is no lines, an item
 with no such ERP line answers False, and unusable data — an
 ``erp_lines`` that is not a list, a ``quantity`` that is not a
@@ -39,6 +45,8 @@ number — answers False, never an error.
 """
 
 from decimal import Decimal, InvalidOperation
+
+from app.repositories.plan_releases_postgres_repository import MISSING_ERP_STATUS
 
 # The order numbers one readback call may send to Acumatica: the
 # client's per-call limit for a PO read.
@@ -62,10 +70,13 @@ def refresh_plan_release_readbacks() -> dict:
     returns, each row with that number gets the answer's ``status`` in
     ``erp_status``, the answer's ``lines`` — exactly as returned — in
     ``erp_lines``, and now in ``erp_checked_at``; a number the ERP
-    does not return leaves its rows unchanged.
+    does not return gets ``MISSING_ERP_STATUS`` and now, keeping
+    its last-read ``erp_lines``; a ``Completed``, ``Closed`` or
+    ``Canceled`` row stays as it is.
 
     Returns ``{"checked", "updated"}`` — the order numbers sent to the
-    ERP and the rows whose readback was stored.  With no row to read
+    ERP and the rows whose readback was stored, missing ones
+    included.  With no row to read
     it returns ``{"checked": 0, "updated": 0}`` and makes no call.
     When Acumatica is not configured it returns ``{"checked": 0,
     "updated": 0, "skipped": "not configured"}`` without raising and
@@ -92,7 +103,7 @@ def refresh_plan_release_readbacks() -> dict:
     for start in range(0, len(order_nbrs), _MAX_READBACK_PER_CALL):
         chunk = order_nbrs[start : start + _MAX_READBACK_PER_CALL]
         found.update(client.read_purchase_orders(chunk))
-    updated = repo.mark_erp_readbacks(found)
+    updated = repo.mark_erp_readbacks(found, requested=order_nbrs)
     return {"checked": len(order_nbrs), "updated": updated}
 
 
@@ -147,7 +158,8 @@ def release_unchanged(lines: object, erp_status: object, erp_lines: object) -> b
     ``item_code`` over the ``erp_lines`` whose ``cancelled`` is not
     true, so an item whose every ERP line is cancelled is not on the
     ERP side, and a null ``erp_lines`` is no lines.  Answers True
-    only when all three hold — ``erp_status`` is not ``Canceled``,
+    only when all three hold — ``erp_status`` is not ``Canceled``
+    or ``Missing``,
     both sides hold the same item codes, and each item's two sums
     differ by no more than 0.0001 — and False otherwise.
     ``received_qty``, ``completed``, ``promised``, the warehouse, and
@@ -156,7 +168,7 @@ def release_unchanged(lines: object, erp_status: object, erp_lines: object) -> b
     numeric quantity is unusable: the readback cannot be verified, so
     the answer is False, never an error.
     """
-    if erp_status == "Canceled":
+    if erp_status in ("Canceled", MISSING_ERP_STATUS):
         return False
     if erp_lines is not None and not isinstance(erp_lines, list):
         return False
@@ -193,7 +205,8 @@ def line_unchanged(
     the ``erp_lines`` whose ``item_code`` is ``item_code`` and whose
     ``cancelled`` is not true — a null ``erp_lines`` is no lines, and
     an item with no such ERP line answers False — and the answer is
-    True only when ``erp_status`` is not ``Canceled`` and the sum
+    True only when ``erp_status`` is not ``Canceled`` or
+    ``Missing`` and the sum
     differs from ``quantity`` by no more than the module's tolerance
     of 0.0001: the one-line judgement of ``release_unchanged``, which
     compares the whole order.  Unusable data answers False, never an
@@ -201,7 +214,7 @@ def line_unchanged(
     is not a number, and an ERP line of the item without a numeric
     ``order_qty`` all make the readback unverifiable.
     """
-    if erp_status == "Canceled":
+    if erp_status in ("Canceled", MISSING_ERP_STATUS):
         return False
     released = _quantity(quantity)
     if released is None:

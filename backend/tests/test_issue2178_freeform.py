@@ -20,10 +20,13 @@ read back yet.
   * Acumatica answers two of the orders: their states are those of
     the answer, the four others are missing, and no field speaks of
     a stored state (no ``erp_error``, no ``checked_at`` anywhere);
-    the two rows hold the new status, lines and time, the four
-    others are unchanged;
+    the two rows hold the new status, lines and time; of the four
+    others, the partly received and never-read ones are stored
+    ``Missing`` with their lines as before and the time of the
+    read, and the completed and canceled ones are unchanged;
   * it fails again: the two orders stand as they were just read,
-    the rest as it was;
+    the stored ``Missing`` ones classify as ``missing``, and the
+    completed and canceled ones stand as they were;
   * identity, as a NON-ADMIN (role ``user``, the suite's ``client``):
     the read the user may make still answers while the admin-only
     audit route still refuses them 403, and a request with no token
@@ -484,8 +487,10 @@ def test_issue2178_freeform(monkeypatch, client):
             "partly_received": 1,
             "received": 1,
         }
-        # The two rows hold the new status, lines and time; the four
-        # others are unchanged.
+        # The two rows hold the new status, lines and time; of the
+        # four others, the partly received and never-read ones are
+        # stored Missing with their lines as before and the time of
+        # the read, and the completed and canceled ones are unchanged.
         after = _stored_rows()
         assert after[ORDER_HOLD]["erp_status"] == "Open"
         assert after[ORDER_HOLD]["erp_lines"] == [
@@ -503,7 +508,16 @@ def test_issue2178_freeform(monkeypatch, client):
                 stamp = stamp.replace(tzinfo=UTC)
             assert before_live <= stamp
             assert stamp != readbacks[nbr][2]
-        for nbr in (ORDER_PART, ORDER_DONE, ORDER_CANC, ORDER_NEW):
+        for nbr in (ORDER_PART, ORDER_NEW):
+            assert after[nbr]["erp_status"] == "Missing"
+            assert after[nbr]["erp_lines"] == readbacks[nbr][1]
+            stamp = after[nbr]["erp_checked_at"]
+            assert stamp is not None
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=UTC)
+            assert before_live <= stamp
+            assert stamp != readbacks[nbr][2]
+        for nbr in (ORDER_DONE, ORDER_CANC):
             assert (
                 after[nbr]["erp_status"],
                 after[nbr]["erp_lines"],
@@ -536,16 +550,19 @@ def test_issue2178_freeform(monkeypatch, client):
         assert late["lines"] == [
             _resp_line(ITEM_D, 100.0, 100.0, True, False, "2026-11-01"),
         ]
-        # The rest stands as it was.
-        assert by_nbr[ORDER_PART]["state"] == "partially_received"
+        # The stored Missing ones classify as missing; the
+        # completed and canceled ones stand as they were.
+        assert by_nbr[ORDER_PART]["state"] == "missing"
+        assert by_nbr[ORDER_PART]["status"] is None
+        assert by_nbr[ORDER_PART]["lines"] == []
         assert by_nbr[ORDER_DONE]["state"] == "received"
         assert by_nbr[ORDER_CANC]["state"] == "cancelled"
-        assert by_nbr[ORDER_NEW]["state"] == "awaiting_approval"
+        assert by_nbr[ORDER_NEW]["state"] == "missing"
         assert by_nbr[ORDER_NEW]["status"] is None
         assert payload["counts"] == {
-            "awaiting_approval": 1,
+            "awaiting_approval": 0,
             "late": 0,
-            "partly_received": 2,
+            "partly_received": 1,
             "received": 2,
         }
         # The newest read-back is the one the live read just stored.

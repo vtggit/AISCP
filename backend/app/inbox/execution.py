@@ -33,6 +33,9 @@ from app.feed.acumatica_client import AcumaticaError
 from app.feed.odoo_client import OdooError
 from app.inbox.rows import TITLES, ExceptionProposal, ExceptionRow, as_date, aware_utc
 from app.recommend.waiting_orders import _WAITING_ERP_STATUSES, _order_units
+from app.repositories.transfer_releases_postgres_repository import (
+    TRANSFER_RELEASED_ERP_STATUSES,
+)
 from app.writeback.reasons import failure_reason
 
 _MIN_DATE = date.min
@@ -409,12 +412,6 @@ def release_awaiting_rows(
     return rows
 
 
-# The ERP statuses that stop an in-flight transfer release row
-# counting: once the ERP reads the order in one of these the
-# on-hand sync shows the moved stock, so the row stops awaiting.
-TRANSFER_RELEASED_ERP_STATUSES = ("Released", "Completed", "Canceled")
-
-
 def transfer_awaiting_rows(
     in_flight_rows: list[dict],
     days: float,
@@ -429,7 +426,7 @@ def transfer_awaiting_rows(
     call (every ``transfer_releases`` row whose outcome is
     "created" or "exists" and whose ``reference_nbr`` is non-null).
     A row is flagged when its ``erp_status`` is null or none of
-    "Released", "Completed" and "Canceled" (the very rule
+    "Released", "Completed", "Canceled" or "Missing" (the very rule
     ``app.recommend.reorder`` applies to the same read) and its
     ``updated_at`` is at least ``days`` days before ``now``
     (inclusive of the exact cutoff, as the failure window and the

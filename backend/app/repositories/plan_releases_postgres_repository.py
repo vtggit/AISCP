@@ -14,6 +14,7 @@ confirm that cannot take the lock is refused 409 by the route.
 """
 
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from decimal import Decimal
 
@@ -21,6 +22,14 @@ from app.db.connection import get_connection, get_cursor
 
 # The fixed advisory-lock key the release confirm serializes on.
 RELEASE_LOCK_KEY = 538
+
+# The erp_status stored when a successful read leaves out an order
+# number that was asked for: the order is no longer in Acumatica.
+# A row carrying it keeps its last-read ``erp_lines`` and is still
+# asked for on the next read, so an order that returns gets its
+# status again; it is not in flight, unlike a status the ERP
+# returned.
+MISSING_ERP_STATUS = "Missing"
 
 # The outcomes whose rows tie a stored line snapshot to a PO that
 # exists in Acumatica under the row's origin: created (the write
@@ -218,10 +227,12 @@ class PlanReleasePostgresRepository:
 
         Every stored row whose outcome is ``created`` or ``exists``,
         whose ``order_nbr`` is non-null, and whose ``erp_status`` is
-        null or neither ``Completed``, ``Closed`` nor ``Canceled`` —
-        the rows whose order may have moved on in Acumatica since it
-        was last read (a completed, closed or canceled order needs no
-        more reads).  Distinct, in ascending order-number order.
+        null or neither ``Completed``, ``Closed`` nor ``Canceled``
+        — the rows whose order may have moved on in Acumatica since
+        it was last read (a completed, closed or canceled order
+        needs no more reads).  A row stored ``Missing`` is named
+        again, so an order that is back in the ERP gets its status
+        again.  Distinct, in ascending order-number order.
         """
         with get_cursor() as cur:
             cur.execute(
@@ -234,7 +245,9 @@ class PlanReleasePostgresRepository:
             )
             return [row["order_nbr"] for row in cur.fetchall()]
 
-    def mark_erp_readbacks(self, found: dict[str, dict]) -> int:
+    def mark_erp_readbacks(
+        self, found: dict[str, dict], requested: Iterable[str] | None = None
+    ) -> int:
         """Store the read-back purchase-order records; rows updated.
 
         For every order number in ``found`` (an empty mapping updates
@@ -245,25 +258,49 @@ class PlanReleasePostgresRepository:
         order numbers are walked in ascending order, so two calls at
         once take the same rows' locks in the same order: the second
         waits for the first to commit, and the two never deadlock.
+
+        When ``requested`` is given — the order numbers the read
+        asked for — every requested number the answer leaves out
+        gets ``MISSING_ERP_STATUS`` and ``erp_checked_at`` now on
+        every row carrying it, keeping its last-read ``erp_lines``;
+        a row already ``Completed``, ``Closed`` or ``Canceled``
+        stays as it is, and a number outside ``requested`` is never
+        marked.  The missing numbers are stored in the same
+        transaction, and in the same ascending walk, as the found
+        ones.  Without ``requested`` no number is marked.
         """
-        if not found:
+        missing = sorted(set(requested) - set(found)) if requested is not None else []
+        if not found and not missing:
             return 0
         conn = get_connection()
         try:
             updated = 0
             with conn.cursor() as cur:
-                for order_nbr in sorted(found):
-                    record = found[order_nbr]
-                    cur.execute(
-                        "UPDATE plan_releases SET erp_status = %s, "
-                        "erp_lines = %s::jsonb, erp_checked_at = now() "
-                        "WHERE order_nbr = %s",
-                        (
-                            record["status"],
-                            json.dumps(record["lines"]),
-                            order_nbr,
-                        ),
-                    )
+                # One walk over the found and the missing numbers
+                # together, in ascending order, so two calls at once take
+                # the rows' locks in the same order.
+                for order_nbr in sorted(set(found) | set(missing)):
+                    if order_nbr in found:
+                        record = found[order_nbr]
+                        cur.execute(
+                            "UPDATE plan_releases SET erp_status = %s, "
+                            "erp_lines = %s::jsonb, erp_checked_at = now() "
+                            "WHERE order_nbr = %s",
+                            (
+                                record["status"],
+                                json.dumps(record["lines"]),
+                                order_nbr,
+                            ),
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE plan_releases SET erp_status = %s, "
+                            "erp_checked_at = now() WHERE order_nbr = %s "
+                            "AND (erp_status IS NULL "
+                            "OR erp_status NOT IN "
+                            "('Completed', 'Closed', 'Canceled'))",
+                            (MISSING_ERP_STATUS, order_nbr),
+                        )
                     updated += cur.rowcount
             conn.commit()
             return updated

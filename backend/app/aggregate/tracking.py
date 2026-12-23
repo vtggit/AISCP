@@ -78,7 +78,10 @@ and ``counts`` the fixed set of keys ``awaiting_approval``, ``late``,
 ``partly_received`` and ``received`` with an integer each. With no
 released order there is no Acumatica call.  When the read succeeds,
 what Acumatica answered is stored as the read-back stores it — every
-answered order's status and lines, exactly as returned — through
+answered order's status and lines, exactly as returned, and a
+requested order the answer leaves out as ``Missing`` keeping its
+last-read lines, a ``Completed``, ``Closed`` or ``Canceled`` row
+staying as it is — through
 ``PlanReleasePostgresRepository.mark_erp_readbacks``.  When the
 client fails — a configuration error, an auth or transport error,
 or a ``ValueError`` — nothing of the failed read is used and
@@ -87,7 +90,8 @@ row holds — read back before, from the stored status and lines, on
 hold when the status is "On Hold" and promised on the earliest date
 of the lines that are not cancelled; not read back yet, as it was
 sent, on hold, without a status, with the released lines, nothing
-received and no promised date; either way the order's date is the
+received and no promised date; stored ``Missing``, as ``missing``;
+either way the order's date is the
 day of its release — and the answer gains ``erp_error``, the reason
 ("Acumatica configuration is incomplete" for a configuration error,
 the client's own message otherwise) and ``checked_at``, the time of
@@ -111,6 +115,7 @@ from app.repositories.inventory_items_postgres_repository import (
     InventoryItemPostgresRepository,
 )
 from app.repositories.plan_releases_postgres_repository import (
+    MISSING_ERP_STATUS,
     PlanReleasePostgresRepository,
 )
 from app.repositories.suppliers_postgres_repository import (
@@ -653,7 +658,8 @@ def _stored_state_answer(
     """The answer from the stored state after a failed read.
 
     Every released order is classified by the rules of today from
-    what its release row holds — ``_stored_erp_record`` — with its
+    what its release row holds — ``_stored_erp_record``, except a
+    row stored ``Missing``, which classifies as ``missing`` — with its
     own ``checked_at``, null when it was never read back; the answer
     gains ``erp_error``, the reason, and ``checked_at``, the time of
     the newest read-back over all released orders, null when no
@@ -665,9 +671,14 @@ def _stored_state_answer(
         stamp = _checked_at_datetime(row.get("erp_checked_at"))
         if stamp is not None and (newest is None or stamp > newest):
             newest = stamp
+        erp = (
+            None
+            if row.get("erp_status") == MISSING_ERP_STATUS
+            else _stored_erp_record(row)
+        )
         order = _classify_order(
             row,
-            _stored_erp_record(row),
+            erp,
             as_of_date,
             supplier_names_by_vendor,
             item_descriptions_by_code,
@@ -709,14 +720,16 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     never raises: nothing of the failed read is used or stored, and
     the answer comes from what the release rows hold — every order
     classified from its stored readback when there is one, from the
-    order as it was sent when there is not, the order's date the day
+    order as it was sent when there is not, as ``missing`` when it
+    is stored ``Missing``, the order's date the day
     of its release either way — with ``erp_error`` the reason
     ("Acumatica configuration is incomplete" for a configuration
     error, the client's own message otherwise) and ``checked_at``
     the time of the newest read-back, null when no order was ever
     read back, every order carrying its own, null when it was never
     read back.  A live answer is stored as the read-back stores it
-    (every answered order's status and lines, exactly as returned)
+    (every answered order's status and lines, exactly as returned,
+    and ``Missing`` for a requested order the answer leaves out)
     and carries none of these fields.
     """
     as_of_date = today if today is not None else date.today()
@@ -764,7 +777,9 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     except (AcumaticaError, ValueError) as exc:
         reason = str(exc)
     else:
-        PlanReleasePostgresRepository().mark_erp_readbacks(found)
+        PlanReleasePostgresRepository().mark_erp_readbacks(
+            found, requested=list(latest)
+        )
         orders = [
             _classify_order(
                 row,

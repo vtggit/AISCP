@@ -36,9 +36,10 @@ wants to see the value of the decisions taken.
 - **Main area header**: the page title, a one-line subtitle, and on the right the as-of date and
   service level.
 - Below the header, each page fills the remaining height. Only designated panes scroll.
-- At widths of 900 px and below, the sidebar becomes a top bar, with the group labels hidden and
-  the buttons wrapping, and the list and detail panes stack. That is the only time the page
-  scrolls.
+- At widths below 1280 px (half a screen), the sidebar becomes a top bar, with the group labels
+  hidden and the buttons wrapping. A list may leave out a column that its detail pane shows.
+- At widths of 900 px and below, the list and detail panes stack too. That is the only time the
+  page scrolls.
 - **Narrow screens (900 px and below)**: every multi-column grid becomes one column, including
   the Overview's value tiles and list cards and any figure tiles. Nothing may clip a figure,
   overflow its box, or scroll the page sideways. Each screen's proof checks this at 390×844.

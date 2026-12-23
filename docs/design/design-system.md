@@ -80,8 +80,11 @@ The token file is `app/css/tokens.css`, and screens use its variables, never raw
 
 ## Narrow screens
 
-At 900 px and below, the sidebar becomes a top bar, split panes stack, and every multi-column
-grid becomes one column. That is the only time the page may scroll, and then only vertically.
+Below 1280 px (half a screen), the sidebar becomes a top bar, so lists, panes and tables get its
+width.
+
+At 900 px and below, split panes stack too, and every multi-column grid becomes one column. That
+is the only time the page may scroll, and then only vertically.
 Nothing may clip, overflow its box or scroll the page sideways.
 
 ## Accessibility

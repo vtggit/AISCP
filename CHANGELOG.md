@@ -458,6 +458,8 @@ code is the authority for details.
   (#1056).
 - A Request column on the Expedite screen opens a draft of the expedite request for a line, with
   copy and close controls, and sends nothing (#1307).
+- The Suppliers screen now shows beneath each On time figure how many receipts were left out of it and
+  why — promised on or before the order day, or with no usable promised date (#2383).
 
 **Second sources**
 - For each sole-source item (`GET /api/second-sources`): the other suppliers with terms for

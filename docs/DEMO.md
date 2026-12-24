@@ -66,7 +66,7 @@ At the bottom of the Order plan, **Show transfer suggestions**. Where one site h
 
 ### Suppliers: who delivers
 
-On-time rate, lateness and lead time per supplier. **Supplier terms** shows the minimums, lot sizes and lead times behind the order plan's adjustments.
+On-time rate, lateness and lead time per supplier. When receipts are left out of an On-time figure, a note beneath it says how many were left out and why: promised on or before the order day, or with no usable promised date. **Supplier terms** shows the minimums, lot sizes and lead times behind the order plan's adjustments.
 
 **Supplier risk** rates each supplier High, Medium or Low, with the reasons. A supplier is a risk when it delivers late (its on-time rate is below a setting, 85% by default) or its lead times vary widely (their variation is at or above a setting, 0.6 by default, judged on at least 3 receipts). That makes it Medium, and High when it is also the only supplier of some item, because then nothing covers for it. Being the only supplier alone does not raise the rating. The **Order plan** and **Expedite** mark each High or Medium supplier with a badge, so the risk shows where the order is placed and where it is chased. **Show items** on a risk row lists the items that supplier alone supplies. On the demo data, 8 of 17 suppliers are High.
 

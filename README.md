@@ -520,6 +520,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`app/js/suppliers.js`, `app/js/suppliers-minimums.js`).
 - The Suppliers screen shows all five sections in one scrolling column, with the window select
   pinned at the top and the performance table scrolling inside its region.
+- On the Suppliers screen, when an On time figure leaves receipts out, a note beneath it says how
+  many were left out and why — promised on or before the order day, or with no usable promised date
+  as the residual after that count — with no note when every receipt counts, the figure reads "No
+  promised dates", or the counts do not add up, leaving the figure and its column width unchanged
+  (`app/js/suppliers.js`).
 
 ### Several ERPs
 

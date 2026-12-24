@@ -7,6 +7,7 @@
 // Shared.loadErrorText, Shared.emptyStateHtml,
 // Shared.utcDate, Shared.utcDateTime,
 // Shared.erpLabel, Shared.erpSourceIndex,
+// Shared.methodLabel,
 // Shared.askedItemSite, Shared.askedNoteHtml and Shared.showRow and
 // Shared.placeKeeper and Shared.forgetPlaces.
 //
@@ -115,6 +116,15 @@
 // otherwise the code itself — the reading the ERP tags and the ERP
 // filters share, so the two known spellings live in exactly one
 // place.
+//
+// Shared.methodLabel is the plain-word name of a forecast method
+// code, matched case-insensitively: mean, ses, damped_trend,
+// seasonal and sba. A code with no plain-word name answers itself,
+// so a method that the screens do not know yet can still be read;
+// the caller escapes it. A missing or empty value and one that is
+// not a string answer an em dash. The lookup table is
+// null-prototype, so an inherited name such as "toString" or
+// "constructor" is never mistaken for a known method.
 //
 // Shared.erpSourceIndex indexes the answer of GET /api/erp-sources
 // for the views that tag their rows by source: it answers
@@ -411,6 +421,20 @@
       return 'Odoo';
     }
     return code;
+  };
+
+  global.Shared.methodLabel = function (value) {
+    if (typeof value !== 'string' || value.trim() === '') {
+      return '\u2014';
+    }
+    var labels = Object.create(null);
+    labels.mean = 'Average';
+    labels.ses = 'Simple smoothing';
+    labels.damped_trend = 'Damped trend';
+    labels.seasonal = 'Seasonal';
+    labels.sba = 'Irregular demand';
+    var label = labels[value.trim().toLowerCase()];
+    return label === undefined ? value : label;
   };
 
   global.Shared.erpSourceIndex = function (payload) {

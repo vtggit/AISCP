@@ -220,6 +220,15 @@
   color: var(--color-ink-2);
 }
 
+/* The method's words take a second line instead of being cut: each
+   of them fits the column's minimum, so only whole words break. */
+.d-method {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .d-total,
 .d-bt-error,
 .d-realised {

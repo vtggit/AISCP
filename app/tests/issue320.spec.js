@@ -467,7 +467,7 @@ test('issue320 freeform', async ({ page }) => {
   expect(await rowB.locator('.d-item').textContent()).toBe('B');
   expect(await rowB.locator('.d-site').textContent()).toBe('S1');
   expect(await rowB.locator('.d-class').textContent()).toBe('Erratic');
-  expect(await rowB.locator('.d-method').textContent()).toBe('damped_trend');
+  expect(await rowB.locator('.d-method').textContent()).toBe('Damped trend');
   expect(await rowB.locator('.d-total').textContent()).toBe('18,720');
   expect(await rowB.locator('.d-bt-error').textContent()).toBe('50%');
 
@@ -567,11 +567,13 @@ test('issue320 freeform', async ({ page }) => {
       els.map((el) => [el.querySelector('dt').textContent, el.querySelector('dd').textContent]),
     );
   expect(factRows).toEqual([
-    ['Method', 'ses'],
+    ['Method', 'Simple smoothing'],
     ['Parameters', 'alpha = 0.3'],
     ['History buckets used', '18'],
   ]);
-  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(A_ARITHMETIC);
+  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(
+    A_ARITHMETIC.replace('ses:', 'Simple smoothing:'),
+  );
 
   // --- the chart: history first, one bar per bucket ---------------------
   const chart = page.locator('[data-testid="demand-chart"]');

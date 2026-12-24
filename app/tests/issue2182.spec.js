@@ -500,11 +500,11 @@ test('issue2182 freeform', async ({ page }) => {
 
     const report = await page.evaluate(wideProbe, {
       method: viewport.method,
-      chosenMethod: ROWS[0].method,
+      chosenMethod: 'Simple smoothing',
       periods: [PERIODS[0], PERIODS[1], PERIODS[0], PERIODS[1]],
     });
     expect(report.problems).toEqual([]);
-    expect(report.detailMethod).toBe(ROWS[0].method);
+    expect(report.detailMethod).toBe('Simple smoothing');
 
     // The override form, open under the first period row ...
     if ((await page.locator('[data-testid="override-form"]').count()) === 0) {

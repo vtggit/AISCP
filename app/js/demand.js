@@ -120,7 +120,8 @@
 //     again and keeps its scroll position.
 //     "How this forecast was made" — the method, its parameters, the
 //     number of history buckets used and the arithmetic string
-//     ([data-testid="demand-arithmetic"]); and "Backtest" — the
+//     ([data-testid="demand-arithmetic"]), which starts with the
+//     method's words, not its code; and "Backtest" — the
 //     method's mean absolute error beside the baseline's, the error
 //     and the bias as percentages. When the backtest is null the
 //     section reads "Not enough history to backtest. Fewer than 12
@@ -304,6 +305,8 @@
   /* ------------------------------ helpers ------------------------------ */
 
   var esc = window.Shared.esc;
+
+  var methodLabel = window.Shared.methodLabel;
 
   var isNumber = window.Shared.isFiniteNumber;
 
@@ -509,6 +512,17 @@
       typeof bucket.bucket_start === 'string' &&
       typeof bucket.bucket_end === 'string'
     );
+  }
+
+  // The server starts the arithmetic with the method's code ("ses:
+  // level starts at ..."); on the screen it starts with the words that
+  // name the method everywhere else.
+  function arithmeticText(detail) {
+    var text = String(detail.arithmetic || '');
+    var code = detail.method + ':';
+    return text.indexOf(code) === 0
+      ? methodLabel(detail.method) + text.slice(code.length - 1)
+      : text;
   }
 
   // "alpha = 0.3, beta = 0.1" from the method's params; an em dash when
@@ -957,7 +971,7 @@
         '</span>' +
         '<span class="d-site">' + esc(row.site_code) + '</span>' +
         '<span class="d-class">' + esc(classLabel(row.demand_class)) + '</span>' +
-        '<span class="d-method">' + esc(row.method) + '</span>' +
+        '<span class="d-method">' + esc(methodLabel(row.method)) + '</span>' +
         '<span class="d-total">' + esc(quantityText(row.total_forecast)) + '</span>' +
         '<span class="d-bt-error">' + esc(wape) + '</span>' +
         '<span class="d-realised">' + esc(realised) + '</span>' +
@@ -1271,11 +1285,11 @@
         '<section class="d-section" aria-label="How this forecast was made">' +
           '<h3>How this forecast was made</h3>' +
           '<dl class="d-facts">' +
-            '<div class="d-fact"><dt>Method</dt><dd>' + esc(detail.method) + '</dd></div>' +
+            '<div class="d-fact"><dt>Method</dt><dd>' + esc(methodLabel(detail.method)) + '</dd></div>' +
             '<div class="d-fact"><dt>Parameters</dt><dd>' + paramsText(detail.params) + '</dd></div>' +
             '<div class="d-fact"><dt>History buckets used</dt><dd>' + esc(units(detail.history_buckets)) + '</dd></div>' +
           '</dl>' +
-          '<pre class="d-arithmetic" data-testid="demand-arithmetic">' + esc(detail.arithmetic || '') + '</pre>' +
+          '<pre class="d-arithmetic" data-testid="demand-arithmetic">' + esc(arithmeticText(detail)) + '</pre>' +
         '</section>' +
         renderBacktest(detail.backtest) +
         realisedDetailHtml(detail.item_code, detail.site_code) +

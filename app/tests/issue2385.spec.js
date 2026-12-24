@@ -179,7 +179,10 @@ async function mockApi(page) {
 }
 
 // A heading's and a row cell's computed text-align, found by the
-// heading's text in the table identified by its data-testid.
+// heading's text in the table identified by its data-testid; the
+// heading's font beside that of the table's first heading, a word;
+// and where the texts of the heading and the cell end and the text
+// of the cell after them starts.
 async function columnAlignment(page, tableTestId, header, rowIndex) {
   return page.evaluate(
     ([testId, heading, row]) => {
@@ -200,10 +203,21 @@ async function columnAlignment(page, tableTestId, header, rowIndex) {
       if (!cell) {
         return null;
       }
+      const textBox = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      };
+      const next = rows[row].children[index + 1];
       return {
         header: getComputedStyle(headers[index]).textAlign,
         cell: getComputedStyle(cell).textAlign,
         cellText: cell.textContent.trim(),
+        headerFont: getComputedStyle(headers[index]).fontFamily,
+        wordFont: getComputedStyle(headers[0]).fontFamily,
+        headerEnd: textBox(headers[index]).right,
+        cellEnd: textBox(cell).right,
+        nextStart: next ? textBox(next).left : null,
       };
     },
     [tableTestId, header, rowIndex || 0],
@@ -215,6 +229,12 @@ async function expectAlignment(page, tableTestId, header, expected, rowIndex) {
   expect(result, 'column ' + header + ' in ' + tableTestId).not.toBeNull();
   expect(result.header, header + ' heading').toBe(expected);
   expect(result.cell, header + ' cell').toBe(expected);
+  // Every heading keeps the headings' font, also over figures.
+  expect(result.headerFont, header + ' heading font').toBe(result.wordFont);
+  // At the right the heading ends where its figures end.
+  if (expected === 'right') {
+    expect(Math.abs(result.headerEnd - result.cellEnd), header + ' right edges').toBeLessThanOrEqual(1);
+  }
   return result;
 }
 
@@ -232,6 +252,8 @@ test('issue2385 freeform', async ({ page }) => {
   // are words, dates or the Delay duration.
   const value = await expectAlignment(page, 'releases-table', 'Value', 'right');
   expect(value.cellText).toBe('$66,931');
+  // The amount keeps its distance from the promised date beside it.
+  expect(value.nextStart - value.cellEnd).toBeGreaterThanOrEqual(16);
   for (const header of ['Order', 'State', 'Vendor', 'Warehouse', 'Released', 'Promised', 'Delay']) {
     const result = await expectAlignment(page, 'releases-table', header, 'left');
     if (header === 'Delay') {

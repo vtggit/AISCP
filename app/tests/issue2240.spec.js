@@ -664,7 +664,11 @@ test('issue2240 freeform', async ({ page }) => {
   await expect.poll(() => focusInfo(page)).toMatchObject({ testid: 'buffers-remove-confirm' });
 
   // After the removal, with the plan held back, nobody has the
-  // focus, and then the row that now stands in its place.
+  // focus, and then the row that now stands in its place. The
+  // screen stands down the page, and it stands there still once
+  // the plan has been read again.
+  const screenAtRemoval = await setScroll(page, '.bf-scroll', 150, null);
+  expect(screenAtRemoval.top, 'the screen stands down the page').toBeGreaterThan(0);
   ctrl.holdPlanNext = true;
   await page.keyboard.press('Enter');
   await expect.poll(() => ctrl.heldPlan.length).toBe(1);
@@ -680,6 +684,8 @@ test('issue2240 freeform', async ({ page }) => {
   await expect.poll(() => focusInfo(page)).toMatchObject({
     dataRowSelf: bufferRowName(PLAN_ROWS_0[1]),
   });
+  await expect.poll(() => scrollInfo(page, '.bf-scroll'), 'the screen stands where it stood')
+    .toEqual(screenAtRemoval);
 
   // "Designate" after a 404, and after its success the next candidate.
   ctrl.designateNextStatus = 404;
@@ -865,11 +871,21 @@ test('issue2240 freeform', async ({ page }) => {
   };
   expect(buffersBefore.scroll.top).toBeGreaterThan(0);
   expect(buffersBefore.table.left).toBeGreaterThan(0);
+  // The read that Refresh makes answers the second proposal's
+  // uncorrected figure as null, as the API does when there is none,
+  // with a new forecast figure.
+  PROPOSALS[1].uncorrected_daily = null;
+  PROPOSALS[1].forecast_daily = 8.4;
   await focusByTestid(page, 'buffers-refresh');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-testid="buffers-table"] tbody tr')).toHaveCount(13);
   await expect.poll(() => scrollInfo(page, '.bf-scroll')).toEqual(buffersBefore.scroll);
   await expect.poll(() => scrollInfo(page, '.bf-table-region')).toEqual(buffersBefore.table);
+  // A null uncorrected figure reads as a missing one.
+  await expect(page.locator('[data-testid="buffers-adjust-proposal"]').nth(1))
+    .toContainText('forecast 8.4/day against 5.0/day');
+  await expect(page.locator('[data-testid="buffers-adjust-proposal"]').nth(1))
+    .not.toContainText('corrected from');
 
   // ---------------- Viewer pass ----------------
   ctrl.holdRisk = false;

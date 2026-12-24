@@ -135,6 +135,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - An accepted decision is shown as applied once the ERP data reflects it, and a summary
   totals accepted, applied and outstanding decisions with their money
   (`backend/app/api/decision_summary.py`).
+- In the Work queue, an accepted excess row with `decision_applied` exactly `true` shows "Applied · " and
+  its action in the applied look in the list and Decision head, and its detail shows "The ERP no longer buys
+  this item for this site. The stock that is left keeps it on this list." below the Decision head; a new
+  decision resets `decision_applied` to false, while reorder points and stockout risks keep their own
+  applied rules and ignore `decision_applied` (`app/js/queue.js`, `app/css/queue.css`).
 - `GET /api/drift/decisions/acceptance` gives any authenticated user the acceptance view over every
   item-site's current decision: accepted and dismissed counts with their money at stake, snoozed count,
   accepted share by count and money, and raise/lower direction counts
@@ -200,6 +205,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
+- An address naming an item-site (`#/demand?item=…&site=…`) chooses its row in place of the
+  first when the list arrives, or at once when the list is already there, centres it in the list
+  and gives way to "All" when a chip hides it; when the list does not hold it, the line above
+  the list says so and the choice stays as it is (`app/js/demand.js`).
 - The Demand view's forecast list and forecast detail load errors show the failure's message,
   when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
 - The Demand view's realised accuracy load errors show the failure's message, when it carries
@@ -380,6 +389,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Buffers view keeps the scroll region's top and the table region's sideways scroll, and
   the focused control's name and a text field's caret, across redraws; a pressed filter chip
   moves the region back to its top, and sign-out forgets the place (`app/js/buffers.js`).
+- An address naming an item-site (`#/buffers?item=…&site=…`) marks its row with `is-asked`
+  and `aria-current="true"` and centres it in the scroll region once, giving way to "All" when
+  a chip hides it; when it is neither in the table nor among the unsized buffers, a note
+  stands between the toolbar and the table, and opening without one clears the mark and the
+  note (`app/js/buffers.js`).
 - When the Buffers main list fails to load, the failed list shows the failed read's message
   where there is one, with the plan's failure when the plan read failed and the zones'
   otherwise, and a Retry (`app/js/buffers.js`).
@@ -408,9 +422,12 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - A failed parameter push row carries the stored row's item and site codes, and its detail
   adds the requested reorder point and max when stored, followed by a fixed phrase for the
   failure — `writer_error` when no phrase fits — never the stored error.
-- When a row has an Open link, it opens the row's screen; for a Work queue view without an item
-  parameter, the link adds the row's percent-encoded item and site codes, when both are
-  non-empty, so the queue selects the row.
+- When a row has an Open link, it opens the row's screen; for a view that is exactly
+  `#/demand`, `#/buffers` or `#/expedite`, the link adds `?item=<code>&site=<code>` with
+  the row's percent-encoded item and site codes, when both are non-empty; for a Work queue
+  view without an item parameter, the link adds the row's percent-encoded item and site
+  codes, when both are non-empty, so the queue selects the row. Every other view keeps its
+  link as it is.
 - While the newest `GET /api/erp-sources` answer names two or more ERPs, rows whose item and
   site codes are both non-empty and whose item-site is listed with a source show the ERP's
   label on the row's CODE · SITE line, beside the codes while both fit and beneath them
@@ -467,6 +484,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The expedite screen's Promised cell shows an expected date beneath the promised date when the
   promise is the ERP default and the answer carries an expected date; the note is the date lateness
   is counted from (`app/js/expedite.js`).
+- An address naming an item-site (`#/expedite?item=…&site=…`) marks every line of it with
+  `is-asked` and `aria-current="true"`, centres its first line in the table region when the table
+  is drawn and gives way to "All" when a chip hides them; when the answer holds lines but none
+  of them, the line above the table says so (`app/js/expedite.js`).
 - A risk rating per supplier (High, Medium or Low) from late deliveries, variable lead times
   and sole sourcing, with the thresholds as settings
   (`backend/app/recommend/supplier_risk.py`).
@@ -670,7 +691,9 @@ views are:
   same list or row is still shown, and restores the focused control, when it can be found,
   without scrolling if it is still enabled. An empty list says why it is empty: no rows,
   no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
-  decisions yet.
+  decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
+  'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
+  for the site; deciding the row again starts it as not applied.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.

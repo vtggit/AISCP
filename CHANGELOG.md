@@ -114,6 +114,9 @@ code is the authority for details.
 - The Odoo client can now preview and create draft purchase orders for many site and supplier
   combinations in one batch, with one result per entry showing whether it was created, already existed,
   or failed. Nothing in the app calls the batch yet (#2199).
+- The Work queue now has a search box that narrows the list as you type to rows whose item, site or
+  description matches, alongside the filters already in force, and the up and down arrow keys step
+  through the list rows when one is focused (#2381).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica

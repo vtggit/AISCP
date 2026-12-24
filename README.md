@@ -103,14 +103,22 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
   screen (`app/js/queue.js`).
-- The Work queue's list shows an empty state when no row is visible, saying why it is empty, and links to
+- The Work queue's list shows an empty state when no row is visible, saying why it is empty, including
+  "No matching rows" when the search matches none of the rows the chip and ERP filter leave, and links to
   the Decision log when it says "Nothing to decide" (`app/js/queue.js`, `app/js/shared.js`).
+- The Work queue's search box, in the tab bar after the chips, narrows the list as typed to rows whose
+  item, site or item description contains the text (trimmed, case-insensitive) together with the chip and
+  ERP filter in force, with no request and without moving the selection or detail pane; its text persists
+  across tab switches and ERP filter changes and is cleared on sign-out. On a focused list row, Up and
+  Down step to the previous or next visible row as a click would and keep it in sight, while in the search
+  box, or with a modifier key, they keep their native behaviour (`app/js/queue.js`, `app/css/queue.css`).
 - Deciding a row in the Work queue keeps the keyboard with the decision: opening Dismiss focuses the reason
   field and Snooze focuses the chosen duration, scrolling the form into view; Cancel returns focus to the
   opening button, a blank dismissal returns focus to the reason field, and a stored decision moves focus to
   the decided row (or a refusal back to the sending button) when nothing else has focus and the Work queue
   is shown, with the caret kept on redraw for a control with an id. A linked row is centred in the list,
-  resetting an ERP filter that would hide it to All ERPs, and the Overview's applied-money note reads
+  clearing a search that hides it and resetting an ERP filter that would hide it to All ERPs, and the
+  Overview's applied-money note reads
   "Less than 1% of accepted money has reached the ERP" when a rounded 0% has money in the ERP and
   "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding.
   The progress bar's `aria-valuetext` gives the same share words (`app/js/queue.js`, `app/js/overview.js`).
@@ -708,7 +716,12 @@ views are:
   including a text field's caret, or a row, without scrolling.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
-  downloads, and the Odoo draft purchase order action. The rows show whole codes and
+  downloads, and the Odoo draft purchase order action. A search box narrows the list as typed
+  to rows whose item, site or description contains the text, together with the filters in
+  force, without re-reading the lists or changing the selection, and the search text persists
+  across tab and ERP filter changes; Up and Down on a focused row step to the previous or
+  next row and open it, keeping it in sight, and keep their native behaviour in the search
+  box. The rows show whole codes and
   figures, and the history names the decider. A queue whose lists are more than
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
@@ -718,10 +731,12 @@ views are:
   Dismiss or Snooze focuses the reason field or chosen duration and scrolls the form into
   view, Cancel returns focus to the opening button, a stored decision moves focus to the
   decided row and a refused one back to the sending button when nothing else has focus,
-  and a linked row is centred in the list, resetting the ERP filter to All ERPs when it
-  would hide it. An empty list says why it is empty: no rows,
-  no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
-  decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
+  and a linked row is centred in the list, clearing a search and
+  resetting the ERP filter to All ERPs when either would hide it. An empty list says why it is
+  empty: no rows,
+  no rows from the chosen ERP, no matching rows, nothing to decide
+  (with a link to the Decision log), or no decisions yet. An accepted excess decision with
+  `decision_applied` exactly `true` reads
   'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
   for the site; deciding the row again starts it as not applied.
   When a download ends, successfully or with a failure, focus returns to its starting button

@@ -21,7 +21,10 @@
 // back without it. On Expedite the supplier-risk answer lands
 // after the table is drawn and the marked line stays in the
 // middle; then scrolling and Refresh keep the position, on
-// Buffers too. A fresh load with the deep-link address opens the
+// Buffers too. The marked line has the accent-soft fill behind
+// its cells and the 3px accent bar at its left edge, and a pressed
+// chip on Expedite shows its lines from the top. A fresh load
+// with the deep-link address opens the
 // same way, and at 390x844 scrolling the list leaves the page
 // header where it was. The pass ends as a non-admin (role 'user')
 // after a full reload: the exceptions list still renders and the
@@ -530,6 +533,52 @@ test('issue2220 freeform', async ({ page }) => {
       return position;
     })
     .toEqual(expediteTarget);
+
+  // The marked line has the look of a chosen row: the accent-soft fill
+  // behind its cells and the 3px accent bar at its left edge.
+  await page.mouse.move(0, 0);
+  const markedLook = await page.evaluate(() => {
+    const row = document.querySelector(
+      '.view[data-view="expedite"].is-active tr.is-asked',
+    );
+    if (!row) {
+      return null;
+    }
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--color-accent-soft)';
+    probe.style.color = 'var(--color-accent)';
+    document.body.appendChild(probe);
+    const soft = getComputedStyle(probe).backgroundColor;
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const cells = row.querySelectorAll('td');
+    return {
+      ground: getComputedStyle(cells[1]).backgroundColor,
+      bar: getComputedStyle(cells[0]).boxShadow,
+      soft: soft,
+      accent: accent,
+    };
+  });
+  expect(markedLook).not.toBeNull();
+  expect(markedLook.ground).toBe(markedLook.soft);
+  expect(markedLook.bar).toContain(markedLook.accent);
+  expect(markedLook.bar).toContain('3px');
+
+  // A pressed chip shows its lines from the top.
+  await page.click('.ex-chip[data-state="late"]');
+  await expect
+    .poll(async () => {
+      const top = await page.evaluate(() => {
+        const region = document.querySelector(
+          '.view[data-view="expedite"].is-active .ex-table-region',
+        );
+        return region ? region.scrollTop : null;
+      });
+      return top;
+    })
+    .toBe(0);
+  await page.click('.ex-chip[data-state="all"]');
+  await expect(page.locator('[data-testid="expedite-row"]')).toHaveCount(55);
 
   await goTo('expedite', missingHref('expedite'));
   await expect(page.locator('[data-testid="asked-note"]')).toHaveText(

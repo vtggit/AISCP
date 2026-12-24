@@ -930,6 +930,9 @@ code is the authority for details.
 - Expedite and Buffers now keep their scroll position and keyboard focus when they redraw, starting at
   the top for a newly chosen chip or a new session, and a proposed adjustment factor now shows when its
   forecast was corrected from an earlier figure (#2240).
+- The Demand list and the Settings "Intermittent and lumpy items" table now head the column "Demand
+  pattern" instead of "Class", and the Demand filter chips are labelled "Demand pattern filter"
+  (#2295).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

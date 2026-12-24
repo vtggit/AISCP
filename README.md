@@ -210,7 +210,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
   the detail pane names the method of the chosen row; period dates stand in spans that never break
   (`app/css/demand.css`, `app/js/demand.js`).
-- Between 901 and 1040 px the Demand list hides the Class column, head and cells, which the detail
+- Between 901 and 1040 px the Demand list hides the Demand pattern column, head and cells, which
+  the detail
   pane names, so the list and detail stay side by side without sideways scrolling
   (`app/css/demand.css`).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the

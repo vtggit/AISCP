@@ -646,13 +646,12 @@ test('issue1494 freeform', async ({ page }) => {
     const work = document.querySelector('section.ov-work');
     const overrides = document.querySelector('section.ov-overrides');
     const supply = document.querySelector('.ov-supply');
-    const attention = document.querySelector('.ov-attention');
     return {
-      nextIsAttention: !!(work && work.nextElementSibling === attention),
+      nextIsNull: !!(work && work.nextElementSibling === null),
       prevIsOverrides: !!(work && work.previousElementSibling === overrides),
       overridesPrevIsSupply: !!(overrides && overrides.previousElementSibling === supply),
     };
-  })).toEqual({ nextIsAttention: true, prevIsOverrides: true, overridesPrevIsSupply: true });
+  })).toEqual({ nextIsNull: true, prevIsOverrides: true, overridesPrevIsSupply: true });
 
   // The list holds the eight rows, one per usable entry in the
   // answer's order: their keys, their steps and their counts.
@@ -738,7 +737,7 @@ test('issue1494 freeform', async ({ page }) => {
     return {
       overridesOnPage: !!overrides,
       attentionOnPage: !!attention,
-      nothingInItsPlace: !!(overrides && overrides.nextElementSibling === attention),
+      nothingInItsPlace: !!(overrides && overrides.nextElementSibling === null),
     };
   });
   expect(slot.overridesOnPage).toBe(true);
@@ -761,7 +760,7 @@ test('issue1494 freeform', async ({ page }) => {
     return {
       overridesOnPage: !!overrides,
       attentionOnPage: !!attention,
-      nothingInItsPlace: !!(overrides && overrides.nextElementSibling === attention),
+      nothingInItsPlace: !!(overrides && overrides.nextElementSibling === null),
     };
   });
   expect(slot.overridesOnPage).toBe(true);
@@ -784,8 +783,7 @@ test('issue1494 freeform', async ({ page }) => {
   ).toEqual(FIRST_COUNTS);
   await expect.poll(async () => page.evaluate(() => {
     const work = document.querySelector('section.ov-work');
-    const attention = document.querySelector('.ov-attention');
-    return !!(work && work.nextElementSibling === attention);
+    return !!(work && work.nextElementSibling === null);
   })).toBe(true);
   expect(pageErrors).toEqual([]);
 
@@ -865,8 +863,7 @@ test('issue1494 freeform', async ({ page }) => {
   ).toEqual(FIRST_COUNTS);
   await expect.poll(async () => page.evaluate(() => {
     const work = document.querySelector('section.ov-work');
-    const attention = document.querySelector('.ov-attention');
-    return !!(work && work.nextElementSibling === attention);
+    return !!(work && work.nextElementSibling === null);
   })).toBe(true);
   expect(pageErrors).toEqual([]);
 

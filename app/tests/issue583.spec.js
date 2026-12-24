@@ -454,12 +454,12 @@ test('issue583 freeform', async ({ page }) => {
     return {
       afterCards:
         lastCard.compareDocumentPosition(releases) & Node.DOCUMENT_POSITION_FOLLOWING,
-      beforeAttention:
-        releases.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING,
+      afterAttention:
+        attention.compareDocumentPosition(releases) & Node.DOCUMENT_POSITION_FOLLOWING,
     };
   });
   expect(order.afterCards).toBeTruthy();
-  expect(order.beforeAttention).toBeTruthy();
+  expect(order.afterAttention).toBeTruthy();
 
   // --- Case 3: an empty answer -----------------------------------------
   const getsBeforeEmpty = ctrl.releasesGets;

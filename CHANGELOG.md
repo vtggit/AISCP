@@ -915,6 +915,8 @@ code is the authority for details.
 - A disabled button now fades the same way in every variant, primary, secondary or plain, with a
   default cursor, and pointing at one no longer changes its colours; enabled buttons look and
   respond as before. Controls with a disabled style of their own keep it (#2286).
+- The Work queue detail pane now shows the figure tiles and the Decision block with its Accept, Dismiss
+  and Snooze buttons without scrolling, with the Why block below the Decision block (#2288).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

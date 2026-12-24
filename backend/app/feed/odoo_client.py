@@ -23,7 +23,14 @@ maps ``purchase.order.line`` rows with an open move onto the
 ``read_supplier_terms()`` maps ``product.supplierinfo`` rows onto the
 ``supplier_terms`` upsert shape, ``read_company_currencies()``
 answers the sorted distinct uppercase currency codes of
-``res.company``, and
+``res.company``, and ``read_released_orders()`` reads the released
+orders named by ``{origin, order_nbr}`` entries, one answer per entry
+in input order (``None`` when no such order stands) in the
+``AcumaticaClient.read_purchase_orders`` shape without the total, in
+at most seven ``search_read`` calls on ``purchase.order``,
+``purchase.order.line``, ``product.product``, ``stock.picking.type``
+and ``stock.warehouse`` (``authenticate`` and ``fields_get`` are not
+counted), and
 ``create_draft_purchase_order()`` creates one DRAFT ``purchase.order``
 for an item/site/supplier
 triple, idempotent on an origin tag — an order already carrying the
@@ -613,6 +620,51 @@ def _validate_batch_draft_po_orders(orders: object) -> list[dict[str, Any]]:
             }
         )
     return validated
+
+
+def _validate_released_orders(released: object) -> list[dict[str, Any]]:
+    """Validate a batch of released-order entries with no network.
+
+    ``released`` must be a list of ``{origin, order_nbr}`` dicts, each
+    origin and order number a non-empty string, and no origin may be
+    repeated by an earlier entry. Every fault raises ``ValueError``
+    naming ``released[<index>]``.
+    """
+    if not isinstance(released, list):
+        raise ValueError("released must be a list of {origin, order_nbr} dicts")
+    validated: list[dict[str, Any]] = []
+    seen_origins: dict[str, int] = {}
+    for index, entry in enumerate(released):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"released[{index}] must be a dict with origin and order_nbr"
+            )
+        origin = entry.get("origin")
+        if not isinstance(origin, str) or not origin:
+            raise ValueError(f"released[{index}].origin must be a non-empty string")
+        order_nbr = entry.get("order_nbr")
+        if not isinstance(order_nbr, str) or not order_nbr:
+            raise ValueError(f"released[{index}].order_nbr must be a non-empty string")
+        if origin in seen_origins:
+            raise ValueError(
+                f"released[{index}].origin is a duplicate of "
+                f"released[{seen_origins[origin]}].origin"
+            )
+        seen_origins[origin] = index
+        validated.append({"origin": origin, "order_nbr": order_nbr})
+    return validated
+
+
+def _released_origin_carries(record_origin: object, tag: str) -> bool:
+    """Whether an order's ``origin`` carries the tag exactly.
+
+    The tag is the whole ``origin`` or one of the parts it separates
+    on ``", "``. The comparison is case-sensitive and treats ``%``
+    and ``_`` in the tag as ordinary characters.
+    """
+    return isinstance(record_origin, str) and (
+        record_origin == tag or tag in record_origin.split(", ")
+    )
 
 
 def _usable_unit_factor(factors: dict, unit_id: int | None) -> float | None:
@@ -2689,6 +2741,448 @@ class OdooClient:
                 if code:
                     codes.add(code)
         return sorted(codes)
+
+    def read_released_orders(self, released) -> list[dict[str, Any] | None]:
+        """Read the released orders named by ``{origin, order_nbr}`` entries.
+
+        ``released`` is a list of dicts, each with a non-empty string
+        ``origin`` (the tag the order was created with) and a non-empty
+        string ``order_nbr`` (the number it was created with), with no
+        origin repeated. Every entry is validated before the first
+        request: a ``released`` that is not a list, an entry that is
+        not a dict, an origin or number that is not a non-empty
+        string, or an origin an earlier entry has already used raises
+        ``ValueError`` naming ``released[<index>]``. An empty list
+        returns ``[]`` with no request.
+
+        The answer has one item per entry, in input order: ``None``
+        when Odoo has no such order, else ``{order_nbr, status, hold,
+        date, promised_on, lines}``, with each line ``{item_code,
+        warehouse_code, order_qty, received_qty, completed,
+        cancelled, promised}`` — the shape ``AcumaticaClient``
+        returns for purchase orders, without the total. The method
+        only reads through :meth:`search_read`, never writes, and
+        never consults the ``ODOO_ALLOW_WRITES`` write switch; a read
+        that fails raises for the whole call.
+
+        Which order answers an entry is decided by number first: the
+        non-cancelled order with the entry's number, whatever its
+        ``origin`` says by now. When several non-cancelled orders
+        have that number, the one whose ``origin`` carries the tag
+        exactly — the whole origin, or one of the parts it separates
+        on ``", "``, case-sensitively, with ``%`` and ``_`` ordinary
+        characters — answers, and when none carries it none counts.
+        When the order by number is cancelled or gone, the lowest-id
+        non-cancelled order whose ``origin`` carries the tag answers,
+        alone or merged with other tags, and the answer's
+        ``order_nbr`` is that order's number; else the cancelled
+        order with the entry's number answers, and without one the
+        answer is ``None``.
+
+        At most seven reads are made, however many entries there are:
+        one ``purchase.order`` read by number, once more by origin
+        (the non-cancelled orders whose ``origin`` matches a needed tag
+        with ``ilike``, kept only when they carry it exactly) only when
+        an entry needs the origin fallback, one ``purchase.order.line``
+        read for the selected orders, one more ``purchase.order.line``
+        read for lines with a receipt to come — a confirmed order's
+        line with a ``move_ids`` move whose state is not ``done`` or
+        ``cancel`` and whose destination usage is not ``supplier``,
+        and whose ``product_qty`` exceeds its ``qty_received`` — and
+        one read each for the ``product.product``,
+        ``stock.picking.type`` and ``stock.warehouse`` records behind
+        those lines, each omitted entirely when no id is seen. The
+        seven-read bound counts only ``search_read`` calls on
+        ``purchase.order``, ``purchase.order.line``, ``product.product``,
+        ``stock.picking.type`` and ``stock.warehouse``;
+        ``authenticate`` and ``fields_get`` are not counted.
+
+        ``status`` is ``On Hold`` for ``draft`` and ``sent``,
+        ``Pending Approval`` for ``to approve``, ``Canceled`` for
+        ``cancel``, and for a confirmed order (``purchase``, and
+        ``done``) ``Open`` while one of its lines has a receipt to
+        come and ``Completed`` after that; any other state is given
+        as it is. ``hold`` is true with ``On Hold`` only. ``date``
+        is the day a confirmed order counts from — its
+        ``date_approve``, or its ``date_order`` when it has no
+        ``date_approve`` — and for any other order the day it was
+        created (``create_date``), as its ``date_order`` is a deadline
+        that may lie anywhere.
+        ``lines`` are the selected order's lines that have a product,
+        by ``sequence`` and ``id``; ``item_code`` is the product's
+        usable ``default_code``, or its name when it has none, and
+        ``warehouse_code`` is the code of the warehouse behind the
+        order's picking type. Archived products, operation types and
+        warehouses keep their codes, read with an ``active`` clause
+        admitting both values. ``order_qty`` is the line's
+        ``product_uom_qty`` and ``received_qty`` is its
+        ``qty_received`` times ``product_uom_qty`` over
+        ``product_qty``, both in the item's own unit; ``promised``
+        is the date part of the line's ``date_planned`` and
+        ``promised_on`` the earliest promised day of the lines that
+        are not cancelled. In a confirmed order, a line without a
+        receipt to come is ``completed`` when something came and
+        ``cancelled`` when nothing did, a service line is
+        ``completed``, and a line with nothing ordered is
+        ``cancelled`` in any order; when ``product_qty`` is 0 or
+        missing the line is kept with ``received_qty`` 0.0 and is
+        ``cancelled`` and not ``completed``. A confirmed order with
+        no product lines is ``Completed`` with an empty ``lines``
+        list and ``promised_on`` null.
+        """
+        entries = _validate_released_orders(released)
+        if not entries:
+            return []
+
+        def lowest_id(records: list[dict]) -> dict:
+            return min(
+                records,
+                key=lambda record: (
+                    _ref_id(record.get("id"))
+                    if _ref_id(record.get("id")) is not None
+                    else 1 << 62
+                ),
+            )
+
+        order_fields = [
+            "id",
+            "name",
+            "state",
+            "origin",
+            "date_order",
+            "date_approve",
+            "create_date",
+            "picking_type_id",
+        ]
+        distinct_nbrs = list(dict.fromkeys(entry["order_nbr"] for entry in entries))
+        first_orders = self.search_read(
+            "purchase.order",
+            [["name", "in", distinct_nbrs]],
+            order_fields,
+        )
+        by_name: dict[str, list[dict]] = {}
+        for record in first_orders:
+            name = record.get("name")
+            if isinstance(name, str):
+                by_name.setdefault(name, []).append(record)
+
+        selected: list[dict | None] = [None] * len(entries)
+        needs_fallback: list[bool] = [False] * len(entries)
+        for index, entry in enumerate(entries):
+            candidates = [
+                record
+                for record in by_name.get(entry["order_nbr"], [])
+                if record.get("state") != "cancel"
+            ]
+            if len(candidates) == 1:
+                selected[index] = candidates[0]
+            elif len(candidates) > 1:
+                matches = [
+                    record
+                    for record in candidates
+                    if _released_origin_carries(record.get("origin"), entry["origin"])
+                ]
+                if matches:
+                    selected[index] = lowest_id(matches)
+                else:
+                    needs_fallback[index] = True
+            else:
+                needs_fallback[index] = True
+
+        if any(needs_fallback):
+            # By origin: ``ilike`` finds each needed tag alone or among
+            # others, and what it finds counts only when it carries the
+            # tag exactly (below), as in the draft-order lookup.
+            lost_origins = list(
+                dict.fromkeys(
+                    entry["origin"]
+                    for index, entry in enumerate(entries)
+                    if needs_fallback[index]
+                )
+            )
+            fallback_orders = self.search_read(
+                "purchase.order",
+                [
+                    ["state", "!=", "cancel"],
+                    *(["|"] * (len(lost_origins) - 1)),
+                    *(["origin", "ilike", origin] for origin in lost_origins),
+                ],
+                order_fields,
+            )
+            fallback_by_origin: dict[str, dict] = {}
+            for index, entry in enumerate(entries):
+                if not needs_fallback[index] or entry["origin"] in fallback_by_origin:
+                    continue
+                matches = [
+                    record
+                    for record in fallback_orders
+                    if record.get("state") != "cancel"
+                    and _released_origin_carries(record.get("origin"), entry["origin"])
+                ]
+                if matches:
+                    fallback_by_origin[entry["origin"]] = lowest_id(matches)
+            for index, entry in enumerate(entries):
+                if needs_fallback[index] and entry["origin"] in fallback_by_origin:
+                    selected[index] = fallback_by_origin[entry["origin"]]
+
+        for index, entry in enumerate(entries):
+            if selected[index] is not None:
+                continue
+            cancelled = [
+                record
+                for record in by_name.get(entry["order_nbr"], [])
+                if record.get("state") == "cancel"
+            ]
+            if cancelled:
+                selected[index] = lowest_id(cancelled)
+
+        selected_records: list[dict] = []
+        seen_order_ids: set[int] = set()
+        for record in selected:
+            if record is None:
+                continue
+            record_id = _ref_id(record.get("id"))
+            if record_id is not None:
+                if record_id in seen_order_ids:
+                    continue
+                seen_order_ids.add(record_id)
+            selected_records.append(record)
+        order_ids = sorted(seen_order_ids)
+
+        lines_by_order: dict[int, list[dict]] = {}
+        open_line_ids: set[int] = set()
+        if order_ids:
+            all_lines = self.search_read(
+                "purchase.order.line",
+                [["order_id", "in", order_ids]],
+                [
+                    "id",
+                    "order_id",
+                    "product_id",
+                    "product_qty",
+                    "product_uom_qty",
+                    "qty_received",
+                    "date_planned",
+                    "sequence",
+                ],
+            )
+            for line in all_lines:
+                order_id = _ref_id(line.get("order_id"))
+                if order_id is not None:
+                    lines_by_order.setdefault(order_id, []).append(line)
+            if all_lines:
+                open_records = self.search_read(
+                    "purchase.order.line",
+                    [
+                        ["order_id", "in", order_ids],
+                        ["order_id.state", "in", ["purchase", "done"]],
+                        [
+                            "move_ids",
+                            "any",
+                            [
+                                ["state", "not in", ["done", "cancel"]],
+                                ["location_dest_id.usage", "!=", "supplier"],
+                            ],
+                        ],
+                    ],
+                    ["id"],
+                )
+                for record in open_records:
+                    record_id = _ref_id(record.get("id"))
+                    if record_id is not None:
+                        open_line_ids.add(record_id)
+
+        product_info: dict[int, tuple[str | None, bool]] = {}
+        product_ids: set[int] = set()
+        for raw_lines in lines_by_order.values():
+            for line in raw_lines:
+                product_id = _ref_id(line.get("product_id"))
+                if product_id is not None:
+                    product_ids.add(product_id)
+        if product_ids:
+            for record in self.search_read(
+                "product.product",
+                [["id", "in", sorted(product_ids)], ["active", "in", [True, False]]],
+                ["default_code", "name", "type"],
+            ):
+                record_id = _ref_id(record.get("id"))
+                if record_id is None:
+                    continue
+                code = _usable_item_code(record.get("default_code"))
+                name = record.get("name")
+                item_code = (
+                    code
+                    if code is not None
+                    else (name if isinstance(name, str) and name else None)
+                )
+                product_info[record_id] = (
+                    item_code,
+                    record.get("type") == "service",
+                )
+
+        picking_type_warehouse: dict[int, int | None] = {}
+        warehouse_code: dict[int, str] = {}
+        has_product_line = any(
+            _ref_id(line.get("product_id")) is not None
+            for raw_lines in lines_by_order.values()
+            for line in raw_lines
+        )
+        if has_product_line:
+            picking_type_ids = {
+                picking_type_id
+                for picking_type_id in (
+                    _ref_id(record.get("picking_type_id"))
+                    for record in selected_records
+                )
+                if picking_type_id is not None
+            }
+            if picking_type_ids:
+                for record in self.search_read(
+                    "stock.picking.type",
+                    [
+                        ["id", "in", sorted(picking_type_ids)],
+                        ["active", "in", [True, False]],
+                    ],
+                    ["warehouse_id"],
+                ):
+                    record_id = _ref_id(record.get("id"))
+                    if record_id is not None:
+                        picking_type_warehouse[record_id] = _ref_id(
+                            record.get("warehouse_id")
+                        )
+            warehouse_ids = {
+                warehouse_id
+                for warehouse_id in picking_type_warehouse.values()
+                if warehouse_id is not None
+            }
+            if warehouse_ids:
+                for record in self.search_read(
+                    "stock.warehouse",
+                    [
+                        ["id", "in", sorted(warehouse_ids)],
+                        ["active", "in", [True, False]],
+                    ],
+                    ["code"],
+                ):
+                    record_id = _ref_id(record.get("id"))
+                    code = record.get("code")
+                    if record_id is not None and isinstance(code, str) and code:
+                        warehouse_code[record_id] = code
+
+        results: list[dict[str, Any] | None] = []
+        for entry, record in zip(entries, selected):
+            if record is None:
+                results.append(None)
+                continue
+            state = record.get("state")
+            confirmed = state in ("purchase", "done")
+            order_id = _ref_id(record.get("id"))
+            product_lines = [
+                line
+                for line in (
+                    lines_by_order.get(order_id, []) if order_id is not None else []
+                )
+                if _ref_id(line.get("product_id")) is not None
+            ]
+            product_lines.sort(
+                key=lambda line: (
+                    (
+                        _finite_float(line.get("sequence"))
+                        if _finite_float(line.get("sequence")) is not None
+                        else 0.0
+                    ),
+                    _ref_id(line.get("id")) or 0,
+                )
+            )
+            picking_type_id = _ref_id(record.get("picking_type_id"))
+            line_warehouse_code: str | None = None
+            if picking_type_id is not None:
+                warehouse_id = picking_type_warehouse.get(picking_type_id)
+                if warehouse_id is not None:
+                    line_warehouse_code = warehouse_code.get(warehouse_id)
+            built_lines: list[dict[str, Any]] = []
+            has_receipt_to_come = False
+            for line in product_lines:
+                product_id = _ref_id(line.get("product_id"))
+                item_code, is_service = product_info.get(product_id, (None, False))
+                product_qty = _finite_float(line.get("product_qty"))
+                product_uom_qty = _finite_float(line.get("product_uom_qty"))
+                order_qty = product_uom_qty if product_uom_qty is not None else 0.0
+                qty_received_raw = _finite_float(line.get("qty_received"))
+                if qty_received_raw is None:
+                    qty_received_raw = 0.0
+                if product_qty is None or product_qty == 0:
+                    received_qty = 0.0
+                    completed = False
+                    cancelled = True
+                    line_has_receipt = False
+                else:
+                    converted = qty_received_raw * order_qty / product_qty
+                    received_qty = converted if math.isfinite(converted) else 0.0
+                    line_has_receipt = (
+                        _ref_id(line.get("id")) is not None
+                        and _ref_id(line.get("id")) in open_line_ids
+                        and product_qty > qty_received_raw
+                    )
+                    if order_qty == 0:
+                        completed = False
+                        cancelled = True
+                    elif not confirmed or line_has_receipt:
+                        completed = False
+                        cancelled = False
+                    elif is_service or received_qty > 0:
+                        completed = True
+                        cancelled = False
+                    else:
+                        completed = False
+                        cancelled = True
+                if confirmed and line_has_receipt:
+                    has_receipt_to_come = True
+                built_lines.append(
+                    {
+                        "item_code": item_code,
+                        "warehouse_code": line_warehouse_code,
+                        "order_qty": order_qty,
+                        "received_qty": received_qty,
+                        "completed": completed,
+                        "cancelled": cancelled,
+                        "promised": _date_part(line.get("date_planned")),
+                    }
+                )
+            if confirmed:
+                status = "Open" if has_receipt_to_come else "Completed"
+            elif state in ("draft", "sent"):
+                status = "On Hold"
+            elif state == "to approve":
+                status = "Pending Approval"
+            elif state == "cancel":
+                status = "Canceled"
+            else:
+                status = state if isinstance(state, str) else None
+            promised_dates = [
+                line["promised"]
+                for line in built_lines
+                if not line["cancelled"] and line["promised"] is not None
+            ]
+            name = record.get("name")
+            results.append(
+                {
+                    "order_nbr": (
+                        name if isinstance(name, str) and name else entry["order_nbr"]
+                    ),
+                    "status": status,
+                    "hold": status == "On Hold",
+                    "date": (
+                        _date_part(record.get("date_approve"))
+                        or _date_part(record.get("date_order"))
+                        if confirmed
+                        else _date_part(record.get("create_date"))
+                    ),
+                    "promised_on": min(promised_dates) if promised_dates else None,
+                    "lines": built_lines,
+                }
+            )
+        return results
 
     # -- write path ---------------------------------------------------------
 

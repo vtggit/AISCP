@@ -410,11 +410,17 @@ def test_issue410_freeform(monkeypatch):
     assert order_info["calls"] == 1
     assert order_info["domains"] == [[["id", "in", [401, 402, 403]]]]
     assert order_info["fields"] == [
-        ["name", "date_order", "partner_id", "picking_type_id"]
+        ["name", "date_approve", "date_order", "partner_id", "picking_type_id"]
     ]
     assert order_info["kwargs"] == [
         {
-            "fields": ["name", "date_order", "partner_id", "picking_type_id"],
+            "fields": [
+                "name",
+                "date_approve",
+                "date_order",
+                "partner_id",
+                "picking_type_id",
+            ],
             "offset": 0,
         }
     ]

@@ -419,7 +419,7 @@ def test_issue400_freeform(monkeypatch):
     order_info = server.models["purchase.order"]
     assert order_info["calls"] == 1
     assert order_info["domains"] == [[["id", "in", [41, 42, 44, 45, 46]]]]
-    assert order_info["fields"] == [["date_order", "partner_id"]]
+    assert order_info["fields"] == [["date_approve", "date_order", "partner_id"]]
 
     partner_info = server.models["res.partner"]
     assert partner_info["calls"] == 1

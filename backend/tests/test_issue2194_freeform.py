@@ -79,6 +79,7 @@ _FIELDS = {
     "purchase.order": {
         "id",
         "name",
+        "date_approve",
         "date_order",
         "partner_id",
         "picking_type_id",
@@ -400,6 +401,7 @@ def _records_for(today: date):
         "purchase.order": [
             {
                 "id": 401,
+                "date_approve": False,
                 "date_order": ordered.isoformat(),
                 "partner_id": [601, "Vendor One"],
                 "picking_type_id": [301, "Receipts"],
@@ -407,6 +409,7 @@ def _records_for(today: date):
             },
             {
                 "id": 402,
+                "date_approve": False,
                 "date_order": ordered.isoformat(),
                 "partner_id": [601, "Vendor One"],
                 "picking_type_id": [302, "Receipts"],

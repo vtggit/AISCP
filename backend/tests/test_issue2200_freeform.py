@@ -88,6 +88,7 @@ _FIELDS = {
     "purchase.order": {
         "id",
         "name",
+        "date_approve",
         "date_order",
         "partner_id",
         "picking_type_id",
@@ -473,6 +474,7 @@ def test_issue2200_freeform(client, monkeypatch):
             {
                 "id": order_id,
                 "name": f"P{order_id}-{tag}",
+                "date_approve": False,
                 "date_order": ordered.isoformat(),
                 "partner_id": [60, "Vendor 2200"],
                 "picking_type_id": [301, "Receipts"],

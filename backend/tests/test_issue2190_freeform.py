@@ -92,6 +92,7 @@ _BASE_FIELDS = {
     "purchase.order": {
         "id",
         "name",
+        "date_approve",
         "date_order",
         "partner_id",
         "picking_type_id",
@@ -397,6 +398,7 @@ def _records_for(version):
         "purchase.order": [
             {
                 "id": 401,
+                "date_approve": False,
                 "date_order": "2026-02-01",
                 "partner_id": [601, "Vendor One"],
                 "picking_type_id": [301, "Receipts"],
@@ -404,6 +406,7 @@ def _records_for(version):
             },
             {
                 "id": 402,
+                "date_approve": False,
                 "date_order": "2026-01-15",
                 "partner_id": [601, "Vendor One"],
                 "picking_type_id": [301, "Receipts"],

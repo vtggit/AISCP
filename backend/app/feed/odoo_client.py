@@ -1792,8 +1792,9 @@ class OdooClient:
         - ``site_code``: the move's destination location's warehouse
           ``code``, or null when the location does not resolve to a
           coded warehouse;
-        - ``ordered_on``: the date part of the PO's ``date_order`` as
-          ``YYYY-MM-DD``;
+        - ``ordered_on``: the date part of the PO's ``date_approve``,
+          or of its ``date_order`` when it has no ``date_approve``,
+          as ``YYYY-MM-DD``;
         - ``received_on``: the date part of the move's ``date`` as
           ``YYYY-MM-DD``;
         - ``source_system``: ``"odoo"``.
@@ -1803,7 +1804,8 @@ class OdooClient:
 
         A move is skipped, never an error, when it has no id, no
         ``purchase_line_id`` (or its chain does not resolve to a
-        ``purchase.order``), the PO has no ``date_order``, the PO vendor
+        ``purchase.order``), the PO has neither ``date_approve`` nor
+        ``date_order``, the PO vendor
         has no usable ``supplier_code`` (no non-empty ``ref`` and no
         non-empty ``name``), its product has no usable ``default_code``, its
         ``date`` is missing or not a parseable date, or its
@@ -1865,12 +1867,14 @@ class OdooClient:
             for record in self.search_read(
                 "purchase.order",
                 [["id", "in", sorted(order_ids)]],
-                ["date_order", "partner_id"],
+                ["date_approve", "date_order", "partner_id"],
                 order="id asc",
             ):
                 record_id = _ref_id(record.get("id"))
                 if record_id is not None:
-                    order_date[record_id] = _date_part(record.get("date_order"))
+                    order_date[record_id] = _date_part(
+                        record.get("date_approve")
+                    ) or _date_part(record.get("date_order"))
                     order_partner[record_id] = _ref_id(record.get("partner_id"))
 
         partner_ids = {
@@ -1975,8 +1979,9 @@ class OdooClient:
           product's unit, is taken as is);
         - ``promised_on``: the date part of the line's ``date_planned``
           as ``YYYY-MM-DD``, or null;
-        - ``ordered_on``: the date part of the PO's ``date_order`` as
-          ``YYYY-MM-DD``, or null;
+        - ``ordered_on``: the date part of the PO's ``date_approve``,
+          or of its ``date_order`` when it has no ``date_approve``,
+          as ``YYYY-MM-DD``, or null;
         - ``as_of``: the given ``as_of`` string, or the current UTC
           time as ``YYYY-MM-DDTHH:MM:SSZ`` when ``as_of`` is None or
           not a non-blank string;
@@ -1997,8 +2002,8 @@ class OdooClient:
         each over the ids actually seen (an ``id in [...]`` domain),
         each omitted entirely when no id is seen, and the product
         lookup asks ``default_code`` and ``uom_id``, and the purchase
-        order lookup asks ``name``, ``date_order``, ``partner_id``
-        and ``picking_type_id``. Before the line
+        order lookup asks ``name``, ``date_approve``, ``date_order``,
+        ``partner_id`` and ``picking_type_id``. Before the line
         read, :meth:`_fields_get` asks ``purchase.order.line`` for its
         field names (once per model, for Odoo 18, 19 and 20) and the
         line read asks for the unit field the answer names, with each
@@ -2059,7 +2064,13 @@ class OdooClient:
             for record in self.search_read(
                 "purchase.order",
                 [["id", "in", sorted(order_ids)]],
-                ["name", "date_order", "partner_id", "picking_type_id"],
+                [
+                    "name",
+                    "date_approve",
+                    "date_order",
+                    "partner_id",
+                    "picking_type_id",
+                ],
             ):
                 record_id = _ref_id(record.get("id"))
                 if record_id is not None:
@@ -2067,7 +2078,9 @@ class OdooClient:
                     order_name[record_id] = (
                         name if isinstance(name, str) and name else None
                     )
-                    order_date[record_id] = _date_part(record.get("date_order"))
+                    order_date[record_id] = _date_part(
+                        record.get("date_approve")
+                    ) or _date_part(record.get("date_order"))
                     order_partner[record_id] = _ref_id(record.get("partner_id"))
                     order_picking_type[record_id] = _ref_id(
                         record.get("picking_type_id")

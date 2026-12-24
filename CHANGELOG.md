@@ -523,6 +523,9 @@ code is the authority for details.
   the pointer rests on them (#2293).
 - A "Skip to main content" link now appears on the first Tab on every screen, showing only while it
   holds the keyboard focus and moving focus to the screen's title without changing the address (#2376).
+- The Guidance screen now has a collapsible "Terms and abbreviations" panel above the rules, closed by
+  default, that explains the terms and abbreviations used on the planner screens and stays visible and
+  in its open or closed state across searches and refreshes (#2387).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

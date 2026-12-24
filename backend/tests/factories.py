@@ -381,6 +381,9 @@ def insert_plan_release(
     updated_at: datetime | str | None = None,
     value: float | None = None,
     actor: str = "test",
+    error: str | None = None,
+    warehouse_code: str | None = None,
+    vendor_code: str | None = None,
 ) -> None:
     """Store one plan_releases row under the proof's own origin.
 
@@ -395,6 +398,8 @@ def insert_plan_release(
     ``updated_at`` the instant the row was last updated, likewise
     left to the default without one.
     ``value`` is the sum of the lines' stored values when None.
+    ``error``, ``warehouse_code`` and ``vendor_code`` are null
+    until the release settles one.
     """
     if value is None:
         value = 0.0
@@ -410,7 +415,10 @@ def insert_plan_release(
         "supplier_code",
         "origin",
         "order_nbr",
+        "warehouse_code",
+        "vendor_code",
         "outcome",
+        "error",
         "line_count",
         "value",
         "lines",
@@ -424,7 +432,10 @@ def insert_plan_release(
         supplier_code,
         origin,
         order_nbr,
+        warehouse_code,
+        vendor_code,
         outcome,
+        error,
         len(lines),
         value,
         json.dumps(lines),

@@ -31,6 +31,17 @@ nothing: it compares one released purchase order with the readback of
 it and answers whether the ERP shows it unchanged, so the scorecard
 knows which of its read rows came back the way they went out.
 
+``find_unanswered_orders()`` recovers orders whose release answer
+was lost: it asks ``AcumaticaClient.find_purchase_orders`` for the
+tags of every unanswered attempt — no ``order_nbr``, outcome
+``pending``, ``error`` or ``aborted``, and not yet looked up — and
+stores each order it finds on an attempt, answering how many orders
+it found.  An order a stored row already names is left aside; any
+other order goes to the attempt under its tag that sent its very
+lines, else to the oldest such attempt without an order yet.  The
+attempts without an order are marked as looked up, and a failed
+read raises and stores nothing.
+
 ``line_unchanged(item_code, quantity, erp_status, erp_lines)`` reads
 and writes nothing: it sums the ``order_qty`` of the ``erp_lines``
 whose ``item_code`` is the released line's and whose ``cancelled`` is
@@ -57,6 +68,78 @@ _MAX_READBACK_PER_CALL = 100
 _UNCHANGED_TOLERANCE = Decimal("0.0001")
 
 
+def find_unanswered_orders() -> int:
+    """Recover orders whose release answer was lost; orders found.
+
+    Reads the unanswered attempts — no ``order_nbr``, outcome
+    ``pending``, ``error`` or ``aborted``, and no ``erp_checked_at``,
+    oldest first — and, when there is one, asks
+    ``AcumaticaClient.find_purchase_orders`` for their tags, each
+    tag once.  With no unanswered attempt it makes no call and
+    answers 0.  A failed read raises and stores nothing.
+
+    Orders a stored row already names are left aside.  Every other
+    order is stored on the attempt under its tag that sent its very
+    lines — ``release_unchanged`` against the order's status and
+    lines — else on the oldest attempt under its tag without an
+    order yet, because the lines may have changed in the ERP; each
+    order goes to exactly one attempt and each attempt takes at
+    most one order.  The attempts without an order are marked as
+    looked up.  The answer is how many orders were stored.
+    """
+    from app.feed.acumatica_client import AcumaticaClient
+    from app.repositories.plan_releases_postgres_repository import (
+        PlanReleasePostgresRepository,
+    )
+
+    repo = PlanReleasePostgresRepository()
+    attempts = repo.list_unanswered()
+    if not attempts:
+        return 0
+    origins = list(dict.fromkeys(attempt["origin"] for attempt in attempts))
+    found_by_origin = AcumaticaClient().find_purchase_orders(origins)
+    all_orders = [
+        order for origin in origins for order in found_by_origin.get(origin, [])
+    ]
+    stored = repo.stored_order_nbrs([order.get("order_nbr") for order in all_orders])
+    assignments: list[tuple[int, dict]] = []
+    assigned_ids: set[int] = set()
+    used_nbrs: set[str] = set()
+    for origin in origins:
+        for order in found_by_origin.get(origin, []):
+            order_nbr = order.get("order_nbr")
+            if not order_nbr or order_nbr in stored or order_nbr in used_nbrs:
+                continue
+            candidates = [
+                attempt
+                for attempt in attempts
+                if attempt.get("origin") == origin and attempt["id"] not in assigned_ids
+            ]
+            if not candidates:
+                continue
+            chosen = next(
+                (
+                    attempt
+                    for attempt in candidates
+                    if release_unchanged(
+                        attempt.get("lines"),
+                        order.get("status"),
+                        order.get("lines"),
+                    )
+                ),
+                candidates[0],
+            )
+            assignments.append((chosen["id"], order))
+            assigned_ids.add(chosen["id"])
+            used_nbrs.add(order_nbr)
+    looked_up_ids = [
+        attempt["id"] for attempt in attempts if attempt["id"] not in assigned_ids
+    ]
+    if assignments or looked_up_ids:
+        repo.store_found_orders(assignments, looked_up_ids)
+    return len(assignments)
+
+
 def refresh_plan_release_readbacks() -> dict:
     """Read the stored release orders back from Acumatica.
 
@@ -73,6 +156,10 @@ def refresh_plan_release_readbacks() -> dict:
     does not return gets ``MISSING_ERP_STATUS`` and now, keeping
     its last-read ``erp_lines``; a ``Completed``, ``Closed`` or
     ``Canceled`` row stays as it is.
+
+    First, after the configuration check, it looks up unanswered
+    attempts by tag through ``find_unanswered_orders``; a failed
+    lookup raises and no readback is performed.
 
     Returns ``{"checked", "updated"}`` — the order numbers sent to the
     ERP and the rows whose readback was stored, missing ones
@@ -92,6 +179,8 @@ def refresh_plan_release_readbacks() -> dict:
         AcumaticaClient()._load_config()
     except AcumaticaConfigError:
         return {"checked": 0, "updated": 0, "skipped": "not configured"}
+
+    find_unanswered_orders()
 
     repo = PlanReleasePostgresRepository()
     order_nbrs = repo.list_readback_order_nbrs()

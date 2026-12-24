@@ -76,7 +76,12 @@ first, then ``awaiting_approval``, ``partially_received``, ``open``,
 ``received``, ``cancelled``, ``missing`` — then oldest release first,
 and ``counts`` the fixed set of keys ``awaiting_approval``, ``late``,
 ``partly_received`` and ``received`` with an integer each. With no
-released order there is no Acumatica call.  When the read succeeds,
+released order and no unanswered attempt there is no Acumatica call.
+Before reading the stored releases it first looks up unanswered
+attempts by tag, so an order whose answer was lost is tracked once
+found; when that lookup fails the answer comes from the stored
+state with ``erp_error``, and the ERP is not asked a second time.
+When the read succeeds,
 what Acumatica answered is stored as the read-back stores it — every
 answered order's status and lines, exactly as returned, and a
 requested order the answer leaves out as ``Missing`` keeping its
@@ -703,14 +708,18 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     ``as_of`` as ``YYYY-MM-DD``. The newest ``plan_releases`` row per
     released order number (outcomes ``created`` and ``exists`` with an
     order number) is read from Acumatica in one session and
-    classified; the orders are sorted by state priority — ``late``
+    classified, after unanswered attempts are first looked up by
+    tag; the orders are sorted by state priority — ``late``
     first, then ``awaiting_approval``, ``partially_received``,
     ``open``, ``received``, ``cancelled``, ``missing`` — then oldest
     release first, and ``counts`` carries the fixed keys
     ``awaiting_approval``, ``late``, ``partly_received`` and
-    ``received`` with an integer each. With nothing released the
-    answer is the empty order list and zero counts, with no Acumatica
-    call and no supplier performance read. The supplier performance
+    ``received`` with an integer each. With nothing released and no
+    unanswered attempt the answer is the empty order list and zero
+    counts, with no Acumatica call and no supplier performance read.
+    If the tag lookup fails, its reason stands in ``erp_error``, the
+    orders are answered from the stored state, and the ERP is not
+    asked a second time. The supplier performance
     is read once per call (``supplier_performance`` with ``as_of``
     the resolved date, never once per order) for the line expected
     dates, like Expedite; an as_of after the server's today is
@@ -734,8 +743,25 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     """
     as_of_date = today if today is not None else date.today()
     as_of = as_of_date.isoformat()
+    lookup_reason: str | None = None
+    try:
+        from app.supply.release_readback import find_unanswered_orders
+
+        find_unanswered_orders()
+    except AcumaticaConfigError:
+        lookup_reason = "Acumatica configuration is incomplete"
+    except (AcumaticaError, ValueError) as exc:
+        lookup_reason = str(exc)
     latest = latest_released_rows(_load_release_rows())
     if not latest:
+        if lookup_reason is not None:
+            return {
+                "as_of": as_of,
+                "orders": [],
+                "counts": dict(_ZERO_COUNTS),
+                "erp_error": lookup_reason,
+                "checked_at": None,
+            }
         return {"as_of": as_of, "orders": [], "counts": dict(_ZERO_COUNTS)}
     # The suppliers read model, once: the display name of every
     # vendor, looked up by the vendor code the release used.
@@ -764,6 +790,15 @@ def release_tracking(today: date | None = None) -> dict[str, Any]:
     supplier_entries_by_code = (
         None if performance is None else _supplier_entries_by_code(performance)
     )
+    if lookup_reason is not None:
+        return _stored_state_answer(
+            latest,
+            as_of_date,
+            lookup_reason,
+            supplier_names_by_vendor or None,
+            item_descriptions_by_code or None,
+            supplier_entries_by_code,
+        )
     # What Acumatica answers is stored as the read-back stores it —
     # every answered order's status and lines, exactly as returned —
     # and when the read fails, nothing of it is used and nothing is

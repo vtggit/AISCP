@@ -167,7 +167,9 @@ class PlanReleasePostgresRepository:
     ) -> bool:
         """Set one row's outcome, order number, codes and error by id.
 
-        Bumps ``updated_at`` to now.  Returns True when a row was
+        Bumps ``updated_at`` to now and clears ``erp_checked_at``, so
+        a later lookup asks for the row again even when the batch ran
+        past the ten-minute mark.  Returns True when a row was
         updated.
         """
         conn = get_connection()
@@ -176,7 +178,7 @@ class PlanReleasePostgresRepository:
                 cur.execute(
                     "UPDATE plan_releases SET outcome = %s, order_nbr = %s, "
                     "warehouse_code = %s, vendor_code = %s, error = %s, "
-                    "updated_at = now() WHERE id = %s",
+                    "erp_checked_at = NULL, updated_at = now() WHERE id = %s",
                     (
                         outcome,
                         order_nbr,
@@ -194,6 +196,164 @@ class PlanReleasePostgresRepository:
         finally:
             conn.close()
         return updated
+
+    def list_unanswered(self) -> list[dict]:
+        """The release attempts with no order number, oldest first.
+
+        Every row without an ``order_nbr`` whose outcome is
+        ``pending``, ``error`` or ``aborted`` and that has not been
+        looked up yet (no ``erp_checked_at``): an attempt whose
+        answer may have been lost.  Ordered by ``created_at`` then
+        ``id``, oldest first.
+        """
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT * FROM plan_releases "
+                "WHERE order_nbr IS NULL "
+                "AND outcome IN ('pending', 'error', 'aborted') "
+                "AND erp_checked_at IS NULL "
+                "ORDER BY created_at ASC, id ASC"
+            )
+            return [_row_to_dict(row) for row in cur.fetchall()]
+
+    def stored_order_nbrs(self, order_nbrs) -> set[str]:
+        """The given order numbers that a stored row names.
+
+        The subset of ``order_nbrs`` carried by any stored row's
+        ``order_nbr``; an empty input answers the empty set without
+        a query.
+        """
+        numbers = [number for number in order_nbrs if number]
+        if not numbers:
+            return set()
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT DISTINCT order_nbr FROM plan_releases "
+                "WHERE order_nbr = ANY(%s)",
+                (numbers,),
+            )
+            return {row["order_nbr"] for row in cur.fetchall()}
+
+    @staticmethod
+    def _found_warehouse_code(order: dict):
+        """The first line's warehouse code of a found order, or None."""
+        lines = order.get("lines") if isinstance(order, dict) else None
+        if isinstance(lines, list) and lines and isinstance(lines[0], dict):
+            return lines[0].get("warehouse_code")
+        return None
+
+    @staticmethod
+    def _mark_found_on(cur, release_id: int, order: dict) -> bool:
+        """Store one found order on its attempt row; a row was updated.
+
+        The row becomes ``created`` with the order's number (a number
+        the row already carries is kept), the order's ``vendor_code``,
+        the first line's warehouse code and no error, with
+        ``erp_status``, ``erp_lines`` and ``erp_checked_at`` set as a
+        read-back sets them.  ``updated_at`` is left as it is: the
+        order has been in the ERP since the attempt.
+        """
+        lines = order.get("lines") if isinstance(order, dict) else None
+        if not isinstance(lines, list):
+            lines = []
+        cur.execute(
+            "UPDATE plan_releases SET outcome = 'created', "
+            "order_nbr = COALESCE(order_nbr, %s), warehouse_code = %s, "
+            "vendor_code = %s, error = NULL, erp_status = %s, "
+            "erp_lines = %s::jsonb, erp_checked_at = now() WHERE id = %s",
+            (
+                order.get("order_nbr"),
+                PlanReleasePostgresRepository._found_warehouse_code(order),
+                order.get("vendor_code"),
+                order.get("status"),
+                json.dumps(lines),
+                release_id,
+            ),
+        )
+        return cur.rowcount > 0
+
+    @staticmethod
+    def _mark_looked_up_on(cur, release_ids) -> int:
+        """Stamp ``erp_checked_at`` on the given rows; rows updated.
+
+        Only rows without an order number whose ``updated_at`` is
+        more than ten minutes old are stamped: at a younger attempt
+        the ERP may still be at work, so the next look asks again.
+        """
+        ids = list(release_ids)
+        if not ids:
+            return 0
+        cur.execute(
+            "UPDATE plan_releases SET erp_checked_at = now() "
+            "WHERE id = ANY(%s) AND order_nbr IS NULL "
+            "AND updated_at < now() - INTERVAL '10 minutes'",
+            (ids,),
+        )
+        return cur.rowcount
+
+    def mark_found(self, release_id: int, order: dict) -> bool:
+        """Store one found order on its attempt row.
+
+        See ``_mark_found_on``: the row becomes ``created`` with the
+        order's number, codes, status and lines, and ``updated_at``
+        stays as it is.  Returns True when a row was updated.
+        """
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                updated = self._mark_found_on(cur, release_id, order)
+            conn.commit()
+            return updated
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def mark_looked_up(self, release_ids) -> int:
+        """Stamp ``erp_checked_at`` on the given rows; rows updated.
+
+        See ``_mark_looked_up_on``: only rows without an order number
+        whose ``updated_at`` is more than ten minutes old are
+        stamped.
+        """
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                updated = self._mark_looked_up_on(cur, release_ids)
+            conn.commit()
+            return updated
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def store_found_orders(self, assignments, looked_up_ids=()) -> int:
+        """Store found orders and looked-up attempts in one transaction.
+
+        ``assignments`` is a list of ``(release_id, order)`` pairs,
+        each stored exactly as ``mark_found`` stores it, and
+        ``looked_up_ids`` are stamped exactly as ``mark_looked_up``
+        stamps them.  Everything commits together or not at all.
+        Returns how many assignment rows were updated.
+        """
+        assignments = list(assignments)
+        conn = get_connection()
+        try:
+            updated = 0
+            with conn.cursor() as cur:
+                for release_id, order in assignments:
+                    if self._mark_found_on(cur, release_id, order):
+                        updated += 1
+                self._mark_looked_up_on(cur, looked_up_ids)
+            conn.commit()
+            return updated
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     def list_snapshots_for_origins(self, origins: list[str]) -> dict[str, list]:
         """The stored line snapshots of the rows that tie an origin to a

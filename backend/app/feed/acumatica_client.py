@@ -91,6 +91,18 @@ every date is the ISO calendar date of the ERP timestamp); a failed
 chunk raises for the whole call rather than merging partial results.
 No write is involved, so ``ACUMATICA_ALLOW_WRITES`` does not apply.
 
+``find_purchase_orders(origins)`` finds orders by their ``Description``
+tag: one session, as ``read_purchase_orders`` reads, over the tags in
+requests whose percent-encoded ``$filter`` — the ``or`` of one
+``Description eq '<tag>'`` term per tag, quotes doubled — is at most
+1,800 characters, a tag whose filter alone exceeds that sent alone.
+It returns ``{origin: [order, ...]}`` for the orders whose
+``Description`` is exactly the tag ignoring case, each order carrying
+the keys ``read_purchase_orders`` gives it plus ``order_nbr`` and
+``vendor_code`` (its ``VendorID``), sorted by order number; a failed
+request raises for the whole call. No write is involved, so
+``ACUMATICA_ALLOW_WRITES`` does not apply.
+
 ``read_transfer_order_statuses(reference_nbrs)`` reads the named
 transfer orders' statuses: one session (the same login, best-effort
 logout, no redirects, encoded values) over the reference numbers in
@@ -234,6 +246,10 @@ _MAX_BODY_SNIPPET = 300
 _MAX_PO_READ_CHUNK = 25
 _MAX_TRANSFER_READ_CHUNK = 20
 _MAX_TRANSFER_STATUS_READ = 100
+# The most characters the percent-encoded ``$filter`` of one
+# PurchaseOrder read may carry: the web server answers 404 to a
+# query over 2,048 characters, so longer tags pack fewer per request.
+_MAX_PO_FILTER_CHARS = 1800
 _TRUTHY_VALUES = TRUE_VALUES
 _ID_RE = re.compile(r"[0-9]{1,19}")
 _VERSION_RE = re.compile(r"[0-9A-Za-z._-]{1,64}")
@@ -710,6 +726,58 @@ def _validate_order_nbrs(values: object, name: str = "order_nbrs") -> list[str]:
     return result
 
 
+def _validate_origins(values: object) -> list[str]:
+    """Validate one origin-tag list; return it unchanged.
+
+    A list or tuple of non-empty strings (a string, bytes, or a list
+    carrying a non-string or empty entry raises ``ValueError`` naming
+    the offending entry) — every tag reaches the wire only inside a
+    quoted, quote-doubled OData literal.
+    """
+    if isinstance(values, (str, bytes)) or not isinstance(values, (list, tuple)):
+        raise ValueError("origins must be a list of origin strings")
+    result: list[str] = []
+    for index, value in enumerate(values):
+        if not isinstance(value, str) or not value:
+            raise ValueError(f"origins[{index}] must be a non-empty origin string")
+        result.append(value)
+    return result
+
+
+def _pack_origins(origins: list[str]) -> list[list[str]]:
+    """Pack tags into requests whose encoded filter fits the limit.
+
+    Tags are packed greedily, in input order, while the
+    percent-encoded filter of the request stays within
+    ``_MAX_PO_FILTER_CHARS``. A tag whose filter alone exceeds the
+    limit is sent alone: the limit packs several tags and never
+    splits one.
+    """
+    chunks: list[list[str]] = []
+    current: list[str] = []
+    for origin in origins:
+        candidate = [*current, origin]
+        encoded = quote(
+            " or ".join(f"Description eq '{_odata_escape(tag)}'" for tag in candidate),
+            safe="",
+        )
+        if len(encoded) <= _MAX_PO_FILTER_CHARS or not current:
+            current = candidate
+            if len(encoded) > _MAX_PO_FILTER_CHARS:
+                chunks.append(current)
+                current = []
+        else:
+            chunks.append(current)
+            current = [origin]
+            single = quote(f"Description eq '{_odata_escape(origin)}'", safe="")
+            if len(single) > _MAX_PO_FILTER_CHARS:
+                chunks.append(current)
+                current = []
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def _validate_transfer_reference_nbrs(
     values: object, name: str = "reference_nbrs"
 ) -> list[str]:
@@ -861,6 +929,8 @@ def _parse_purchase_order_row(row: dict[str, Any], subject: str) -> dict[str, An
         )
     return {
         "order_nbr": order_nbr,
+        "description": _entity_field(row, "Description"),
+        "vendor_code": _entity_field(row, "VendorID"),
         "status": _po_text(row, "Status", subject),
         "hold": _po_bool(row, "Hold", subject),
         "date": _erp_date(_entity_value(row, "Date"), subject),
@@ -2090,15 +2160,15 @@ class AcumaticaClient:
         self,
         client: httpx.Client,
         config: _AcumaticaConfig,
-        order_nbrs: list[str],
+        filter_terms: list[str],
     ) -> list[dict[str, Any]]:
-        """GET one chunk of order numbers; the parsed orders.
+        """GET one chunk of PurchaseOrder rows; the parsed orders.
 
         One ``GET {origin}/entity/Default/{version}/PurchaseOrder`` per
-        call, with the ``$filter`` the ``or`` of one ``OrderNbr
-        eq '<nbr>'`` term per number (the single quotes of every number
-        doubled), the tenant and the version percent-encoded into the
-        path and every query value encoded via httpx params. A
+        call, with the ``$filter`` the ``or`` of the given terms (each
+        a quoted, quote-doubled ``eq`` term), the version
+        percent-encoded into the path and every query value encoded
+        via httpx params. A
         transport error, a 401/403 (``AcumaticaAuthError``), any other
         non-2xx, a malformed 2xx body, or a malformed row raises the
         explicit client error — a failed chunk is never merged with the
@@ -2110,9 +2180,7 @@ class AcumaticaClient:
         )
         subject = "the Acumatica PurchaseOrder read"
         params = {
-            "$filter": " or ".join(
-                f"OrderNbr eq '{_odata_escape(nbr)}'" for nbr in order_nbrs
-            ),
+            "$filter": " or ".join(filter_terms),
             "$expand": "Details",
         }
         try:
@@ -2171,9 +2239,67 @@ class AcumaticaClient:
         with self._session(config) as client:
             for start in range(0, len(numbers), _MAX_PO_READ_CHUNK):
                 chunk = numbers[start : start + _MAX_PO_READ_CHUNK]
-                for order in self._fetch_purchase_orders(client, config, chunk):
-                    found[order.pop("order_nbr")] = order
+                terms = [f"OrderNbr eq '{_odata_escape(nbr)}'" for nbr in chunk]
+                for order in self._fetch_purchase_orders(client, config, terms):
+                    order_nbr = order.pop("order_nbr")
+                    order.pop("description", None)
+                    order.pop("vendor_code", None)
+                    found[order_nbr] = order
         return found
+
+    def find_purchase_orders(self, origins) -> dict[str, list[dict[str, Any]]]:
+        """Find the purchase orders carrying each origin tag.
+
+        ``origins`` is a list of non-empty origin strings; a string,
+        bytes, or a list carrying a non-string or empty entry raises
+        ``ValueError`` before any request, and an empty list returns
+        ``{}`` with no request. One session — the same login and
+        best-effort logout as every other call, no redirects, every
+        value percent-encoded — reads the tags in requests whose
+        percent-encoded ``$filter`` is at most ``_MAX_PO_FILTER_CHARS``
+        characters: each request is one ``GET
+        {origin}/entity/Default/{version}/PurchaseOrder`` whose
+        ``$filter`` is the ``or`` of one ``Description eq '<tag>'``
+        term per tag (the single quotes of every tag doubled) and
+        whose ``$expand`` brings the order lines back in the row. A
+        tag whose filter alone exceeds the limit is sent alone in its
+        own request. A transport error, a 401/403
+        (``AcumaticaAuthError``), any other non-2xx, or a malformed
+        body or row raises for the whole call, so a failed chunk is
+        never merged with the others. No write is involved, so the
+        write switch is not consulted.
+
+        The result is ``{origin: [order, ...]}`` for every requested
+        tag — an empty list when the ERP carries no order under it.
+        The ERP compares texts without regard to case, so a row is
+        kept only when its ``Description`` is exactly the tag ignoring
+        case; each order carries the keys ``read_purchase_orders``
+        gives it, plus ``order_nbr`` and ``vendor_code`` (its
+        ``VendorID``), and the orders of one tag are sorted by order
+        number.
+        """
+        tags = _validate_origins(origins)
+        if not tags:
+            return {}
+        config = self._load_config()
+        unique_tags = list(dict.fromkeys(tags))
+        result: dict[str, list[dict[str, Any]]] = {tag: [] for tag in unique_tags}
+        with self._session(config) as client:
+            for chunk in _pack_origins(unique_tags):
+                terms = [f"Description eq '{_odata_escape(tag)}'" for tag in chunk]
+                for order in self._fetch_purchase_orders(client, config, terms):
+                    description = order.pop("description", None)
+                    if not isinstance(description, str) or not description:
+                        continue
+                    folded = description.casefold()
+                    for tag in chunk:
+                        if folded == tag.casefold():
+                            result[tag].append(
+                                {**order, "lines": list(order.get("lines") or [])}
+                            )
+        for orders in result.values():
+            orders.sort(key=lambda order: order.get("order_nbr") or "")
+        return result
 
     # -- transfer order status read --------------------------------------
 

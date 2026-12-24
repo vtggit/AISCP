@@ -29,7 +29,11 @@ naming the grant's hours.  The plan: the plan of
 holds — ``<days>`` the stored ``erp.standing_grants_horizon_days``
 when it is a whole number from 1 to 60, else the default 1 — with no
 top-ups of any kind; a plan with no groups records ``nothing_due``
-and calls nothing.  The limits: the plan's groups in the plan's
+and calls nothing.  After those checks and before the plan is
+built, ``settle_unanswered()`` looks up every release attempt
+whose answer was lost and stores any order found on its attempt;
+a lookup failure records ``failed`` with the failure's reason,
+``documents`` 0 and ``value`` 0, and builds no plan.  The limits: the plan's groups in the plan's
 order — a group holding a line whose ``unit_cost`` is not above 0
 (a line the builder gave no unit cost for, which the plan writes as
 ``Decimal(0)``, one priced at 0 or at a cost that rounds to 0.00,
@@ -166,7 +170,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 
-from app.aggregate.release_groups import confirm_release_groups
+from app.aggregate.release_groups import confirm_release_groups, settle_unanswered
 from app.api.supply_plan import confirm_transfer_release
 from app.db.connection import get_cursor
 from app.feed.status import FEED_TABLES
@@ -311,7 +315,10 @@ def run_order_plan_grant(now: datetime | None = None) -> dict:
     See the module docstring for the full contract: one run at a time
     (``busy`` while another session holds the runs' lock), the switch
     (``off``) and the grant (``no_grant``), the data's age
-    (``skipped``), the plan of ``order_plan_release`` for every
+    (``skipped``), ``settle_unanswered()`` after those checks and
+    before the plan — a lookup failure recording ``failed`` with
+    the failure's reason, 0 documents and value 0, and no plan — the
+    plan of ``order_plan_release`` for every
     supplier (``nothing_due`` with no groups), the grant's limits
     (``no_value``, ``document_limit`` and ``daily_limit`` left out,
     ``skipped`` "every due document is over a limit" when every
@@ -374,6 +381,23 @@ def run_order_plan_grant(now: datetime | None = None) -> dict:
                 "skipped",
                 f"the synced Acumatica data is older than "
                 f"{grant['max_data_age_hours']} hours",
+                0,
+                Decimal(0),
+                [],
+            )
+
+        # Settle unanswered attempts before the plan, so no plan
+        # is built from them; a lookup failure records a failed
+        # run with no plan at all.
+        try:
+            settle_unanswered()
+        except HTTPException as exc:
+            return _run_row(
+                _PROCESS,
+                now,
+                grant,
+                "failed",
+                str(exc.detail),
                 0,
                 Decimal(0),
                 [],

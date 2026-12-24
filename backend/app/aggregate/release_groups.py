@@ -34,6 +34,12 @@ answers whether the four ``ACUMATICA_*`` credentials are present and
 valid — the shared body consults it before every preview, and the
 order-plan transfer release consults it for its own preview and
 confirm.
+``settle_unanswered()`` looks up every release attempt whose
+answer was lost, through ``find_unanswered_orders()``, before a
+release plan is built: with an incomplete Acumatica configuration
+it does nothing (no client call), and an Acumatica auth or
+transport failure is 502, so no plan is built from unreconciled
+attempts.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -53,6 +59,7 @@ from app.repositories.plan_releases_postgres_repository import (
     acquire_release_lock,
     release_lock,
 )
+from app.supply.release_readback import find_unanswered_orders
 
 _repo = PlanReleasePostgresRepository()
 
@@ -70,6 +77,29 @@ def acumatica_config_complete() -> bool:
         return True
     except AcumaticaConfigError:
         return False
+
+
+def settle_unanswered() -> None:
+    """Store any order a lost release answer created, before a plan.
+
+    With an incomplete Acumatica configuration this does nothing, so
+    a preview works without an ERP as before.  Otherwise
+    ``find_unanswered_orders()`` looks each unanswered attempt up by
+    its origin tag and stores every order found on its attempt.
+    An Acumatica configuration error raised by that lookup is
+    likewise unavailable — this does nothing and the caller's own
+    configuration check answers as it would — while an auth or
+    transport failure is 502 with the failure's reason, so planning
+    aborts before any plan is built or row written.
+    """
+    if not acumatica_config_complete():
+        return
+    try:
+        find_unanswered_orders()
+    except AcumaticaConfigError:
+        return
+    except AcumaticaError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
 
 
 def _client_orders(groups: list[dict]) -> list[dict]:
@@ -218,7 +248,8 @@ def confirm_release_groups(plan: dict, actor: str) -> dict:
     ``value`` are rounded the same half-up way before the comparison —
     so a changed plan is never reported as already bought.  An
     ``exists`` outcome for a tag the taken read left free is the order
-    of an attempt whose answer was lost, and is handled by that same
+    of an attempt that ``settle_unanswered()`` did not find before
+    the plan, and is handled by that same
     snapshot check.  A confirm
     with no releasable groups is 200 with empty groups and calls
     Acumatica not at all.

@@ -769,6 +769,9 @@ def test_issue1640_freeform(monkeypatch, client) -> None:
         AcumaticaClient, "create_draft_purchase_orders", fake_order_create
     )
     monkeypatch.setattr(AcumaticaClient, "create_transfer_orders", fake_transfer_create)
+    monkeypatch.setattr(
+        AcumaticaClient, "find_purchase_orders", lambda self, origins: {}
+    )
 
     # --- The builder's source, replaced: the canned rows.  The
     # runs' as-of is the demand events' data date.

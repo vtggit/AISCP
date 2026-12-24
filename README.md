@@ -112,8 +112,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   is shown, with the caret kept on redraw for a control with an id. A linked row is centred in the list,
   resetting an ERP filter that would hide it to All ERPs, and the Overview's applied-money note reads
   "Less than 1% of accepted money has reached the ERP" when a rounded 0% has money in the ERP and
-  "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding
-  (`app/js/queue.js`, `app/js/overview.js`).
+  "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding.
+  The progress bar's `aria-valuetext` gives the same share words (`app/js/queue.js`, `app/js/overview.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind

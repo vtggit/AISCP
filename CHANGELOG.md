@@ -1045,6 +1045,9 @@ code is the authority for details.
 - Release previews and confirms now look up unanswered release attempts in the ERP before planning, so
   orders found there count as released and no duplicate is created, and planning answers 502 with no
   plan or row written when the ERP cannot be read (#2211).
+- The Overview's "Applied in the ERP" tile now gives its progress bar the same share wording as the
+  tile note — "Less than 1%", "More than 99%" or a whole percent — so the bar and the note never differ
+  (#2291).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

@@ -15,7 +15,9 @@
 // code as today without either), Receipts, On time (the rate as a
 // whole percent with "(<on_time> of <with_promise>)" after it,
 // "No promised dates" when the rate is null; below 80% the figure
-// gets a leading ▼ marker and the risk colour tokens), Late, Avg
+// gets a leading ▼ marker and the risk colour tokens; when receipts
+// are left out of the basis, a note beneath the figure says how many
+// and why), Late, Avg
 // days late, Max days late (an em dash when null), Avg lead time (d,
 // one decimal), P90 lead time (d) and Last receipt. With no suppliers
 // an empty note shows ("No receipts in this window."); a failed
@@ -163,7 +165,7 @@
         ? supplier.on_time_rate
         : null;
     if (rate === null) {
-      return { text: NO_PROMISED, risk: false };
+      return { text: NO_PROMISED, risk: false, rated: false };
     }
     var percent = Math.round(rate * 100);
     var basis =
@@ -171,7 +173,71 @@
     return {
       text: percent + '% (' + basis + ')',
       risk: rate < RISK_RATE,
+      rated: true,
     };
+  }
+
+  // A whole count, or null when the server carries no usable one:
+  // a finite whole number, never below zero, by number or by trimmed
+  // text. A count that is missing, fractional or negative cannot be
+  // added up, so it answers null rather than a rounded figure.
+  function countValue(value) {
+    var parsed = window.Shared.asNumber(value);
+    return isNumber(parsed) && Math.floor(parsed) === parsed && parsed >= 0
+      ? parsed
+      : null;
+  }
+
+  // The note beneath an On time figure, when receipts are left out of
+  // its basis: how many were left out, and why — promised on or
+  // before the order day (the count the server already carries as
+  // default_promise), and the rest, which have no usable promised
+  // date, as the residual left after that count. No note when every
+  // receipt counts, when the figure already reads "No promised
+  // dates", or when the counts do not add up: on time and late that
+  // do not make up the receipts with a promise, a default count above
+  // the left-out total, or any of the five counts unusable. The
+  // residual is never read off a count of receipts with no promised
+  // date — the answer carries none, and a promised date with no order
+  // date to judge it against counts toward it just as a missing
+  // promised date does.
+  function excludedNote(supplier, rated) {
+    if (!rated) {
+      return '';
+    }
+    var receipts = countValue(supplier.receipts);
+    var withPromise = countValue(supplier.with_promise);
+    var defaultPromise = countValue(supplier.default_promise);
+    var onTime = countValue(supplier.on_time);
+    var late = countValue(supplier.late);
+    if (
+      receipts === null ||
+      withPromise === null ||
+      defaultPromise === null ||
+      onTime === null ||
+      late === null ||
+      onTime + late !== withPromise
+    ) {
+      return '';
+    }
+    var leftOut = receipts - withPromise;
+    if (leftOut <= 0 || defaultPromise > leftOut) {
+      return '';
+    }
+    var noUsable = leftOut - defaultPromise;
+    var why;
+    if (noUsable === 0) {
+      why = 'promised on or before the order day';
+    } else if (defaultPromise === 0) {
+      why = 'no usable promised date';
+    } else {
+      why =
+        wholeNumber(defaultPromise) +
+        ' promised on or before the order day, ' +
+        wholeNumber(noUsable) +
+        ' with no usable promised date';
+    }
+    return wholeNumber(leftOut) + ' left out: ' + why + '.';
   }
 
   /* ------------------------------ loading ------------------------------ */
@@ -354,6 +420,7 @@
 
   function supplierHtml(supplier) {
     var rate = rateFigure(supplier);
+    var note = excludedNote(supplier, rate.rated);
     return (
       '<tr class="sp-row">' +
       '<td class="sp-cell-supplier">' + supplierIdentityHtml(supplier) + '</td>' +
@@ -362,6 +429,11 @@
         '<span class="sp-rate' + (rate.risk ? ' sp-rate--risk' : '') + '">' +
         esc((rate.risk ? '\u25bc ' : '') + rate.text) +
         '</span>' +
+        (note
+          ? '<span class="sp-rate-note" data-testid="suppliers-on-time-note">' +
+            esc(note) +
+            '</span>'
+          : '') +
       '</td>' +
       '<td class="sp-cell-figure">' + esc(wholeNumber(supplier.late)) + '</td>' +
       '<td class="sp-cell-figure">' + esc(oneDecimal(supplier.avg_days_late)) + '</td>' +

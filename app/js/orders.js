@@ -308,6 +308,7 @@
   var DEFAULT_HORIZON_DAYS = 7;
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the body, then its table regions
   // The attached transfers panel, when it also carries lineMarks (the
   // plan rows' marks): null otherwise.
   var transfersPanel = null;
@@ -976,20 +977,12 @@
     if (!rootEl) {
       return;
     }
-    // The re-render replaces the scroll container (.op-body) whole,
-    // and a fresh element opens scrolled to the top — so every
-    // re-render (a busy button, an answer landing, the plan's
-    // Refresh) would yank a reader back to the top of the lists.
-    // Carry the scroll position over: the lists stay where the
-    // reader left them, and a control clicked at the bottom of the
-    // lists re-renders in place.
-    var scrollEl = rootEl.querySelector('.op-body');
-    var scrollTop = scrollEl ? scrollEl.scrollTop : 0;
-    rootEl.innerHTML = shellHtml();
-    var nextScrollEl = rootEl.querySelector('.op-body');
-    if (nextScrollEl && scrollTop !== 0) {
-      nextScrollEl.scrollTop = scrollTop;
+    if (!redraw) {
+      return;
     }
+    redraw(function () {
+      rootEl.innerHTML = shellHtml();
+    });
   }
 
   // The answer has no lines: its own line_count is 0 (a numeric "0"
@@ -1286,8 +1279,15 @@
         EM_DASH;
     }
     var vendor = nonEmptyString(group.vendor_code);
+    var source = nonEmptyString(group.source_system) || '';
+    var codeText =
+      group.supplier_code === null || group.supplier_code === undefined
+        ? ''
+        : String(group.supplier_code);
     return (
-      '<section class="op-supplier" data-testid="orders-supplier">' +
+      '<section class="op-supplier" data-row="' +
+      esc(encodeURIComponent(source) + '/' + encodeURIComponent(codeText)) +
+      '" data-testid="orders-supplier">' +
       '<header class="op-supplier-head">' +
       '<h2 class="op-supplier-title">' + esc(heading) + '</h2>' +
       (vendor ? '<span class="op-supplier-vendor">' + esc(vendor) + '</span>' : '') +
@@ -1700,6 +1700,11 @@
     attachPanels();
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
+    redraw = window.Shared.placeKeeper(rootEl, '.op-body', [
+      '.op-lines-region',
+      '.op-top-ups-region',
+      '.op-transfers-region',
+    ]);
     render();
 
     var appEl = document.getElementById(APP_ID);

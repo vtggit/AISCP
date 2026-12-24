@@ -198,6 +198,7 @@
   };
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the releases table, then the sections below it
 
   var state = {
     data: null, // the newest successful answer: { as_of, orders, counts }
@@ -342,7 +343,12 @@
     if (!rootEl) {
       return;
     }
-    rootEl.innerHTML = shellHtml();
+    if (!redraw) {
+      return;
+    }
+    redraw(function () {
+      rootEl.innerHTML = shellHtml();
+    }, state.filter);
   }
 
   // The shell gates [data-admin-only] elements from the sign-in's
@@ -559,7 +565,7 @@
   function orderHtml(order, id) {
     var expanded = state.expanded === id;
     var html =
-      '<tr class="rl-row" data-row-id="' + id + '" tabindex="0" ' +
+      '<tr class="rl-row" data-row="release ' + id + '" data-row-id="' + id + '" tabindex="0" ' +
       'aria-expanded="' + (expanded ? 'true' : 'false') + '" data-testid="releases-row">' +
       '<td class="rl-cell-order">' + esc(order.order_nbr) + '</td>' +
       '<td class="rl-cell-state">' + badgeHtml(order.state) + readNoteHtml(order) + '</td>' +
@@ -581,7 +587,9 @@
 
   function badgeHtml(stateValue) {
     var stateKey = typeof stateValue === 'string' ? stateValue : '';
-    var label = STATE_LABEL[stateKey] || (stateKey !== '' ? stateKey : EM_DASH);
+    var label = Object.prototype.hasOwnProperty.call(STATE_LABEL, stateKey)
+      ? STATE_LABEL[stateKey]
+      : stateKey !== '' ? stateKey : EM_DASH;
     var cls = 'rl-badge';
     var marker = '';
     if (stateKey === 'late') {
@@ -860,19 +868,8 @@
     if (!isFinite(id) || id < 0) {
       return;
     }
-    // The render below replaces this element: when the row held the
-    // keyboard focus (the Enter path), hand the focus back to its
-    // fresh twin, or the next keypress lands on <body> and the
-    // second Enter never collapses.
-    var hadFocus = document.activeElement === row;
     state.expanded = state.expanded === id ? null : id;
     render();
-    if (hadFocus) {
-      var fresh = rootEl.querySelector('tr.rl-row[data-row-id="' + id + '"]');
-      if (fresh) {
-        fresh.focus();
-      }
-    }
   }
 
   /* ------------------------------ lifecycle ---------------------------- */
@@ -954,6 +951,12 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('keydown', onRootKeydown);
+    redraw = window.Shared.placeKeeper(rootEl, '.rl-table-region', [
+      '.rl-transfers',
+      '.rl-transfers-region',
+      '.rl-grants',
+      '.rl-grants-region',
+    ]);
     attachPanels();
     render();
 

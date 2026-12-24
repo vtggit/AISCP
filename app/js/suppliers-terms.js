@@ -277,7 +277,7 @@
       );
     }
     return (
-      '<div class="sp-terms-region">' +
+      '<div class="sp-terms-region" data-list="' + esc(termsState.label || '') + '">' +
       '<table class="sp-terms-table" data-testid="suppliers-terms-table">' +
       '<caption class="sp-terms-caption">' +
         esc(rows.length + ' items for ' + (termsState.label || '')) +

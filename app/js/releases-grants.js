@@ -598,7 +598,7 @@
       stateText = parts.join(' ');
     }
     return (
-      '<tr class="rl-grant-row" data-grant-id="' + esc(grant.id) + '" data-testid="releases-grant">' +
+      '<tr class="rl-grant-row" data-row="grant ' + esc(grant.id) + '" data-grant-id="' + esc(grant.id) + '" data-testid="releases-grant">' +
       '<td class="rl-grant-process">' + esc(processLabel(grant.process)) + '</td>' +
       '<td class="rl-grant-money">' + esc(dollarsAndCents(grant.max_document_value)) + '</td>' +
       '<td class="rl-grant-money">' + esc(dollarsAndCents(grant.max_daily_value)) + '</td>' +
@@ -642,6 +642,7 @@
       html +=
         '<button type="button" class="rl-grant-revoke' + (armed ? ' rl-grant-revoke--confirm' : '') + '" ' +
         'data-testid="releases-grant-revoke"' +
+        (armed ? ' data-armed="yes"' : '') +
         (form.revoking ? ' disabled' : '') +
         '>' +
         esc(armed ? 'Confirm revoke' : 'Revoke') +
@@ -765,7 +766,9 @@
       key === 'released' && leftOutCounts(run.left_out).failed > 0;
     var label = partlyReleased
       ? PARTLY_RELEASED_LABEL
-      : OUTCOME_LABEL[key] || (key !== '' ? key : EM_DASH);
+      : Object.prototype.hasOwnProperty.call(OUTCOME_LABEL, key)
+        ? OUTCOME_LABEL[key]
+        : key !== '' ? key : EM_DASH;
     var cls =
       key === 'failed' || partlyReleased
         ? 'rl-grant-outcome rl-grant-outcome--failed'

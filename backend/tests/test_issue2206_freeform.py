@@ -18,11 +18,16 @@ routes and the public release functions:
   * a release that lands while ``read_transfer_suggestions`` runs,
     after the suggestions are built and before they are answered,
     refuses the confirm with 409 naming that transfer, with no
-    further row and no further transfer.
+    further row and no further transfer;
+  * a read without its taken tags gets them read afresh, so the plan
+    takes the next free tag;
+  * a standing grant's run that meets that refusal records its run
+    as ``skipped``, naming the transfer that came first, and sends
+    nothing.
 """
 
 import os
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from fastapi import HTTPException
@@ -42,12 +47,19 @@ from app.repositories.item_sites_postgres_repository import (
 from app.repositories.transfer_releases_postgres_repository import (
     TransferReleasePostgresRepository,
 )
+from app.supply import standing_release
 from app.supply.transfer_release import (
     read_transfer_suggestions,
     refresh_transfer_release_statuses,
     transfer_release_plan,
 )
-from tests.factories import insert_demand_events, insert_item_site
+from tests.factories import (
+    insert_demand_events,
+    insert_item_site,
+    insert_lead_times,
+    insert_on_hand,
+    insert_open_purchase_line,
+)
 
 URL = "/api/supply-plan/transfers/release"
 
@@ -67,6 +79,7 @@ AS_OF = date(2026, 12, 18)
 ITEM_A = "I-2206-A"
 ITEM_B = "I-2206-B"
 ITEM_C = "I-2206-C"
+ITEM_FRESH = "I-2206-F"
 SITE_FROM = "154"
 SITE_TO = "159"
 TAG = "2206"
@@ -422,3 +435,96 @@ def test_issue2206_freeform(monkeypatch, client, admin_token) -> None:
     assert len(create_calls) == calls_before
     assert len(store) == store_before
     assert repo.orders_by_origin(AS_OF)[_counted(5)] == "003219"
+
+    # -- A read without its taken tags: the plan reads them afresh, so
+    # it takes the next free tag, (6). ----------------------------
+    bare = {key: value for key, value in suggestions.items() if key != "taken"}
+    plan = transfer_release_plan([_entry(ITEM_A)], suggestions=bare)
+    assert plan["groups"][0]["origin"] == _counted(6)
+
+    # -- A standing grant's run meets that refusal: nothing was sent,
+    # so the run is skipped, naming the transfer that came first. ----
+    # Every feed table holds fresh Acumatica data, so the run's data-age
+    # check lets it through to its confirm.
+    with get_cursor() as cur:
+        insert_demand_events(
+            cur,
+            ITEM_FRESH,
+            SITE_FROM,
+            {AS_OF: 1.0},
+            tag=TAG,
+            source_system="acumatica",
+        )
+        insert_on_hand(
+            cur,
+            ITEM_FRESH,
+            SITE_FROM,
+            1.0,
+            datetime(2026, 12, 18, tzinfo=UTC),
+            tag=TAG,
+            source_system="acumatica",
+        )
+        insert_open_purchase_line(
+            cur,
+            ITEM_FRESH,
+            SITE_FROM,
+            "2206-fresh",
+            tag=TAG,
+            open_units=0.0,
+            as_of=datetime(2026, 12, 18, tzinfo=UTC),
+            source_system="acumatica",
+        )
+        insert_lead_times(
+            cur,
+            ITEM_FRESH,
+            [(date(2026, 11, 28), date(2026, 12, 8))],
+            tag=TAG,
+            supplier_code="S-2206",
+            site_code=SITE_FROM,
+            source_system="acumatica",
+        )
+    granted = admin.post(
+        "/api/standing-grants",
+        json={
+            "process": "transfer_release",
+            "max_document_value": 2000,
+            "max_daily_value": 100000,
+            "max_data_age_hours": 24,
+        },
+    )
+    assert granted.status_code == 201, granted.text
+    grant_interloper_done = {"value": False}
+
+    def build_with_grant_interloper(as_of=None):
+        result = original_build(as_of)
+        if not grant_interloper_done["value"]:
+            grant_interloper_done["value"] = True
+            release_id = repo.insert_pending(
+                origin=_counted(6),
+                from_site_code=SITE_FROM,
+                to_site_code=SITE_TO,
+                lines=[{"item_code": ITEM_A, "quantity": 120}],
+                actor="another",
+            )
+            repo.update_outcome(release_id, outcome="created", reference_nbr="003220")
+        return result
+
+    monkeypatch.setattr(
+        supply_plan, "build_transfer_suggestions", build_with_grant_interloper
+    )
+    rows_before = len(release_rows())
+    calls_before = len(create_calls)
+    store_before = len(store)
+    run = standing_release.run_transfer_grant()
+    assert grant_interloper_done["value"] is True
+    assert run["outcome"] == "skipped", run
+    assert run["reason"] == (
+        "Nothing was released: another release came first and created "
+        "003220. Preview the plan again."
+    )
+    # Only the release that came first wrote a row; the run sent nothing.
+    assert len(release_rows()) == rows_before + 1
+    assert release_rows()[-1]["origin"] == _counted(6)
+    assert release_rows()[-1]["actor"] == "another"
+    assert len(create_calls) == calls_before
+    assert len(store) == store_before

@@ -324,9 +324,7 @@ def run_order_plan_grant(now: datetime | None = None) -> dict:
     value, or ``failed`` "every release group failed: <the first
     failed group's error>" with the chosen groups' count and value
     when every chosen group failed — an ``HTTPException`` records
-    ``failed`` with the refusal's reason, except a 409 because a
-    planned tag became taken, which records ``skipped`` with the
-    refusal's reason naming the colliding transfers, and the re-raise after the
+    ``failed`` with the refusal's reason, and the re-raise after the
     row is written when the send raised something else.  After the
     confirm answers, the run records the release's short suppliers
     through

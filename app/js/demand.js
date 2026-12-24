@@ -13,7 +13,7 @@
 //     chip per demand class present in the rows, each with its count
 //     and aria-pressed; choosing one narrows the list without a
 //     request;
-//   * a list pane (left): a sticky column header (item, site, class,
+//   * a list pane (left): a sticky column header (item, site, demand pattern,
 //     method, the 12-bucket forecast total, the backtest error as a
 //     percentage — an em dash when there is no backtest) above the
 //     rows, which scroll under it; between 901 and 1365 px the
@@ -367,7 +367,7 @@
 
 
 
-  // "smooth" -> "Smooth" (the chips and the row's class column).
+  // "smooth" -> "Smooth" (the chips and the row's demand pattern column).
   function classLabel(value) {
     var text = value == null ? '' : String(value);
     if (!text) {
@@ -836,7 +836,7 @@
 
   function renderMain() {
     return (
-      '<div class="d-chips" role="group" aria-label="Demand class filter">' +
+      '<div class="d-chips" role="group" aria-label="Demand pattern filter">' +
         renderChips() +
       '</div>' +
       realisedSummaryHtml() +
@@ -906,7 +906,7 @@
       '<div class="d-row-head">' +
         '<span class="d-h-item">Item</span>' +
         '<span class="d-h-site">Site</span>' +
-        '<span class="d-h-class">Class</span>' +
+        '<span class="d-h-class">Demand pattern</span>' +
         '<span class="d-h-method">Method</span>' +
         '<span class="d-h-total">12-bucket total</span>' +
         '<span class="d-h-error">Backtest error</span>' +

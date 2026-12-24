@@ -538,7 +538,7 @@ test('issue338 freeform', async ({ page }) => {
   expect(await head.locator('span').evaluateAll((spans) => spans.map((s) => s.textContent))).toEqual([
     'Item',
     'Site',
-    'Class',
+    'Demand pattern',
     'Method',
     '12-bucket total',
     'Backtest error',

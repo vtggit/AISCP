@@ -376,7 +376,7 @@ test('issue699 freeform', async ({ page }) => {
   expect(headers).toEqual([
     'Item',
     'Site',
-    'Class',
+    'Demand pattern',
     'ERP reorder point',
     'Empirical reorder point',
     'Change ($)',

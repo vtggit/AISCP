@@ -14,7 +14,9 @@
 // copy of it.
 //
 // The test is TOP-LEVEL and its title is the full proof name
-// ("issue2376 freeform").
+// ("issue2376 freeform"). A second one keeps the mouse and small
+// windows as they were: a click on plain text leaves the page keys
+// to the list under it, and the link brings the title into sight.
 
 const { test, expect } = require('@playwright/test');
 
@@ -35,11 +37,11 @@ const DECISION = {
   decided_at: '2026-09-18T09:00:00Z',
 };
 
-async function mockApi(page) {
+async function mockApi(page, decisions = [DECISION]) {
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.startsWith('/api/drift/decisions')) {
-      return route.fulfill({ status: 200, json: [DECISION] });
+      return route.fulfill({ status: 200, json: decisions });
     }
     if (path.startsWith('/api/excess/decisions') || path.startsWith('/api/stockout/decisions')) {
       return route.fulfill({ status: 200, json: [] });
@@ -189,4 +191,47 @@ test('issue2376 freeform', async ({ page }) => {
   }
 
   expect(pageErrors).toEqual([]);
+});
+
+test('issue2376 page keys and small windows', async ({ page }) => {
+  const decisions = Array.from({ length: 80 }, (_, i) => ({
+    ...DECISION,
+    id: 'd' + i,
+    item_code: 'ITEM-' + i,
+    reason: 'Reason ' + i,
+  }));
+
+  // A fresh page each time: after a click, Tab would start from the
+  // place clicked, not from the top.
+  async function openLog(viewport) {
+    const fresh = await page.context().newPage();
+    await fresh.setViewportSize(viewport);
+    await mockApi(fresh, decisions);
+    await bootAs(fresh, '/#/log', 'admin');
+    await waitForView(fresh, 'log');
+    await expect(fresh.locator('.log-item-link').first()).toBeVisible();
+    return fresh;
+  }
+
+  // Without the link, and after it: a click on plain text, then
+  // PageDown moves the log.
+  for (const useLink of [false, true]) {
+    const fresh = await openLog({ width: 1440, height: 900 });
+    if (useLink) {
+      await firstTabAndUse(fresh);
+    }
+    await fresh.getByText('Reason 2', { exact: true }).first().click();
+    const top = () => fresh.locator('.log-scroll').evaluate((el) => el.scrollTop);
+    const before = await top();
+    await fresh.keyboard.press('PageDown');
+    await expect.poll(top).toBeGreaterThan(before);
+    await fresh.close();
+  }
+
+  // A laptop at 200 % zoom: the menu is taller than the window, and
+  // the link still brings the screen's title into sight.
+  const low = await openLog({ width: 683, height: 330 });
+  await firstTabAndUse(low);
+  await expectInSight(low, low.locator('#page-title'));
+  await low.close();
 });

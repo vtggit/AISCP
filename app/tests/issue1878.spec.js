@@ -260,7 +260,7 @@ test('issue1878 freeform', async ({ page }) => {
   // The grants card stands directly after the work card and
   // directly before the attention region.
   await expect(page.locator('#ov-region-work + #ov-region-grants')).toHaveCount(1);
-  await expect(page.locator('#ov-region-grants + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-grants:last-child')).toHaveCount(1);
 
   // Exactly one grants read went out.
   await expect.poll(() => api.grantsGets).toBe(1);
@@ -282,7 +282,7 @@ test('issue1878 freeform', async ({ page }) => {
     window.Overview.activate();
   });
   await expect(page.locator('#ov-region-grants')).toHaveCount(0);
-  await expect(page.locator('#ov-region-work + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-work:last-child')).toHaveCount(1);
   await expect(page.locator('#ov-region-work .ov-work-row')).toHaveCount(1);
 
   // With the read answering again, the same calls bring the grants
@@ -293,7 +293,7 @@ test('issue1878 freeform', async ({ page }) => {
     window.Overview.activate();
   });
   await expect(page.locator('#ov-region-work + #ov-region-grants')).toHaveCount(1);
-  await expect(page.locator('#ov-region-grants + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-grants:last-child')).toHaveCount(1);
   await expect(page.locator('#ov-region-grants .ov-grants-title')).toHaveText('Standing grants');
 
   // window.Overview.reset() removes both cards, and the next
@@ -307,7 +307,7 @@ test('issue1878 freeform', async ({ page }) => {
     window.Overview.activate();
   });
   await expect(page.locator('#ov-region-work + #ov-region-grants')).toHaveCount(1);
-  await expect(page.locator('#ov-region-grants + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-grants:last-child')).toHaveCount(1);
 
   // The page raised no error.
   expect(pageErrors).toEqual([]);
@@ -323,7 +323,7 @@ test('issue1878 freeform', async ({ page }) => {
   // The work card renders its row and stands directly before the
   // attention region, which reads the empty note.
   await expect(bare.locator('#ov-region-work .ov-work-row')).toHaveCount(1);
-  await expect(bare.locator('#ov-region-work + .ov-attention')).toHaveCount(1);
+  await expect(bare.locator('#ov-region-work:last-child')).toHaveCount(1);
   await expect(bare.locator('#ov-attention-body')).toHaveText(
     'Nothing needs a decision right now.',
   );

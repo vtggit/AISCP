@@ -42,7 +42,7 @@
 //   * the "Standing grants" card — GET
 //     /api/standing-grants/record, the card's own read beside the
 //     Work scorecard card, directly after it and the last card
-//     above the attention region: the intro line and one row per
+//     appended to .ov: the intro line and one row per
 //     usable entry in the answer's order, each row the grant's step
 //     above its counts — "No runs yet" while the entry's runs is 0,
 //     "Runs: <runs>; nothing was due" while runs - nothing_due is
@@ -73,13 +73,13 @@
   /* --------------------------- standing grants -------------------------- */
 
   // The "Standing grants" card: directly after the Work scorecard
-  // card and directly before the attention region, so that it is the
-  // last card above it; with no attention region in .ov it is
-  // appended to .ov. A failed read — any status, a network error,
+  // card, appended to .ov as its last child. A failed read — any
+  // status, a network error,
   // or a body that is not an object whose processes is an array
   // holding at least one usable entry — removes the card: no error
   // text, no Retry and no skeleton survive; the next load recreates
-  // the section directly before the attention region. An entry is
+  // the section appended to .ov, after the Work scorecard card if
+  // it stands. An entry is
   // usable while its process is order_plan_release or
   // transfer_release, its runs, sent_everything and nothing_due are
   // each a number for which isMoney holds, its rate is null or such
@@ -106,14 +106,13 @@
     section.id = GRANTS_REGION_ID;
     section.className = 'card ov-grants';
     section.setAttribute('aria-label', 'Standing grants');
-    // Directly after the Work scorecard card and directly before the
-    // attention region, so that it is the last card above it; with
-    // no attention region in .ov, appended to .ov.
+    // Directly after the Work scorecard card, appended to .ov as
+    // its last child.
     var container = document.querySelector('#view-overview .ov');
     if (container) {
-      var attention = container.querySelector('.ov-attention');
-      if (attention) {
-        attention.insertAdjacentElement('beforebegin', section);
+      var work = document.getElementById('ov-region-work');
+      if (work && work.parentNode === container) {
+        work.insertAdjacentElement('afterend', section);
       } else {
         container.appendChild(section);
       }

@@ -72,6 +72,10 @@
 //     directly before its Open button; a failed read leaves the block
 //     out — the card renders exactly as before, no error text, no
 //     Retry, no new [role="alert"];
+//   * the attention region — "Needs a decision, largest money first",
+//     the five undecided rows with the most money across the three
+//     lists; it renders only when all three lists loaded, never from
+//     partial list data;
 //   * the Released orders card — GET /api/aggregate/releases: the four
 //     state counts (Late, Awaiting approval, Partly received,
 //     Received), the oldest waiting approval order and the link to
@@ -94,11 +98,7 @@
 //   * Work — the work panel's card; the panel is a module of its
 //     own, app/js/overview-work.js,
 //   * Standing grants — the grants panel's card; the panel is a
-//     module of its own, app/js/overview-grants.js,
-//   * the attention region — "Needs a decision, largest money first",
-//     the five undecided rows with the most money across the three
-//     lists; it renders only when all three lists loaded, never from
-//     partial list data.
+//     module of its own, app/js/overview-grants.js.
 //
 // While a region loads it shows a quiet skeleton. A failed load shows
 // an inline message with a Retry button in the failed region; Retry
@@ -122,8 +122,9 @@
 // card, the exceptions panel's card after the abc panel's, the
 // supply panel's card after the exceptions panel's, the overrides
 // panel's card after the supply panel's, the work panel's card
-// directly before the attention region, the grants panel's card
-// after the work panel's. At boot, where it ensured the supply
+// appended to .ov after the overrides panel's card, the grants
+// panel's card appended to .ov after the work panel's. At boot,
+// where it ensured the supply
 // card's section, the view calls attachPanels(): it
 // looks up each name on
 // window.OverviewPanels and attaches each registered panel in that
@@ -1003,9 +1004,9 @@
     // read failed; the supply card after the exceptions card, where
     // that card would stand when its read failed; the overrides card
     // after the supply card, where that card would stand when its
-    // read failed; the work panel's card directly before the
-    // attention region, the grants panel's card after the work
-    // panel's, or appended to .ov without it) and again after any
+    // read failed; the work panel's card appended to .ov after the
+    // overrides card, the grants panel's card appended to .ov after
+    // the work panel's) and again after any
     // failed read removed them (see attachPanels).
     attachPanels();
     attachBlocks();

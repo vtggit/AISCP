@@ -40,8 +40,8 @@
 //     line reads "AISCP had proposed the answer for 6 of 8
 //     acknowledgements (75%)" and its link goes to #/exceptions;
 //     the container holds, in order, the tiles, the list cards, the
-//     Released orders card, the ABC card, the exceptions card and
-//     the attention region; exactly one read of each of the three
+//     attention region, the Released orders card, the ABC card and
+//     the exceptions card; exactly one read of each of the three
 //     went out; with the class read failing,
 //     window.Overview.invalidate() and then window.Overview.activate()
 //     remove the ABC card and keep the exceptions card, right after
@@ -59,8 +59,8 @@
 //     panel registered; window.Overview.reset() and then
 //     window.Overview.activate() read the summary again, the
 //     attention list still renders, and the container holds the
-//     tiles, the list cards, the Released orders card and the
-//     attention region; none of the three reads goes out, and the
+//     tiles, the list cards, the attention region and the
+//     Released orders card; none of the three reads goes out, and the
 //     page raises no error;
 //   * the view's source: app/js/overview.js declares none of the
 //     moved functions ensureAbcSection, removeAbcSection,
@@ -324,15 +324,16 @@ test('issue1918 freeform', async ({ page }) => {
   expect(openHref).toBe('#/exceptions');
 
   // The container holds, in order, the tiles, the list cards, the
-  // Released orders card, the ABC card, the exceptions card and the
-  // attention region (the other four cards are gone after their 404).
+  // attention region, the Released orders card, the ABC card and
+  // the exceptions card (the other four cards are gone after
+  // their 404).
   await expect.poll(() => containerOrder(page)).toEqual([
     'ov-region-tiles',
     'ov-cards',
+    'ov-attention',
     'ov-region-releases',
     'ov-region-abc',
     'ov-region-exceptions',
-    'ov-attention',
   ]);
 
   // Exactly one read of each of the three went out.
@@ -421,10 +422,10 @@ test('issue1918 freeform', async ({ page }) => {
   await expect.poll(() => containerOrder(page)).toEqual([
     'ov-region-tiles',
     'ov-cards',
+    'ov-attention',
     'ov-region-releases',
     'ov-region-abc',
     'ov-region-exceptions',
-    'ov-attention',
   ]);
 
   // The page raised no error.
@@ -457,7 +458,7 @@ test('issue1918 freeform', async ({ page }) => {
 
   // reset and then activate read the summary again, the attention
   // list still renders, and the container holds the tiles, the list
-  // cards, the Released orders card and the attention region.
+  // cards, the attention region and the Released orders card.
   const summaryGetsBefore = bareMock.api.summaryGets;
   await bare.evaluate(() => {
     window.Overview.reset();
@@ -470,8 +471,8 @@ test('issue1918 freeform', async ({ page }) => {
   await expect.poll(() => containerOrder(bare)).toEqual([
     'ov-region-tiles',
     'ov-cards',
-    'ov-region-releases',
     'ov-attention',
+    'ov-region-releases',
   ]);
 
   // None of the three reads went out, and the page raised no error.

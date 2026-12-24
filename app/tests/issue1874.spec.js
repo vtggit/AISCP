@@ -212,7 +212,7 @@ test('issue1874 freeform', async ({ page }) => {
   // The Standing grants card is gone after its 404, and the work
   // card stands directly before the attention region.
   await expect(page.locator('#ov-region-grants')).toHaveCount(0);
-  await expect(page.locator('#ov-region-work + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-work:last-child')).toHaveCount(1);
 
   // Exactly one scorecard read went out.
   await expect.poll(() => api.scorecardGets).toBe(1);
@@ -244,7 +244,7 @@ test('issue1874 freeform', async ({ page }) => {
     .locator('#ov-region-work .ov-work-counts')
     .evaluateAll((rows) => rows.map((row) => row.textContent));
   expect(countsAgain).toEqual(EXPECTED_COUNTS);
-  await expect(page.locator('#ov-region-work + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-work:last-child')).toHaveCount(1);
 
   // window.Overview.reset() removes the card, and the next
   // window.Overview.activate() brings it back.
@@ -256,7 +256,7 @@ test('issue1874 freeform', async ({ page }) => {
     window.Overview.activate();
   });
   await expect(page.locator('#ov-region-work .ov-work-title')).toHaveText('Work scorecard');
-  await expect(page.locator('#ov-region-work + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-work:last-child')).toHaveCount(1);
 
   // The page raised no error.
   expect(pageErrors).toEqual([]);

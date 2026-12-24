@@ -690,10 +690,10 @@ test('issue1503 freeform', async ({ page }) => {
     const attention = document.querySelector('.ov-attention');
     return {
       prevIsWork: !!(grants && grants.previousElementSibling === work),
-      nextIsAttention: !!(grants && grants.nextElementSibling === attention),
+      nextIsNull: !!(grants && grants.nextElementSibling === null),
       workPrevIsOverrides: !!(work && work.previousElementSibling === overrides),
     };
-  })).toEqual({ prevIsWork: true, nextIsAttention: true, workPrevIsOverrides: true });
+  })).toEqual({ prevIsWork: true, nextIsNull: true, workPrevIsOverrides: true });
 
   // The list holds the two rows, one per usable entry in the
   // answer's order: their processes, their steps and their counts.
@@ -811,9 +811,9 @@ test('issue1503 freeform', async ({ page }) => {
     const attention = document.querySelector('.ov-attention');
     return {
       prevIsWork: !!(grants && grants.previousElementSibling === work),
-      nextIsAttention: !!(grants && grants.nextElementSibling === attention),
+      nextIsNull: !!(grants && grants.nextElementSibling === null),
     };
-  })).toEqual({ prevIsWork: true, nextIsAttention: true });
+  })).toEqual({ prevIsWork: true, nextIsNull: true });
   expect(pageErrors).toEqual([]);
 
   // --- Case 8: phone width — no sideways scroll -------------------------
@@ -896,9 +896,9 @@ test('issue1503 freeform', async ({ page }) => {
     const attention = document.querySelector('.ov-attention');
     return {
       prevIsWork: !!(grants && grants.previousElementSibling === work),
-      nextIsAttention: !!(grants && grants.nextElementSibling === attention),
+      nextIsNull: !!(grants && grants.nextElementSibling === null),
     };
-  })).toEqual({ prevIsWork: true, nextIsAttention: true });
+  })).toEqual({ prevIsWork: true, nextIsNull: true });
   expect(pageErrors).toEqual([]);
 
   // The admin-only controls are absent while the page still renders:

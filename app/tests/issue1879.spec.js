@@ -258,10 +258,10 @@ test('issue1879 freeform', async ({ page }) => {
   // Exceptions today, Work scorecard and Standing grants — get the
   // 404 and are removed.
   await expect(page.locator('#ov-region-tiles + .ov-cards')).toHaveCount(1);
-  await expect(page.locator('.ov-cards + #ov-region-releases')).toHaveCount(1);
+  await expect(page.locator('.ov-cards + .ov-attention + #ov-region-releases')).toHaveCount(1);
   await expect(page.locator('#ov-region-releases + #ov-region-supply')).toHaveCount(1);
   await expect(page.locator('#ov-region-supply + #ov-region-overrides')).toHaveCount(1);
-  await expect(page.locator('#ov-region-overrides + .ov-attention')).toHaveCount(1);
+  await expect(page.locator('#ov-region-overrides:last-child')).toHaveCount(1);
 
   // Exactly one read of each card went out.
   await expect.poll(() => api.supplyGets).toBe(1);
@@ -364,8 +364,8 @@ test('issue1879 freeform', async ({ page }) => {
     'Nothing needs a decision right now.',
   );
   await expect(bare.locator('#ov-region-tiles + .ov-cards')).toHaveCount(1);
-  await expect(bare.locator('.ov-cards + #ov-region-releases')).toHaveCount(1);
-  await expect(bare.locator('#ov-region-releases + .ov-attention')).toHaveCount(1);
+  await expect(bare.locator('.ov-cards + .ov-attention + #ov-region-releases')).toHaveCount(1);
+  await expect(bare.locator('#ov-region-releases:last-child')).toHaveCount(1);
 
   // No read of either card went out, and the page raised no error.
   expect(bareMock.api.supplyGets).toBe(0);

@@ -500,6 +500,8 @@ test('issue2223 freeform', async ({ page }) => {
   await expect(page.locator('.q-chip[data-filter="all"]')).toBeFocused();
   await expect(page.locator('.q-chip[data-filter="open"]')).toHaveClass(/is-on/);
   await expect(rowLocator(page, 'D06').locator('.badge')).toHaveText('Dismissed');
+  // The answer has landed: the chip still has the keyboard.
+  await expect(page.locator('.q-chip[data-filter="all"]')).toBeFocused();
 
   // --- Accepting: the accepted row has the focus, and everything
   // sent holds only that one acceptance. ---

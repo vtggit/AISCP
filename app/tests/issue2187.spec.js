@@ -622,8 +622,8 @@ function demandProbe(expected) {
     };
     const visible = (el) => el && getComputedStyle(el).display !== 'none' && rectOf(el).width > 0;
     const notCut = (el) => el.scrollWidth <= el.clientWidth + 0.5;
-    const classVisible = expected.width > 1040;
-    const methodVisible = expected.width > 1365;
+    const classVisible = expected.width > 1365;
+    const methodVisible = expected.width > 900;
     if (visible(head.querySelector('.d-h-class')) !== classVisible) {
       problems.push('the class head shows ' + visible(head.querySelector('.d-h-class')));
     }

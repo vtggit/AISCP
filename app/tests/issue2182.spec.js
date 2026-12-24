@@ -266,7 +266,7 @@ function wideProbe(expected) {
   const headExpected = {
     'd-h-item': true,
     'd-h-site': true,
-    'd-h-class': true,
+    'd-h-class': expected.class,
     'd-h-method': expected.method,
     'd-h-total': true,
     'd-h-error': true,
@@ -490,7 +490,7 @@ test('issue2182 freeform', async ({ page }) => {
   // shown again at 1366 px and above, and named in the detail pane
   // at every one of them.
   const WIDE = [
-    { width: 1280, height: 720, method: false },
+    { width: 1280, height: 720, method: true },
     { width: 1366, height: 768, method: true },
     { width: 1440, height: 900, method: true },
     { width: 1920, height: 950, method: true },
@@ -500,11 +500,12 @@ test('issue2182 freeform', async ({ page }) => {
 
     const report = await page.evaluate(wideProbe, {
       method: viewport.method,
-      chosenMethod: ROWS[0].method,
+      class: viewport.width > 1365,
+      chosenMethod: 'Simple smoothing',
       periods: [PERIODS[0], PERIODS[1], PERIODS[0], PERIODS[1]],
     });
     expect(report.problems).toEqual([]);
-    expect(report.detailMethod).toBe(ROWS[0].method);
+    expect(report.detailMethod).toBe('Simple smoothing');
 
     // The override form, open under the first period row ...
     if ((await page.locator('[data-testid="override-form"]').count()) === 0) {

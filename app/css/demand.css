@@ -126,7 +126,7 @@
     minmax(6.5rem, 1.6fr)
     minmax(2.5rem, 0.7fr)
     minmax(5.5rem, 1fr)
-    minmax(6.25rem, 1.1fr)
+    minmax(7.5rem, 1.25fr)
     6.5rem
     5rem
     5rem;
@@ -218,6 +218,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-ink-2);
+}
+
+/* The method's plain-word label wraps onto a second line instead
+   of being cut: its longest words fit the column's minimum, so
+   only whole words ever break. */
+.d-method {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .d-total,
@@ -919,45 +929,24 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* 901-1365 px: the Method column drops, head and cells                */
+/* 901-1365 px: the demand-pattern column drops, head and cells,      */
+/* so the Method column keeps its room and its labels wrap whole.     */
 /* ------------------------------------------------------------------ */
 
 @media (min-width: 901px) and (max-width: 1365px) {
   .d-row-head,
   .d-row {
     grid-template-columns:
-      minmax(6.5rem, 1.6fr)
-      minmax(2.5rem, 0.7fr)
-      minmax(5.5rem, 1fr)
+      minmax(0, 1.6fr)
+      minmax(0, 0.7fr)
+      minmax(5rem, 1.2fr)
       6.5rem
-      5rem
-      5rem;
+      4.75rem
+      4.75rem;
   }
 
-  /* The method stays readable in the detail pane, which names the
-     method of the chosen row. */
-  .d-method,
-  .d-h-method {
-    display: none;
-  }
-}
-
-/* ------------------------------------------------------------------ */
-/* 901-1040 px: the Class column drops too, as the detail pane        */
-/* names the class of the chosen row.                                 */
-/* ------------------------------------------------------------------ */
-
-@media (min-width: 901px) and (max-width: 1040px) {
-  .d-row-head,
-  .d-row {
-    grid-template-columns:
-      minmax(6.5rem, 1.6fr)
-      minmax(2.5rem, 0.7fr)
-      6.5rem
-      4.5rem
-      4.5rem;
-  }
-
+  /* The pattern stays readable in the detail pane, which names the
+     pattern of the chosen row. */
   .d-class,
   .d-h-class {
     display: none;

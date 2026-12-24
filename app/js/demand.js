@@ -17,8 +17,10 @@
 //     method, the 12-bucket forecast total, the backtest error as a
 //     percentage — an em dash when there is no backtest) above the
 //     rows, which scroll under it; between 901 and 1365 px the
-//     Method column is hidden, head and cells — the detail pane
-//     names the method of the chosen row; the list read is limited to
+//     demand-pattern column is hidden, head and cells — the detail
+//     pane names the pattern of the chosen row, and the Method
+//     column stays, wrapping rather than cutting its plain-word
+//     labels; the list read is limited to
 //     1,000 entries, so when the answer arrives as an array of
 //     exactly 1,000 the pane says so — above the rows and the
 //     column header, one line
@@ -304,6 +306,8 @@
   /* ------------------------------ helpers ------------------------------ */
 
   var esc = window.Shared.esc;
+
+  var methodLabel = window.Shared.methodLabel;
 
   var isNumber = window.Shared.isFiniteNumber;
 
@@ -957,7 +961,7 @@
         '</span>' +
         '<span class="d-site">' + esc(row.site_code) + '</span>' +
         '<span class="d-class">' + esc(classLabel(row.demand_class)) + '</span>' +
-        '<span class="d-method">' + esc(row.method) + '</span>' +
+        '<span class="d-method">' + esc(methodLabel(row.method)) + '</span>' +
         '<span class="d-total">' + esc(quantityText(row.total_forecast)) + '</span>' +
         '<span class="d-bt-error">' + esc(wape) + '</span>' +
         '<span class="d-realised">' + esc(realised) + '</span>' +
@@ -1271,7 +1275,7 @@
         '<section class="d-section" aria-label="How this forecast was made">' +
           '<h3>How this forecast was made</h3>' +
           '<dl class="d-facts">' +
-            '<div class="d-fact"><dt>Method</dt><dd>' + esc(detail.method) + '</dd></div>' +
+            '<div class="d-fact"><dt>Method</dt><dd>' + esc(methodLabel(detail.method)) + '</dd></div>' +
             '<div class="d-fact"><dt>Parameters</dt><dd>' + paramsText(detail.params) + '</dd></div>' +
             '<div class="d-fact"><dt>History buckets used</dt><dd>' + esc(units(detail.history_buckets)) + '</dd></div>' +
           '</dl>' +

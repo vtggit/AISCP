@@ -483,7 +483,7 @@ test('issue694 freeform', async ({ page }) => {
         (child) => child.getAttribute('class'),
       ),
     ),
-  ).toEqual(['q-tabs', 'q-chips', 'q-downloads']);
+  ).toEqual(['q-tabs', 'q-chips', 'q-search', 'q-downloads']);
 
   // --- no request on load: none of the four CSV paths -----------------
   expect(csvRequests).toEqual([]);

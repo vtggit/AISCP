@@ -142,6 +142,8 @@ code is the authority for details.
 - The Push to ERP screen now reads its lists again after a push that failed with anything but a 403,
   and each preview answer keeps in the selection only the pairs whose row is writable, so a pair that
   was written or is blocked now leaves it (#2043).
+- The Push to ERP screen now has a select-all checkbox in the Select column head that selects every
+  writable row, and the Push button now shows how many rows are selected (#2289).
 
 **DDMRP**
 - Buffer designations by an admin, buffer zones from average daily usage and lead time with the

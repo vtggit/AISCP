@@ -576,6 +576,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Push to ERP screen keeps both tables' places and the keyboard focus across redraws, and shows what a
   push asked for in its confirmation and history, with "asked for" reorder points for failed or pending
   pushes and a "No answer yet" badge for `pending` (`app/js/writeback.js`).
+- The Push to ERP screen's Select column head, for an admin with at least one writable row, holds a
+  select-all checkbox that selects or clears every writable row, and the Push button reads
+  "Push <n> selected to ERP" when n rows are selected (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
   confirms; a reused order in `draft`, `sent` or `to approve` state, alone or merged with
   other tags, must hold what is confirmed — it must have exactly one line of the item, with

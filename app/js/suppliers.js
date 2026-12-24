@@ -189,13 +189,14 @@
   }
 
   // The note beneath an On time figure, when receipts are left out of
-  // its basis: how many were left out, and why — promised on the
-  // order day (the count the server already carries as
+  // its basis: how many were left out, and why — promised on or
+  // before the order day (the count the server already carries as
   // default_promise), and the rest, which have no usable promised
   // date, as the residual left after that count. No note when every
   // receipt counts, when the figure already reads "No promised
-  // dates", or when the counts do not add up: a default count above
-  // the left-out total, or any of the three counts unusable. The
+  // dates", or when the counts do not add up: on time and late that
+  // do not make up the receipts with a promise, a default count above
+  // the left-out total, or any of the five counts unusable. The
   // residual is never read off a count of receipts with no promised
   // date — the answer carries none, and a promised date with no order
   // date to judge it against counts toward it just as a missing
@@ -207,7 +208,16 @@
     var receipts = countValue(supplier.receipts);
     var withPromise = countValue(supplier.with_promise);
     var defaultPromise = countValue(supplier.default_promise);
-    if (receipts === null || withPromise === null || defaultPromise === null) {
+    var onTime = countValue(supplier.on_time);
+    var late = countValue(supplier.late);
+    if (
+      receipts === null ||
+      withPromise === null ||
+      defaultPromise === null ||
+      onTime === null ||
+      late === null ||
+      onTime + late !== withPromise
+    ) {
       return '';
     }
     var leftOut = receipts - withPromise;
@@ -215,18 +225,19 @@
       return '';
     }
     var noUsable = leftOut - defaultPromise;
-    var parts = [];
-    if (defaultPromise > 0) {
-      parts.push(wholeNumber(defaultPromise) + ' promised on the order day');
-    }
-    if (noUsable > 0) {
-      parts.push(
+    var why;
+    if (noUsable === 0) {
+      why = 'promised on or before the order day';
+    } else if (defaultPromise === 0) {
+      why = 'no usable promised date';
+    } else {
+      why =
+        wholeNumber(defaultPromise) +
+        ' promised on or before the order day, ' +
         wholeNumber(noUsable) +
-          ' with no usable promised date' +
-          (noUsable === 1 ? '' : 's'),
-      );
+        ' with no usable promised date';
     }
-    return wholeNumber(leftOut) + ' left out: ' + parts.join(', ') + '.';
+    return wholeNumber(leftOut) + ' left out: ' + why + '.';
   }
 
   /* ------------------------------ loading ------------------------------ */

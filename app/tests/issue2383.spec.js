@@ -3,15 +3,16 @@
 // basis.
 //
 // The performance answer carries, beside receipts and with_promise,
-// the server's own default_promise count: receipts promised on the
-// order day. The note beneath the figure says how many receipts
+// the server's own default_promise count: receipts promised on or
+// before the order day. The note beneath the figure says how many receipts
 // were left out and why — that counted default-promise total, and
 // the residual left after it, which have no usable promised date
 // (no promised date, or a promised date with no order date to
 // judge it against). Nothing is said when every receipt counts,
 // when the figure already reads "No promised dates", or when the
 // counts do not add up. The figure itself is unchanged, and the
-// note wraps beneath it rather than widening its column.
+// note wraps beneath it, over the column's whole width, rather than
+// widening its column.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with one handler, registered before bootAs's own
@@ -129,14 +130,27 @@ test('issue2383 freeform', async ({ page }) => {
     await expect(note).toHaveCount(0);
   }
 
-  // --- both reasons: 2 left out, 1 promised on the order day, and
+  // --- both reasons: 2 left out, 1 promised by the order day, and
   // --- 1 with no usable promised date (the residual: 12 - 10 - 1) --
   await expect(rows).toHaveCount(1);
   await expect(rate).toHaveText('90% (9 of 10)');
-  await expectNote('2 left out: 1 promised on the order day, 1 with no usable promised date.');
+  await expectNote(
+    '2 left out: 1 promised on or before the order day, 1 with no usable promised date.',
+  );
   const widthWithNote = await onTimeHeader.evaluate((el) =>
     el.getBoundingClientRect().width,
   );
+  // The note uses the whole width inside its cell.
+  const unused = await note.evaluate((el) => {
+    const cell = getComputedStyle(el.parentElement);
+    return (
+      el.parentElement.clientWidth -
+      parseFloat(cell.paddingLeft) -
+      parseFloat(cell.paddingRight) -
+      el.getBoundingClientRect().width
+    );
+  });
+  expect(Math.abs(unused)).toBeLessThanOrEqual(1);
 
   // The note sits beneath the figure, in the same On time cell.
   const position = await rows.first().evaluate((row) => {
@@ -157,15 +171,15 @@ test('issue2383 freeform', async ({ page }) => {
   // --- only the counted reason: the residual is 0 -------------------
   await show(makeSupplier({ default_promise: 2 }));
   await expect(rate).toHaveText('90% (9 of 10)');
-  await expectNote('2 left out: 2 promised on the order day.');
+  await expectNote('2 left out: promised on or before the order day.');
   await expect(note).not.toContainText('no usable promised date');
 
   // --- only the residual: with receipts and with_promise unchanged,
   // --- lowering default_promise raises the residual from 1 to 2 ---
   await show(makeSupplier({ default_promise: 0 }));
   await expect(rate).toHaveText('90% (9 of 10)');
-  await expectNote('2 left out: 2 with no usable promised dates.');
-  await expect(note).not.toContainText('promised on the order day');
+  await expectNote('2 left out: no usable promised date.');
+  await expect(note).not.toContainText('order day');
 
   // --- every receipt counts: nothing is said ------------------------
   await show(makeSupplier({ receipts: 10, with_promise: 10, default_promise: 0 }));
@@ -196,6 +210,15 @@ test('issue2383 freeform', async ({ page }) => {
   // --- counts that do not add up: nothing is said, the figure stays -
   // A default-promise count above the left-out total.
   await show(makeSupplier({ default_promise: 3 }));
+  await expect(rate).toHaveText('90% (9 of 10)');
+  await expectNoNote();
+
+  // On time and late do not make up the receipts with a promise, or
+  // one of them is missing.
+  await show(makeSupplier({ late: 0 }));
+  await expect(rate).toHaveText('90% (9 of 10)');
+  await expectNoNote();
+  await show(makeSupplier({ late: null }));
   await expect(rate).toHaveText('90% (9 of 10)');
   await expectNoNote();
 

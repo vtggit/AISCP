@@ -220,19 +220,21 @@
   white-space: nowrap;
 }
 
-/* The note beneath an On time figure: a second line of its own in
-   the secondary ink token. It wraps at a cap narrower than the
-   figure's own width, so the figure — not the note — sets the
-   column's width; the figure itself stays on one line. */
+/* The note beneath an On time figure: a line of its own in the
+   secondary ink token. It asks for no width and takes all that the
+   column has, so the figure — not the note — sets the column's width
+   and the note wraps as little as it can; the figure itself stays on
+   one line. */
 .sp-rate-note {
   display: block;
+  width: 0;
+  min-width: 100%;
   margin-top: var(--space-1);
   font-size: 11px;
   line-height: 1.4;
   color: var(--color-ink-3);
   white-space: normal;
   overflow-wrap: break-word;
-  max-width: 10ch;
 }
 
 /* ------------------------------------------------------------------ */

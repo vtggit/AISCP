@@ -188,6 +188,7 @@
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink);
   vertical-align: middle;
+  text-align: left;
 }
 
 /* Each row carries the row's full height, so the body's four-row
@@ -228,6 +229,13 @@
 .rl-cell-value,
 .rl-cell-figure {
   font-family: var(--font-figures);
+}
+
+/* Bare figures stand at the right, their heading above them;
+   dates, delays and word columns keep the tables' left. */
+.rl-table th.rl-cell-value,
+.rl-table td.rl-cell-value {
+  text-align: right;
 }
 
 /* Vendor and Warehouse may wrap between words only, never inside a
@@ -330,10 +338,16 @@
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--color-border-soft);
   white-space: nowrap;
+  text-align: left;
 }
 
 .rl-lines .rl-cell-figure {
   font-family: var(--font-figures);
+  text-align: right;
+}
+
+.rl-lines th.rl-cell-figure {
+  text-align: right;
 }
 
 /* The line table's Item cell: the description may wrap between
@@ -472,6 +486,7 @@
   color: var(--color-ink);
   vertical-align: middle;
   white-space: nowrap;
+  text-align: left;
 }
 
 /* The Lines cell may wrap: its item codes and quantities are the
@@ -605,10 +620,30 @@
   color: var(--color-ink);
   vertical-align: middle;
   white-space: nowrap;
+  text-align: left;
 }
 
 .rl-grant-money {
   font-family: var(--font-figures);
+}
+
+/* Bare money and counts stand at the right, their headings above
+   them — including an em dash standing for a count of none. The
+   Data age duration and the composite Sent column keep the left
+   with the word, date and delay columns. */
+.rl-grants-table th.rl-grant-money,
+.rl-grants-table td.rl-grant-money,
+.rl-grants-runs-table th.rl-grant-money,
+.rl-grants-runs-table td.rl-grant-money {
+  text-align: right;
+}
+
+.rl-grants-table th.rl-grant-data-age,
+.rl-grants-table td.rl-grant-data-age,
+.rl-grants-runs-table th.rl-grant-sent,
+.rl-grants-runs-table td.rl-grant-sent {
+  font-family: var(--font-figures);
+  text-align: left;
 }
 
 /* The Created cell's second line: " by <actor>" in the secondary

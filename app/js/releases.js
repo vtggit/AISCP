@@ -552,7 +552,7 @@
       '<th scope="col">Vendor</th>' +
       '<th scope="col">Warehouse</th>' +
       '<th scope="col">Released</th>' +
-      '<th scope="col">Value</th>' +
+      '<th scope="col" class="rl-cell-value">Value</th>' +
       '<th scope="col">Promised</th>' +
       '<th scope="col">Delay</th>' +
       '</tr></thead>' +
@@ -709,8 +709,8 @@
       '<thead><tr>' +
       '<th scope="col">Item</th>' +
       '<th scope="col">Warehouse</th>' +
-      '<th scope="col">Ordered</th>' +
-      '<th scope="col">Received</th>' +
+      '<th scope="col" class="rl-cell-figure">Ordered</th>' +
+      '<th scope="col" class="rl-cell-figure">Received</th>' +
       '<th scope="col">Promised</th>' +
       '<th scope="col">Status</th>' +
       '</tr></thead>' +

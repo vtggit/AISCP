@@ -912,6 +912,9 @@ code is the authority for details.
 - Open on an Exceptions row now lands on its item-site in Demand, Buffers or Expedite: the row is
   chosen or marked and centred, a filter chip that hides it gives way to All, and a line says so when
   the screen does not hold it (#2220).
+- Disabled buttons now fade to the same muted look with a default cursor on every screen and variant,
+  and pointing at one no longer changes its colours, while enabled buttons keep their previous
+  appearance and hover behaviour (#2286).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

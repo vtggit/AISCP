@@ -517,7 +517,8 @@
         '</td>'
       : '';
     return (
-      '<tr class="sp-minimums-row" data-testid="suppliers-minimum-row"' +
+      '<tr class="sp-minimums-row" data-row="' + esc(row.id) + '"' +
+      ' data-testid="suppliers-minimum-row"' +
       ' data-source-system="' + esc(row.source_system) + '"' +
       ' data-supplier-code="' + esc(row.supplier_code) + '">' +
       '<td class="sp-minimums-supplier">' + esc(label) + '</td>' +

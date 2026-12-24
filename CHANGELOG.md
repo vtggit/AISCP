@@ -902,6 +902,8 @@ code is the authority for details.
   Odoo sync zeroes previously open lines that no longer have such a move (#2200).
 - An Odoo purchase order now counts from the day it was confirmed, falling back to its order deadline
   when it has no confirmation day (#2201).
+- A delivery now counts as on time when it arrives by the promised date on its Odoo order line, falling
+  back to the planned date on older Odoo versions or when no promised date is set (#2202).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

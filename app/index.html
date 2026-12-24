@@ -51,6 +51,7 @@
 
 <!-- Application shell: hidden until /api/auth/me confirms a signed-in user. -->
 <div id="app" hidden>
+  <a class="skip-link" id="skip-link" href="#main">Skip to main content</a>
   <aside id="sidebar" class="sidebar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">A</span>
@@ -98,7 +99,7 @@
   <main id="main" class="main">
     <header class="main-header">
       <div class="main-header-titles">
-        <h1 id="page-title">Overview</h1>
+        <h1 id="page-title" tabindex="-1">Overview</h1>
         <p class="page-subtitle" id="page-subtitle">What matters across the replenishment lists, at a glance.</p>
       </div>
       <p class="as-of" id="as-of">Checking sync…</p>

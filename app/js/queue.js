@@ -108,9 +108,27 @@
 // (drift "No reorder points to review", excess "No excess or dead
 // stock", stockout "No stockout risk"), and no link; the list has
 // rows, but none from the chosen ERP — "No rows from this ERP",
-// and no link; the chip is To decide — "Nothing to decide", with a
-// link to #/log reading "Open the Decision log"; the chip is
-// Decided — "No decisions yet", and no link.
+// and no link; the chip and the ERP filter leave rows, but the search
+// matches none of them — "No matching rows", and no link; the chip is
+// To decide — "Nothing to decide", with a link to #/log reading "Open
+// the Decision log"; the chip is Decided — "No decisions yet", and no
+// link.
+//
+// The search box of the tab bar (id q-search, test id queue-search),
+// right after the chips, narrows the list pane to the rows whose item
+// code, site code or item description holds its text, trimmed and in
+// any case. It narrows what the chips and the ERP filter leave; the
+// tab counts do not follow it, no request goes out for it, and typing
+// moves neither the selection nor the detail pane. A new search shows
+// its list from the top. The text survives the view's redraws, a tab
+// switch and an ERP filter change; sign-out clears it.
+//
+// On a focused row of the list, ArrowDown and ArrowUp select the next
+// or the previous row, as a click on it would, and move the focus to
+// it, scrolled into sight. At either end nothing moves. A held key
+// steps no faster than the browser draws, so the list stops when the
+// key is released; with Alt, Ctrl, Meta or Shift the keys are left
+// alone.
 //
 // Decisions are admin-only: only a user whose /api/auth/me roles include
 // "admin" sees the decision controls; everyone else sees the row
@@ -140,14 +158,14 @@
 // still loads.
 //
 // #/queue?kind=drift&item=<code>&site=<code> (the Overview links here)
-// selects that row; otherwise the first row of the current filter is
-// selected.
+// selects that row, clearing a search that hides it; otherwise the
+// first row of the current filter is selected.
 //
 // Panels: the detail pane's sections the view no longer draws itself,
 // one module of its own each, registered on window.QueuePanels under
 // their names. The view lists its panels by name — PANEL_NAMES,
 // ['remedy', 'reorder', 'draftPo', 'history', 'figures', 'why'] — and at boot,
-// after it adds the root's three listeners, calls attachPanels(): it
+// after it adds the root's four listeners, calls attachPanels(): it
 // looks up each name on window.QueuePanels and attaches each
 // registered panel in that order with one host object — the view's
 // rootEl, render, selectedRow and coverValue, and five functions,
@@ -455,13 +473,18 @@
   // history) without re-slicing the list mid-triage; pressing a chip
   // or a tab re-slices it.
   function filterRows(kind, filter) {
+    return sliceRows(kind, filter).filter(passesSearch);
+  }
+
+  // The rows the chip and the ERP filter leave, before the search.
+  function sliceRows(kind, filter) {
     var rows = rowsFor(kind);
     if (filter === 'open') {
       rows = rows.filter(isUndecided);
     } else if (filter === 'decided') {
       rows = rows.filter(hasDecision);
     }
-    return erpFilterRows(rows).filter(passesSearch);
+    return erpFilterRows(rows);
   }
 
   // The search text, trimmed and lower-cased for matching; a blank
@@ -732,6 +755,7 @@
         '<div class="q-chips" role="group" aria-label="Decision filter">' +
           renderChips() +
         '</div>' +
+        renderSearch() +
         renderErpFilter() +
         '<div class="q-downloads">' +
           renderDownloads() +
@@ -739,7 +763,6 @@
       '</div>' +
       '<div class="q-split">' +
         '<section class="q-list" aria-label="' + esc(meta.title) + ' rows">' +
-          renderSearch() +
           (state.listFull[state.kind] ? listCutHtml() : '') +
           '<div class="q-list-body' +
           (visibleRows().length === 0 ? ' is-empty' : '') +
@@ -1014,10 +1037,10 @@
     return html;
   }
 
-  // The search box at the head of the list pane: the planner's text lives in
-  // module state, so a full render restores it (and, through the
-  // focus capture, the caret). Typing itself re-slices only the
-  // list body — see onSearchInput.
+  // The search box of the tab bar, right after the chips: the
+  // planner's text lives in module state, so a full render restores
+  // it (and, through the focus capture, the caret). Typing itself
+  // re-slices only the list body — see onSearchInput.
   function renderSearch() {
     return (
       '<div class="q-search">' +
@@ -1142,28 +1165,17 @@
         testid: 'queue-empty',
       });
     }
-    var query = typeof state.search === 'string' ? state.search.trim() : '';
-    if (query) {
-      // The search is what emptied the list only when a row would
-      // show under the kind, decision and ERP filters alone.
-      var baseVisible = false;
-      for (var q = 0; q < rows.length; q++) {
-        if (
-          (state.filter !== 'open' || isUndecided(rows[q])) &&
-          (state.filter !== 'decided' || hasDecision(rows[q])) &&
-          passesErpFilter(rows[q])
-        ) {
-          baseVisible = true;
-          break;
-        }
-      }
-      if (baseVisible) {
-        return window.Shared.emptyStateHtml({
-          title: 'No matching rows',
-          text: 'No rows match "' + query + '". Clear the search to see every row.',
-          testid: 'queue-empty',
-        });
-      }
+    // The search is what emptied the list only when the chip and the
+    // ERP filter leave rows without it.
+    if (searchQuery() && sliceRows(state.kind, state.filter).length) {
+      return window.Shared.emptyStateHtml({
+        title: 'No matching rows',
+        text:
+          'No row of this list matches "' +
+          state.search.trim() +
+          '". Clear the search to see the list again.',
+        testid: 'queue-empty',
+      });
     }
     var fromChosenErp = false;
     for (var i = 0; i < rows.length; i++) {
@@ -1680,9 +1692,10 @@
     return meta.actions[0].value;
   }
 
-  // Choose the selected row: the URL's row when it exists (switching
-  // the decision filter to All and the ERP filter to All ERPs when
-  // either would hide it, and centring the row in the drawn list),
+  // Choose the selected row: the URL's row when it exists (clearing
+  // the search, switching the decision filter to All and the ERP
+  // filter to All ERPs when one of them would hide it, and centring
+  // the row in the drawn list),
   // else the current selection when it is still valid, else the first
   // row of the current filter (or of every row when the filter is empty).
   function resolveSelection() {
@@ -1692,6 +1705,10 @@
       state.pending = null;
       if (target) {
         state.selected = { item: target.item_code, site: target.site_code };
+        if (!passesSearch(target)) {
+          state.search = '';
+          recomputeList();
+        }
         if (
           state.filter !== 'all' &&
           !visibleRows().some(function (row) {
@@ -1754,7 +1771,10 @@
     if (rows.length) {
       pick = rows[0];
     } else {
-      var all = rowsFor(state.kind);
+      // No row shows: the first row the chip and the ERP filter leave
+      // when only the search hides them, else the tab's first row.
+      var hidden = sliceRows(state.kind, state.filter);
+      var all = hidden.length ? hidden : rowsFor(state.kind);
       if (all.length) {
         pick = all[0];
       }
@@ -2208,7 +2228,7 @@
   // already loaded — no request goes out — and rebuilds only the
   // list body, so the input keeps its focus and caret and the
   // selection and detail pane are untouched, even when the selected
-  // row drops out of the list.
+  // row drops out of the list. The new list shows from its top.
   function onSearchInput(target) {
     if (!state.ready) {
       return;
@@ -2226,10 +2246,12 @@
     } else {
       list.classList.remove('is-empty');
     }
+    list.scrollTop = 0;
   }
 
-  // Put the focus on a drawn row, walked by attribute so a hostile
-  // item or site code can never break a selector.
+  // Put the focus on a drawn row and scroll it into sight, walked by
+  // attribute so a hostile item or site code can never break a
+  // selector.
   function focusRow(item, site) {
     if (!rootEl) {
       return;
@@ -2241,19 +2263,57 @@
         nodes[i].getAttribute('data-site') === site
       ) {
         nodes[i].focus({ preventScroll: true });
+        keepRowInSight(nodes[i]);
         return;
       }
     }
+  }
+
+  // Scroll just enough that a drawn row stands in sight: inside the
+  // list pane, below its sticky column header, and — 900px wide and
+  // less, where the page itself scrolls — inside the window.
+  function keepRowInSight(rowEl) {
+    var list = rowEl.closest('.q-list-body');
+    if (!list) {
+      return;
+    }
+    var head = list.querySelector('.q-row-head');
+    var pane = list.getBoundingClientRect();
+    var box = rowEl.getBoundingClientRect();
+    var top = head ? head.getBoundingClientRect().bottom : pane.top;
+    if (box.top < top) {
+      list.scrollTop -= top - box.top;
+    } else if (box.bottom > pane.bottom) {
+      list.scrollTop += box.bottom - pane.bottom;
+    }
+    rowEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  // True from an arrow step until the browser has drawn it.
+  var stepDrawing = false;
+
+  function markStep() {
+    stepDrawing = true;
+    global.requestAnimationFrame(function () {
+      global.setTimeout(function () {
+        stepDrawing = false;
+      }, 0);
+    });
   }
 
   // Up and Down step to the previous or next row of the list as
   // drawn — the rows the search and filters leave in force — and
   // open it as a click would, keeping it in sight. Only a focus on
   // a list row steps: anywhere else, including the search box, the
-  // keys keep their native behaviour. At either end there is no
-  // next row, so the selection stays put.
+  // keys keep their native behaviour, and so do Up and Down held
+  // with a modifier key. At either end there is no next row, so the
+  // selection stays put. The repeats of a held key that come before
+  // the last step is drawn are dropped, so they never queue up.
   function onRootKeydown(event) {
     if (!event || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || !state.ready) {
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
     }
     var target = event.target;
@@ -2277,6 +2337,10 @@
     if (index === -1) {
       return;
     }
+    event.preventDefault();
+    if (event.repeat && stepDrawing) {
+      return;
+    }
     var nextIndex = event.key === 'ArrowDown' ? index + 1 : index - 1;
     if (nextIndex < 0 || nextIndex >= rows.length) {
       return;
@@ -2285,10 +2349,9 @@
     if (typeof next.item_code !== 'string' || typeof next.site_code !== 'string') {
       return;
     }
-    event.preventDefault();
+    markStep();
     selectRow(next.item_code, next.site_code);
     focusRow(next.item_code, next.site_code);
-    showRowInList(next.item_code, next.site_code);
   }
 
   // The ERP filter's select (issue #1003): a change re-slices the

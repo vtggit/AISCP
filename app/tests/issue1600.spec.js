@@ -401,7 +401,7 @@ test('issue1600 freeform', async ({ page }) => {
     };
   });
   expect(queueCutPlacement.inListPane).toBe(true);
-  expect(queueCutPlacement.firstChild).toBe(false);
+  expect(queueCutPlacement.firstChild).toBe(true);
   expect(queueCutPlacement.beforeBody).toBe(true);
   // The rows and their order are unchanged: all 1,000 loaded rows
   // render, first row first.

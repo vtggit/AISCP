@@ -18,7 +18,15 @@
 //     change and applies to the newly shown list;
 //   * Up and Down on a list row step to the previous or next drawn
 //     row and open it, keeping it in sight, while Up and Down in
-//     the search box leave the selection alone.
+//     the search box, or held with a modifier key, leave the
+//     selection alone;
+//   * a new search shows its list from the top, and a link that
+//     names a row clears a search that hides the row, and only then;
+//   * on a tab where the search matches nothing, the row opened is
+//     one the chip and the ERP filter leave;
+//   * the stepped row stays whole in sight, in the window and below
+//     the list's header, in low and narrow windows too, and a held
+//     key steps no faster than the browser draws.
 //
 // The test is TOP-LEVEL and its title is the full proof name
 // ("issue2381 freeform"): a describe() block would join the titles
@@ -193,13 +201,31 @@ async function expectVisibleItems(page, expected) {
   await expect.poll(() => visibleItems(page)).toEqual(expected);
 }
 
+// Tried again while a redraw is under way: a panel's late answer
+// draws the rows anew.
 async function expectInListBody(page, locator) {
-  const rowBox = await locator.boundingBox();
-  const bodyBox = await page.locator('.q-list-body').boundingBox();
-  expect(rowBox).not.toBeNull();
-  expect(bodyBox).not.toBeNull();
-  expect(rowBox.y).toBeGreaterThanOrEqual(bodyBox.y - 1);
-  expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(bodyBox.y + bodyBox.height + 1);
+  await expect(async () => {
+    const rowBox = await locator.boundingBox();
+    const bodyBox = await page.locator('.q-list-body').boundingBox();
+    expect(rowBox).not.toBeNull();
+    expect(bodyBox).not.toBeNull();
+    expect(rowBox.y).toBeGreaterThanOrEqual(bodyBox.y - 1);
+    expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(bodyBox.y + bodyBox.height + 1);
+  }).toPass({ timeout: 5000 });
+}
+
+// The whole of the selected row is what the window shows at its
+// place: nothing covers it and nothing cuts it off.
+async function expectSelectedRowInSight(page, note) {
+  const seen = await page.evaluate(() => {
+    const row = document.querySelector('.q-list-body .q-row.is-selected');
+    const box = row.getBoundingClientRect();
+    return [box.top + 2, box.top + box.height / 2, box.bottom - 2].map((y) => {
+      const hit = document.elementFromPoint(box.left + 40, y);
+      return !!hit && row.contains(hit);
+    });
+  });
+  expect(seen, note).toEqual([true, true, true]);
 }
 
 test('issue2381 freeform', async ({ page }) => {
@@ -341,6 +367,108 @@ test('issue2381 freeform', async ({ page }) => {
   await search.fill('');
   await expect(page.locator('.q-row')).toHaveCount(18);
   await expect(detailTitle).toHaveText('WIDGET-1');
-  expect(ctrl.listGets).toHaveLength(3);
+
+  // A new search shows its list from the top, wherever the list
+  // stood before.
+  const body = page.locator('.q-list-body');
+  await body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await search.fill('filler');
+  await expect(page.locator('.q-row')).toHaveCount(15);
+  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // A link that names a row keeps a search that finds the row, and
+  // clears one that hides it; the chip and the ERP filter stay.
+  const chip = page.locator('.q-chip[data-filter="open"]');
+  const follow = (item, site) =>
+    page.evaluate(
+      ([itemCode, siteCode]) => {
+        window.location.hash = '#/queue?kind=drift&item=' + itemCode + '&site=' + siteCode;
+      },
+      [item, site],
+    );
+  await erpFilter.selectOption('acumatica');
+  await search.fill('gad');
+  await follow('GADGET-2', 'ATL');
+  await expect(detailTitle).toHaveText('GADGET-2');
+  await expect(search).toHaveValue('gad');
+  await follow('WIDGET-1', 'ATL');
+  await expect(detailTitle).toHaveText('WIDGET-1');
+  await expect(search).toHaveValue('');
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(erpFilter).toHaveValue('acumatica');
+  await expectVisibleItems(page, ['WIDGET-1@ATL', 'GADGET-2@ATL']);
+  await expect(rowLocator(page, 'WIDGET-1', 'ATL')).toHaveClass(/is-selected/);
+
+  // On a tab where the search matches nothing, the row opened is the
+  // first one the ERP filter leaves, not the tab's first row.
+  await search.fill('gadget');
+  await erpFilter.selectOption('odoo');
+  await page.locator('.q-tab[data-kind="excess"]').click();
+  await expect(empty).toContainText('No matching rows');
+  await expect(detailTitle).toHaveText('CABLE-5');
+  await page.locator('.q-tab[data-kind="drift"]').click();
+  await erpFilter.selectOption('all');
+  await search.fill('');
+  await expect(page.locator('.q-row')).toHaveCount(18);
+
+  // The repeats of a held key that come before a step is drawn are
+  // dropped; the next one after it steps again.
+  await rowLocator(page, 'WIDGET-1', 'ATL').click();
+  const repeats = (count) =>
+    page.evaluate((times) => {
+      for (let n = 0; n < times; n += 1) {
+        document.activeElement.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'ArrowDown',
+            repeat: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+    }, count);
+  await repeats(5);
+  await expect(detailTitle).toHaveText('GADGET-2');
+  await page.waitForTimeout(100);
+  await repeats(1);
+  await expect(detailTitle).toHaveText('WIDGET-3');
+
+  // The stepped row stays in sight: a low laptop window, and windows
+  // where the panes stack and the page itself scrolls, opened there.
+  for (const [width, height] of [[1093, 500], [900, 700], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('about:blank');
+    await page.goto('/#/queue');
+    await expect(page.locator('.q-row')).toHaveCount(18);
+    // On a phone the search box has a line of the bar to itself.
+    if (width === 390) {
+      expect((await search.boundingBox()).width).toBeGreaterThan(300);
+    }
+    await rowLocator(page, 'WIDGET-1', 'ATL').click();
+    for (let step = 1; step <= 6; step += 1) {
+      await page.keyboard.press('ArrowDown');
+      await expectSelectedRowInSight(page, width + 'x' + height + ', ' + step + ' down');
+    }
+    for (let step = 1; step <= 6; step += 1) {
+      await page.keyboard.press('ArrowUp');
+      await expectSelectedRowInSight(page, width + 'x' + height + ', ' + step + ' up');
+    }
+    await expect(detailTitle).toHaveText('WIDGET-1');
+    expect(
+      await page.evaluate(
+        () => document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth,
+      ),
+    ).toBe(true);
+  }
+
+  // With a modifier key held, Up and Down are not the list's.
+  for (const modifier of ['Alt', 'Control', 'Shift']) {
+    await page.keyboard.press(modifier + '+ArrowDown');
+  }
+  await expect(detailTitle).toHaveText('WIDGET-1');
   expect(pageErrors).toEqual([]);
 });

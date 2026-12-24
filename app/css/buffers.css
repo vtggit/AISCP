@@ -260,6 +260,11 @@
   white-space: nowrap;
 }
 
+.bf-top-name {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
 /* Units and percentages never break inside the value. */
 .bf-cell-num {
   white-space: nowrap;

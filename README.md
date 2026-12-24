@@ -385,6 +385,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Buffers view keeps the scroll region's top and the table region's sideways scroll, and
   the focused control's name and a text field's caret, across redraws; a pressed filter chip
   moves the region back to its top, and sign-out forgets the place (`app/js/buffers.js`).
+- An address naming an item-site (`#/buffers?item=…&site=…`) marks its row with `is-asked`
+  and `aria-current="true"` and centres it in the scroll region once, giving way to "All" when
+  a chip hides it; when it is neither in the table nor among the unsized buffers, a note
+  stands between the toolbar and the table, and opening without one clears the mark and the
+  note (`app/js/buffers.js`).
 - When the Buffers main list fails to load, the failed list shows the failed read's message
   where there is one, with the plan's failure when the plan read failed and the zones'
   otherwise, and a Retry (`app/js/buffers.js`).
@@ -413,9 +418,12 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - A failed parameter push row carries the stored row's item and site codes, and its detail
   adds the requested reorder point and max when stored, followed by a fixed phrase for the
   failure — `writer_error` when no phrase fits — never the stored error.
-- When a row has an Open link, it opens the row's screen; for a Work queue view without an item
-  parameter, the link adds the row's percent-encoded item and site codes, when both are
-  non-empty, so the queue selects the row.
+- When a row has an Open link, it opens the row's screen; for a view that is exactly
+  `#/demand`, `#/buffers` or `#/expedite`, the link adds `?item=<code>&site=<code>` with
+  the row's percent-encoded item and site codes, when both are non-empty; for a Work queue
+  view without an item parameter, the link adds the row's percent-encoded item and site
+  codes, when both are non-empty, so the queue selects the row. Every other view keeps its
+  link as it is.
 - While the newest `GET /api/erp-sources` answer names two or more ERPs, rows whose item and
   site codes are both non-empty and whose item-site is listed with a source show the ERP's
   label on the row's CODE · SITE line, beside the codes while both fit and beneath them

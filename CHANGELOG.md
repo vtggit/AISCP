@@ -897,6 +897,8 @@ code is the authority for details.
   fits without sideways scrolling (#2187).
 - Odoo purchase and sales order lines now count as open only while a move is still to be done, and an
   Odoo sync zeroes previously open lines that no longer have such a move (#2200).
+- An Odoo purchase order now counts from the day it was confirmed, falling back to its order deadline
+  when it has no confirmation day (#2201).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

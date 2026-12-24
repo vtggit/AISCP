@@ -641,8 +641,11 @@ test('issue355 freeform', async ({ page }) => {
     ['Bias', '-10%'],
   ]);
 
-  // The arithmetic text arrives from the API and is shown verbatim.
-  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(A_DETAIL.arithmetic);
+  // The arithmetic text arrives from the API and is shown as it is,
+  // but for the method's code at its start, which reads in words.
+  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(
+    A_DETAIL.arithmetic.replace('ses:', 'Simple smoothing:'),
+  );
 
   // "Current overrides": the stored quantity bounded to 2 decimals.
   const overrides = page.locator('[data-testid="override-row"]');

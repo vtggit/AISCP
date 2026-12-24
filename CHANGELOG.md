@@ -318,6 +318,9 @@ code is the authority for details.
 - A further transfer between the same two sites on the same day now goes out as its own transfer under
   a numbered tag, such as `(2)` or `(3)`, instead of reusing the first transfer's tag, and a confirm is
   refused with 409 naming the holding transfer when another release takes its tag first (#2206).
+- Released orders whose ERP answer was lost are now looked up by their tag and count as released once
+  found, with the released-orders view falling back to the last read and reporting the reason when the
+  lookup fails (#2210).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

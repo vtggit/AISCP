@@ -315,6 +315,9 @@ code is the authority for details.
 - The Expedite table's Promised cell now shows the expected date from the supplier's average lead time
   beneath the promised date when the promise is the ERP default, the date lateness is counted from
   (#2171).
+- A further transfer between the same two sites on the same day now goes out as its own transfer under
+  a numbered tag, such as `(2)` or `(3)`, instead of reusing the first transfer's tag, and a confirm is
+  refused with 409 naming the holding transfer when another release takes its tag first (#2206).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,

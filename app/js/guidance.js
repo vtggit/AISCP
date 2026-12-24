@@ -105,6 +105,19 @@
 // panel of its own in app/js/guidance-lookup.js, whose header says
 // what it asks and shows (see "Panels" below).
 //
+// Above every other body, in every state — loading, a failed load,
+// nothing published and published alike — stands the terms glossary
+// ([data-testid="guidance-glossary"]): one collapsible panel, closed
+// by default, whose button ([data-testid="guidance-glossary-toggle"])
+// opens a list of every term the planner screens use, in
+// alphabetical order by display term, each with a plain sentence or
+// two. The glossary is static client-side content shipped with this
+// file: it reads no API answer and no publication state, the find
+// text neither filters nor marks its terms, and its open or closed
+// state lives in module state, so a find keystroke or a Refresh
+// re-render leaves the terms and the panel's state as they were.
+// Only the toggle changes the state.
+//
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input
 // and no count. A failed fetch, or an answer answerValid refuses,
@@ -153,6 +166,84 @@
   // writes the list's line from it.
   var HISTORY_WHAT = 'the history';
   var WITHDRAWN_LINE = 'This item is no longer published.';
+
+  var GLOSSARY_TOGGLE = 'Terms and abbreviations';
+  // The glossary, static client-side content: the terms the planner
+  // screens use, in alphabetical order by display term, each with a
+  // plain sentence or two. The panel renders from this list alone,
+  // never from an API answer.
+  var GLOSSARY_TERMS = [
+    {
+      term: 'ABC class',
+      definition:
+        'An item-site\u2019s rank by annual value (365 \u00d7 daily demand \u00d7 unit cost), cut at cumulative shares of 80% and 95%: A before 80%, B before 95%, and C after 95%, with no positive annual value leaving it unclassified.'
+    },
+    {
+      term: 'ADU',
+      definition:
+        'Average daily usage: an item-site\u2019s demand over the DDMRP window, by default the last 90 days, divided by the number of days in that window. Buffer zones are sized from ADU, scaled by any stored adjustment factor.'
+    },
+    {
+      term: 'Demand pattern',
+      definition:
+        'How an item-site\u2019s demand behaves in 30-day buckets, classified with the Syntetos-Boylan thresholds ADI 1.32 and CV\u00b2 0.49 into smooth, erratic, intermittent, lumpy or no demand.'
+    },
+    {
+      term: 'DLT',
+      definition:
+        'Decoupled lead time: the lead time in days behind a DDMRP buffer \u2014 the item\u2019s pooled observed lead time when there is one, otherwise its master lead time.'
+    },
+    {
+      term: 'EOQ',
+      definition:
+        'Economic order quantity: \u221a(2 \u00d7 365 \u00d7 daily demand \u00d7 order cost \u00f7 (holding rate \u00d7 unit cost)), using the defaults of $50 per order and a 25% holding rate, then clamped to cover between 7 and 365 days of demand and to 30 days of demand when there is no positive unit cost.'
+    },
+    {
+      term: 'Forecast methods',
+      definition:
+        'The five ways AISCP turns 30-day history buckets into a 12-bucket forecast: Average (mean, the last 12 buckets), Simple smoothing (SES), Damped trend, Seasonal (12-bucket seasons, needing 24 or more buckets) and Irregular demand (SBA, for intermittent and lumpy patterns). With 12 or more buckets the best-scoring method wins a backtest over the last 6 buckets; with fewer, Average is used.'
+    },
+    {
+      term: 'Net flow',
+      definition:
+        'A buffered item-site\u2019s position: stock on hand plus open supply minus qualified demand. At or below the top of yellow it signals an order for the top of green minus net flow.'
+    },
+    {
+      term: 'Reorder point',
+      definition:
+        'The stock level that triggers a replenishment order: daily demand \u00d7 lead time in days, plus safety stock set by the service level.'
+    },
+    {
+      term: 'Service level',
+      definition:
+        'The target protection behind a reorder point\u2019s safety stock, by default 95% \u2014 the chance of not running out during a cycle. With per-class levels turned on it is 98% for class A, 95% for class B and 90% for class C.'
+    },
+    {
+      term: 'Standing grant',
+      definition:
+        'A saved permission letting AISCP release due order-plan or transfer lines to the ERP without a person confirming each run, within per-document and per-day value limits and a set limit on how old the feed data may be.'
+    },
+    {
+      term: 'TOG',
+      definition:
+        'Top of green: the whole-unit ceiling of the red, yellow and green zones, the highest buffer level \u2014 an order signal suggests ordering up to this level.'
+    },
+    {
+      term: 'TOR',
+      definition:
+        'Top of red: the whole-unit ceiling of the red (safety-stock) zone, the lowest buffer threshold.'
+    },
+    {
+      term: 'TOY',
+      definition:
+        'Top of yellow: the whole-unit ceiling of the red and yellow zones, the order point for a buffer \u2014 at or below it, an order is signalled.'
+    }
+  ];
+
+  // The glossary panel's own state: open or closed. It lives here,
+  // in module state, so a find keystroke and a Refresh re-render
+  // leave it as it is; only the panel's toggle changes it.
+  var glossaryOpen = false;
 
   // The type sections in the order they render, with their headings.
   // The retired items are not a type: they get the last section.
@@ -609,6 +700,44 @@
     return '<p class="g-note" data-testid="guidance-nomatch">' + esc(NO_MATCH) + '</p>';
   }
 
+  // The terms glossary: one collapsible panel above the body, closed
+  // by default. It renders from GLOSSARY_TERMS alone — no API answer,
+  // no find text — so it stands in every state and its terms are
+  // unchanged by a find keystroke or a Refresh. The body is drawn
+  // but hidden while the panel is closed, and shown whole while it
+  // is open.
+  function glossaryHtml() {
+    var body = '<dl class="g-glossary-list">';
+    for (var i = 0; i < GLOSSARY_TERMS.length; i++) {
+      body +=
+        '<div class="g-glossary-term" data-testid="guidance-glossary-term" data-term="' +
+        esc(GLOSSARY_TERMS[i].term) +
+        '">' +
+        '<dt class="g-glossary-term-name" data-testid="guidance-glossary-term-name">' +
+        esc(GLOSSARY_TERMS[i].term) +
+        '</dt>' +
+        '<dd class="g-glossary-definition" data-testid="guidance-glossary-definition">' +
+        esc(GLOSSARY_TERMS[i].definition) +
+        '</dd></div>';
+    }
+    body += '</dl>';
+    return (
+      '<section class="g-glossary" data-testid="guidance-glossary">' +
+      '<button type="button" class="btn btn-secondary g-glossary-toggle" ' +
+      'data-testid="guidance-glossary-toggle" aria-expanded="' +
+      (glossaryOpen ? 'true' : 'false') +
+      '" aria-controls="guidance-glossary-body">' +
+      esc(GLOSSARY_TOGGLE) +
+      '</button>' +
+      '<div class="g-glossary-body" id="guidance-glossary-body" ' +
+      'data-testid="guidance-glossary-body"' +
+      (glossaryOpen ? '' : ' hidden') +
+      '>' +
+      body +
+      '</div></section>'
+    );
+  }
+
   // The content: the source line above the items, the panels' blocks
   // above the sections while a panel has one, and — with the find
   // text narrowing away every item — "No item matches." in place of
@@ -647,22 +776,22 @@
     if (state.error) {
       // A failed load, on the first read or a re-read: the error box.
       bar = barHtml(0, 0, false);
-      body = errorHtml();
+      body = glossaryHtml() + errorHtml();
     } else if (!state.data || state.loading) {
       // The first read is out, or a re-read of an answer already held:
       // the bar without the find controls and the skeleton.
       bar = barHtml(0, 0, false);
-      body = skeletonHtml();
+      body = glossaryHtml() + skeletonHtml();
     } else if (!state.data.publication) {
       // Nothing published: the note, and no source line, find input or
       // count.
       bar = barHtml(0, 0, false);
-      body = notPublishedHtml();
+      body = glossaryHtml() + notPublishedHtml();
     } else {
       var items = itemsOf(state.data);
       var sections = sectionsHtml(items);
       bar = barHtml(items.length, sections.visibleCount, true);
-      body = contentHtml(state.data, sections);
+      body = glossaryHtml() + contentHtml(state.data, sections);
     }
     return '<div class="g">' + bar + '<div class="g-body">' + body + '</div></div>';
   }
@@ -919,6 +1048,11 @@
     var testId = button.getAttribute('data-testid');
     if (testId === 'guidance-refresh' || testId === 'guidance-retry') {
       load();
+    } else if (testId === 'guidance-glossary-toggle') {
+      // The glossary panel's own toggle: the panel opens or closes,
+      // and nothing else changes — no request, no find change.
+      glossaryOpen = !glossaryOpen;
+      render();
     } else if (testId === 'guidance-history') {
       var item = button.closest('[data-testid="guidance-item"]');
       var key = item ? item.getAttribute('data-key') : null;

@@ -471,3 +471,65 @@
   color: var(--color-ink-2);
   overflow-wrap: anywhere;
 }
+
+/* The terms glossary: one collapsible panel above the body in every
+   state, closed by default, opening to the whole list of terms at
+   once. */
+.g-glossary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.g-glossary-toggle {
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
+.g-glossary-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-soft);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.g-glossary-body[hidden] {
+  display: none;
+}
+
+.g-glossary-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.g-glossary-term {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.g-glossary-term-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.g-glossary-definition {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}

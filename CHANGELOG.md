@@ -516,6 +516,8 @@ code is the authority for details.
   the server's message with a Retry that sends the request again (#2100).
 - The Buffers screen now spells out TOR, TOY and TOG as Top of red, Top of yellow and Top of green when
   the pointer rests on them (#2293).
+- A "Skip to main content" link now appears on the first Tab on every screen, showing only while it
+  holds the keyboard focus and moving focus to the screen's title without changing the address (#2376).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

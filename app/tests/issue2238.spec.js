@@ -1247,6 +1247,12 @@ test('issue2238 freeform', async ({ page }) => {
     })
     .toBe(true);
   await sopPage.keyboard.type('Stored note');
+  // The keyboard leaves the note for another control and comes back
+  // before the sign-off is stored: the focus still goes back to
+  // "Sign off", not to the control pressed last.
+  await tabTo(sopPage, (d) => d.testid === 'sop-signals-show');
+  await sopPage.keyboard.press('Enter');
+  await shiftTabTo(sopPage, (d) => d.testid === 'sop-signoff-text');
   await tabTo(sopPage, (d) => d.testid === 'sop-signoff-confirm');
   await sopPage.keyboard.press('Enter');
   await expect

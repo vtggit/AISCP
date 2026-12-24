@@ -188,6 +188,7 @@
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink);
   vertical-align: middle;
+  text-align: left;
 }
 
 /* Each row carries the row's full height, so the body's four-row
@@ -225,9 +226,20 @@
   white-space: nowrap;
 }
 
-.rl-cell-value,
-.rl-cell-figure {
+/* The figures font is for the figures: a heading that carries the
+   class of its cells keeps the headings' font. */
+td.rl-cell-value,
+td.rl-cell-figure {
   font-family: var(--font-figures);
+}
+
+/* Bare figures stand at the right, their heading above them;
+   dates, delays and word columns keep the tables' left. The space
+   at the right of the Value column keeps an amount apart from the
+   date that starts beside it. */
+.rl-table .rl-cell-value {
+  text-align: right;
+  padding-right: var(--space-4);
 }
 
 /* Vendor and Warehouse may wrap between words only, never inside a
@@ -330,10 +342,14 @@
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--color-border-soft);
   white-space: nowrap;
+  text-align: left;
 }
 
+/* The headings of the line table take the orders table's padding;
+   over a figure they take the cells', so both end at one edge. */
 .rl-lines .rl-cell-figure {
-  font-family: var(--font-figures);
+  text-align: right;
+  padding-right: var(--space-3);
 }
 
 /* The line table's Item cell: the description may wrap between
@@ -472,6 +488,7 @@
   color: var(--color-ink);
   vertical-align: middle;
   white-space: nowrap;
+  text-align: left;
 }
 
 /* The Lines cell may wrap: its item codes and quantities are the
@@ -605,10 +622,24 @@
   color: var(--color-ink);
   vertical-align: middle;
   white-space: nowrap;
+  text-align: left;
 }
 
-.rl-grant-money {
+td.rl-grant-money,
+td.rl-grant-data-age,
+td.rl-grant-sent {
   font-family: var(--font-figures);
+}
+
+/* Bare money and counts stand at the right, their headings above
+   them — including an em dash standing for a count of none. The
+   Data age duration and the composite Sent column keep the left
+   with the word, date and delay columns. */
+.rl-grants-table th.rl-grant-money,
+.rl-grants-table td.rl-grant-money,
+.rl-grants-runs-table th.rl-grant-money,
+.rl-grants-runs-table td.rl-grant-money {
+  text-align: right;
 }
 
 /* The Created cell's second line: " by <actor>" in the secondary

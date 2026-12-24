@@ -87,6 +87,7 @@ _BASE_FIELDS = {
         "product_qty",
         "qty_received",
         "date_planned",
+        "date_promised",
         "order_id",
         "uom_id",
         "move_ids",

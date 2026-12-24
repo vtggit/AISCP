@@ -741,6 +741,7 @@ def test_issue2190_freeform(monkeypatch):
             "site_code": "WH-1",
             "ordered_on": "2026-02-01",
             "received_on": "2026-02-10",
+            "promised_on": "2026-02-05",
             "source_system": "odoo",
         }
     ]

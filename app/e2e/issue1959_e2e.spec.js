@@ -417,7 +417,7 @@ async function inboxCheck(page, plan) {
   expect(
     await screenRow.locator('[data-testid="exceptions-open"]').getAttribute('href'),
     'the open link must target the buffers screen'
-  ).toBe('#/buffers');
+  ).toBe('#/buffers?item=' + encodeURIComponent(ITEM) + '&site=' + encodeURIComponent(SITE));
 }
 
 test('issue1959 e2e', async ({ page, request }) => {

@@ -6,7 +6,8 @@
 // Shared.isReturnAddress,
 // Shared.loadErrorText, Shared.emptyStateHtml,
 // Shared.utcDate, Shared.utcDateTime,
-// Shared.erpLabel, Shared.erpSourceIndex and
+// Shared.erpLabel, Shared.erpSourceIndex,
+// Shared.askedItemSite, Shared.askedNoteHtml and Shared.showRow and
 // Shared.placeKeeper and Shared.forgetPlaces.
 //
 // Shared.esc is the one HTML escaper for the whole screen. Each of
@@ -128,6 +129,21 @@
 // source; a malformed item-site entry is skipped, and a call with
 // a non-string or empty argument answers null. No payload makes it
 // throw.
+//
+// Shared.askedItemSite reads the address: { item, site } from
+// "#/<view>?item=…&site=…", with each code percent-decoded, or null
+// unless the hash names a view and both codes are non-empty.
+//
+// Shared.askedNoteHtml is the line for an item-site the address
+// names but the list does not hold: a <p class="asked-note"
+// role="status" data-testid="asked-note"> reading "<item> / <site>"
+// is not on this list., each code escaped. An asked value without
+// both codes answers ''.
+//
+// Shared.showRow scrolls one region so the given row stands in its
+// middle, changing region.scrollTop and nothing else — a row's
+// position is read from the bounding boxes of the region and the
+// row, so a row nested in a table or a list centres the same way.
 //
 // Shared.placeKeeper is the scroll-and-focus keeper the list views
 // share across their rebuilds: placeKeeper(root, scroller, others)
@@ -437,6 +453,50 @@
         return byItemSite[key];
       },
     };
+  };
+
+  global.Shared.askedItemSite = function () {
+    var hash = global.location && typeof global.location.hash === 'string'
+      ? global.location.hash
+      : '';
+    if (!/^#\/[^?#\s]+\?/.test(hash)) {
+      return null;
+    }
+    var params = new URLSearchParams(hash.slice(hash.indexOf('?') + 1));
+    var item = Shared.nonEmptyString(params.get('item'));
+    var site = Shared.nonEmptyString(params.get('site'));
+    return item && site ? { item: item, site: site } : null;
+  };
+
+  global.Shared.askedNoteHtml = function (asked) {
+    if (!asked || typeof asked !== 'object' || Array.isArray(asked)) {
+      return '';
+    }
+    var item = Shared.nonEmptyString(asked.item);
+    var site = Shared.nonEmptyString(asked.site);
+    if (!item || !site) {
+      return '';
+    }
+    return (
+      '<p class="asked-note" role="status" data-testid="asked-note">' +
+      Shared.esc(item) + ' / ' + Shared.esc(site) +
+      ' is not on this list.</p>'
+    );
+  };
+
+  global.Shared.showRow = function (region, row) {
+    if (!region || !row || typeof region.getBoundingClientRect !== 'function' ||
+        typeof row.getBoundingClientRect !== 'function') {
+      return;
+    }
+    var regionRect = region.getBoundingClientRect();
+    var rowRect = row.getBoundingClientRect();
+    var rowHeight = row.offsetHeight || rowRect.height;
+    region.scrollTop = Math.max(
+      0,
+      region.scrollTop + (rowRect.top - regionRect.top) -
+        (region.clientHeight - rowHeight) / 2
+    );
   };
 
   var placeKeepers = []; // the forget functions of every keeper made

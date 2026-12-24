@@ -1,10 +1,13 @@
 // Proving spec for AIERP issue #2153 — the Exceptions view's Open
 // link. The link's href is the row's view, rendered only when the
-// view starts with "#/"; a queue view that does not name its row
-// (no "?item=" or "&item=" in it) gains "&item=<code>&site=<code>",
+// view starts with "#/"; a view that is exactly "#/demand",
+// "#/buffers" or "#/expedite" gains "?item=<code>&site=<code>",
 // each code percent-encoded, only when the row's item_code and
-// site_code are both non-empty strings — the queue selects the row
-// from its link, as it does from the Overview's links.
+// site_code are both non-empty strings; a queue view that does not
+// name its row (no "?item=" or "&item=" in it) gains
+// "&item=<code>&site=<code>" under the same condition — the queue
+// selects the row from its link, as it does from the Overview's
+// links.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with one page.route handler registered before
@@ -141,7 +144,7 @@ const EXPECTED_HREFS = [
   '#/queue?kind=stockout&item=AB%201%262%2Bx&site=MAIN%2FE%231',
   '#/queue?kind=stockout&item=WIDGET-01&site=WHOLESALE',
   '#/queue?kind=stockout',
-  '#/buffers',
+  '#/buffers?item=BUF-9&site=WH-1',
   '#/queue?kind=drift&item=X-1&site=S-1',
   '#/releases',
   null,

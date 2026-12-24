@@ -162,7 +162,7 @@ and which has no stored row in ``ddmrp_buffers`` — every item-site of
 the ABC pool, designated or not — whose ``demand_class`` is not
 "no_demand", whose ``adu`` (the item-site's average daily usage over
 the ``ddmrp.adu_window_days`` window) is above 0 and whose
-``dlt_days`` is at least ``MIN_CANDIDATE_DLT_DAYS`` (7: a buffer
+unrounded ``dlt_days`` is at least ``MIN_CANDIDATE_DLT_DAYS`` (7: a buffer
 shorter than a week of lead time rarely pays for itself); the
 ``adu``, the ``dlt_days`` with its ``dlt_source`` and the
 ``demand_class`` of a pool item-site are the very same shared
@@ -170,7 +170,9 @@ computation the zones route uses (``ddmrp_item_site_stats`` over one
 ``ddmrp_stat_context`` read).  Each row carries the pair, its
 ``abc_class`` and ``annual_value``, its ``demand_class``, ``adu``,
 ``dlt_days`` and ``dlt_source`` and a ``reason`` reading "<class>
-class, <whole days>-day lead time, <demand_class> demand", and the
+class, <whole days>-day lead time, <demand_class> demand", the
+whole days being ``dlt_days`` rounded half up to a whole number
+while the row's ``dlt_days`` itself stays unrounded, and the
 rows are ordered by ``annual_value`` descending, then item_code and
 site_code.  Nothing is written.
 """
@@ -698,12 +700,14 @@ def list_ddmrp_candidates() -> dict:
     (``ddmrp_item_site_stats`` over one ``ddmrp_stat_context``
     read).  An item-site is a candidate only when its
     ``demand_class`` is not "no_demand", its ``adu`` is above 0 and
-    its ``dlt_days`` is at least ``MIN_CANDIDATE_DLT_DAYS`` (7: a
+    its unrounded ``dlt_days`` is at least ``MIN_CANDIDATE_DLT_DAYS`` (7: a
     buffer shorter than a week of lead time rarely pays for itself).
     Each row carries the pair, its ``abc_class`` and
     ``annual_value``, its ``demand_class``, ``adu``, ``dlt_days`` and
     ``dlt_source`` and a ``reason`` reading "<class> class, <whole
-    days>-day lead time, <demand_class> demand".  The rows are
+    days>-day lead time, <demand_class> demand", the whole days
+    being ``dlt_days`` rounded half up to a whole number while the
+    row's ``dlt_days`` itself stays unrounded.  The rows are
     ordered by ``annual_value`` descending, then ``item_code``, then
     ``site_code``.  Nothing is written.
     """
@@ -740,7 +744,7 @@ def list_ddmrp_candidates() -> dict:
                 "dlt_source": stats["dlt_source"],
                 "reason": (
                     f"{pool_row['abc_class']} class, "
-                    f"{int(dlt_days)}-day lead time, "
+                    f"{math.floor(dlt_days + 0.5)}-day lead time, "
                     f"{demand_class} demand"
                 ),
             }

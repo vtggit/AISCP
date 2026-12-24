@@ -105,6 +105,15 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   screen (`app/js/queue.js`).
 - The Work queue's list shows an empty state when no row is visible, saying why it is empty, and links to
   the Decision log when it says "Nothing to decide" (`app/js/queue.js`, `app/js/shared.js`).
+- Deciding a row in the Work queue keeps the keyboard with the decision: opening Dismiss focuses the reason
+  field and Snooze focuses the chosen duration, scrolling the form into view; Cancel returns focus to the
+  opening button, a blank dismissal returns focus to the reason field, and a stored decision moves focus to
+  the decided row (or a refusal back to the sending button) when nothing else has focus and the Work queue
+  is shown, with the caret kept on redraw for a control with an id. A linked row is centred in the list,
+  resetting an ERP filter that would hide it to All ERPs, and the Overview's applied-money note reads
+  "Less than 1% of accepted money has reached the ERP" when a rounded 0% has money in the ERP and
+  "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding.
+  The progress bar's `aria-valuetext` gives the same share words (`app/js/queue.js`, `app/js/overview.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -116,11 +125,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/api/excess_decisions.py`,
   `backend/app/repositories/excess_decision_proposals_postgres_repository.py`).
 - The Overview's Stockout risk card shows that measure when the read succeeds: the chosen
-  remedies among accepted decisions, by remedy kind, and accepted decisions before proposals
-  were kept (`app/js/overview-blocks.js`).
+  remedies among accepted decisions, by remedy kind, and accepted decisions without a
+  proposal (`app/js/overview-blocks.js`).
 - The Overview's Excess and dead stock card shows the excess proposals measure when the read
   succeeds: the chosen actions among accepted decisions, by action kind, and accepted
-  decisions before proposals were kept (`app/js/overview-blocks.js`).
+  decisions without a proposal (`app/js/overview-blocks.js`).
 - The Overview's Reorder points card shows the drift acceptance measure when the read
   succeeds: the accepted share of decided rows, the share of money at stake when present,
   and the raise/lower direction counts (`app/js/overview-blocks.js`).
@@ -404,6 +413,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When nothing is designated, the Buffers table region shows the shared empty state, headed
   "No buffers yet", with an admin sentence for an admin and a non-admin sentence otherwise,
   and no link (`app/js/buffers.js`).
+- Each buffer row's zone tops line spells out TOR, TOY and TOG on hover as "Top of red", "Top of yellow"
+  and "Top of green" in dotted-underlined abbreviations with the help cursor, keeping the numbers
+  outside and the line's text unchanged (`app/js/buffers.js`, `app/css/buffers.css`).
 
 ### Exceptions
 
@@ -576,6 +588,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Push to ERP screen keeps both tables' places and the keyboard focus across redraws, and shows what a
   push asked for in its confirmation and history, with "asked for" reorder points for failed or pending
   pushes and a "No answer yet" badge for `pending` (`app/js/writeback.js`).
+- The Push to ERP screen's Select column head, for an admin with at least one writable row, holds a
+  select-all checkbox that selects or clears every writable row, and the Push button reads
+  "Push <n> selected to ERP" when n rows are selected (`app/js/writeback.js`).
 - Draft a single purchase order in Odoo from the Work queue: preview first, then an admin
   confirms; a reused order in `draft`, `sent` or `to approve` state, alone or merged with
   other tags, must hold what is confirmed — it must have exactly one line of the item, with
@@ -688,8 +703,13 @@ views are:
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
   open is dropped. A re-render keeps the list and detail pane scroll positions when the
-  same list or row is still shown, and restores the focused control, when it can be found,
-  without scrolling if it is still enabled. An empty list says why it is empty: no rows,
+  same list or row is still shown, and restores the focused control, including a text
+  field's caret, when it can be found, without scrolling if it is still enabled. Opening
+  Dismiss or Snooze focuses the reason field or chosen duration and scrolls the form into
+  view, Cancel returns focus to the opening button, a stored decision moves focus to the
+  decided row and a refused one back to the sending button when nothing else has focus,
+  and a linked row is centred in the list, resetting the ERP filter to All ERPs when it
+  would hide it. An empty list says why it is empty: no rows,
   no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
   decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
   'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
@@ -724,7 +744,8 @@ views are:
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
   performance; the Add buffer and planned adjustment forms keep their typed values across
-  rebuilds. A redraw keeps the scroll positions and the focused control, including a text
+  rebuilds. The zone tops line spells out TOR, TOY and TOG on hover. A redraw keeps the scroll
+  positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
   resetting the place. A failed main-list load shows the server's message, when there is one,
   with Retry. A failed load in the suggested buffers, planned adjustments, or buffer

@@ -142,6 +142,8 @@ code is the authority for details.
 - The Push to ERP screen now reads its lists again after a push that failed with anything but a 403,
   and each preview answer keeps in the selection only the pairs whose row is writable, so a pair that
   was written or is blocked now leaves it (#2043).
+- The Push to ERP screen now has a select-all checkbox in the Select column head that selects every
+  writable row, and the Push button now shows how many rows are selected (#2289).
 
 **DDMRP**
 - Buffer designations by an admin, buffer zones from average daily usage and lead time with the
@@ -509,6 +511,8 @@ code is the authority for details.
   colour with sufficient contrast against the dark ground (#2048).
 - The Guidance view's item history shows skeleton rows while it is being read, and a failed read shows
   the server's message with a Retry that sends the request again (#2100).
+- The Buffers screen now spells out TOR, TOY and TOG as Top of red, Top of yellow and Top of green when
+  the pointer rests on them (#2293).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the
@@ -915,6 +919,14 @@ code is the authority for details.
 - A disabled button now fades the same way in every variant, primary, secondary or plain, with a
   default cursor, and pointing at one no longer changes its colours; enabled buttons look and
   respond as before. Controls with a disabled style of their own keep it (#2286).
+- The Work queue detail pane now shows the figure tiles and the Decision block with its Accept, Dismiss
+  and Snooze buttons without scrolling, with the Why block below the Decision block (#2288).
+- The Overview now shows the "Needs a decision, largest money first" region right after the list cards,
+  with the Work scorecard and Standing grants cards at the end (#2290).
+- Deciding a row in the Work queue now keeps the keyboard with the decision form and the decided row,
+  and a linked row is centred in the list with filters that would hide it reset (#2223).
+- A buffer candidate's reason now rounds its lead time half up to whole days, matching the Buffers
+  screen's Lead time column, while the row's lead time itself stays unrounded (#2292).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -1037,6 +1049,12 @@ code is the authority for details.
 - Release previews and confirms now look up unanswered release attempts in the ERP before planning, so
   orders found there count as released and no duplicate is created, and planning answers 502 with no
   plan or row written when the ERP cannot be read (#2211).
+- The Overview's "Applied in the ERP" tile now gives its progress bar the same share wording as the
+  tile note — "Less than 1%", "More than 99%" or a whole percent — so the bar and the note never differ
+  (#2291).
+- Redraws now restore focus to the same control among look-alike parts, keep scroll places while
+  controls are disabled or placeholders show and when lists temporarily shorten, and put a number
+  field's caret at the end of its number (#2346).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

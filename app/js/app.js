@@ -316,6 +316,20 @@
     // see every click first, or the screens would hear the second tap.
     document.addEventListener('click', onFollowingClick, true);
 
+    // The skip link moves the focus to the main column. Its hash
+    // is the main column's id, not a route, so the default action
+    // is stopped: the address the shell routes on stays as it was.
+    var skipLink = document.getElementById('skip-link');
+    if (skipLink) {
+      skipLink.addEventListener('click', function (event) {
+        event.preventDefault();
+        var main = document.getElementById('main');
+        if (main) {
+          main.focus();
+        }
+      });
+    }
+
     var navButtons = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < navButtons.length; i++) {
       (function (button) {

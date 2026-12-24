@@ -51,6 +51,7 @@
 
 <!-- Application shell: hidden until /api/auth/me confirms a signed-in user. -->
 <div id="app" hidden>
+  <a class="skip-link" id="skip-link" href="#main">Skip to main content</a>
   <aside id="sidebar" class="sidebar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">A</span>
@@ -95,7 +96,7 @@
       </div>
     </div>
   </aside>
-  <main id="main" class="main">
+  <main id="main" class="main" tabindex="-1">
     <header class="main-header">
       <div class="main-header-titles">
         <h1 id="page-title">Overview</h1>

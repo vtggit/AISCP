@@ -95,11 +95,15 @@
 // <date>" when the row is snoozed) and Open — a link
 // ([data-testid="exceptions-open"]) whose href is the row's view,
 // rendered only when the view starts with "#/"; any other value
-// renders no link. A queue view that does not name its row
-// (no "?item=" or "&item=" in it) gains "&item=<code>&site=<code>",
-// each code percent-encoded, only when the row's item_code and
-// site_code are both non-empty strings — the queue selects the row
-// from its link, as it does from the Overview's links.
+// renders no link. A view that is exactly "#/demand", "#/buffers"
+// or "#/expedite" gains "?item=<code>&site=<code>", each code
+// percent-encoded, only when the row's item_code and site_code
+// are both non-empty strings. A queue view that does not name its
+// row (no "?item=" or "&item=" in it) gains
+// "&item=<code>&site=<code>", each code percent-encoded, under the
+// same condition — the queue selects the row from its link, as it
+// does from the Overview's links. Every other view is the link as
+// it is.
 //
 // A row whose proposal is an object — not an array — with a
 // non-empty string reason shows the answer line under the detail:
@@ -528,16 +532,30 @@
   }
 
   // A link only for a planner hash; anything else is not a link. A
-  // queue view that does not name its row (no "?item=" or "&item="
-  // in it) gains "&item=<code>&site=<code>", each code
-  // percent-encoded, only when the row's item_code and site_code
-  // are both non-empty strings — the queue selects the row from its
-  // link, as it does from the Overview's links. Every other "#/"
-  // view is the link as it is.
+  // view that is exactly "#/demand", "#/buffers" or "#/expedite"
+  // gains "?item=<code>&site=<code>", each code percent-encoded,
+  // and a queue view that does not name its row (no "?item=" or
+  // "&item=" in it) gains "&item=<code>&site=<code>", each code
+  // percent-encoded — both only when the row's item_code and
+  // site_code are both non-empty strings. Every other "#/" view is
+  // the link as it is.
   function openHref(row) {
     var view = row ? row.view : null;
     if (typeof view !== 'string' || view.indexOf('#/') !== 0) {
       return null;
+    }
+    if (
+      (view === '#/demand' || view === '#/buffers' || view === '#/expedite') &&
+      nonEmptyString(row.item_code) &&
+      nonEmptyString(row.site_code)
+    ) {
+      return (
+        view +
+        '?item=' +
+        encodeURIComponent(row.item_code) +
+        '&site=' +
+        encodeURIComponent(row.site_code)
+      );
     }
     if (
       view.indexOf('#/queue?') === 0 &&

@@ -2781,7 +2781,8 @@ class OdooClient:
 
         At most seven reads are made, however many entries there are:
         one ``purchase.order`` read by number, once more by origin
-        (non-cancelled orders, post-filtered on the tag) only when
+        (the non-cancelled orders whose ``origin`` matches a needed tag
+        with ``ilike``, kept only when they carry it exactly) only when
         an entry needs the origin fallback, one ``purchase.order.line``
         read for the selected orders, one more ``purchase.order.line``
         read for lines with a receipt to come — a confirmed order's
@@ -2804,7 +2805,9 @@ class OdooClient:
         as it is. ``hold`` is true with ``On Hold`` only. ``date``
         is the day a confirmed order counts from — its
         ``date_approve``, or its ``date_order`` when it has no
-        ``date_approve`` — and for any other order its ``date_order``.
+        ``date_approve`` — and for any other order the day it was
+        created (``create_date``), as its ``date_order`` is a deadline
+        that may lie anywhere.
         ``lines`` are the selected order's lines that have a product,
         by ``sequence`` and ``id``; ``item_code`` is the product's
         usable ``default_code``, or its name when it has none, and
@@ -2848,6 +2851,7 @@ class OdooClient:
             "origin",
             "date_order",
             "date_approve",
+            "create_date",
             "picking_type_id",
         ]
         distinct_nbrs = list(dict.fromkeys(entry["order_nbr"] for entry in entries))
@@ -2886,9 +2890,23 @@ class OdooClient:
                 needs_fallback[index] = True
 
         if any(needs_fallback):
+            # By origin: ``ilike`` finds each needed tag alone or among
+            # others, and what it finds counts only when it carries the
+            # tag exactly (below), as in the draft-order lookup.
+            lost_origins = list(
+                dict.fromkeys(
+                    entry["origin"]
+                    for index, entry in enumerate(entries)
+                    if needs_fallback[index]
+                )
+            )
             fallback_orders = self.search_read(
                 "purchase.order",
-                [["state", "!=", "cancel"]],
+                [
+                    ["state", "!=", "cancel"],
+                    *(["|"] * (len(lost_origins) - 1)),
+                    *(["origin", "ilike", origin] for origin in lost_origins),
+                ],
                 order_fields,
             )
             fallback_by_origin: dict[str, dict] = {}
@@ -3158,7 +3176,7 @@ class OdooClient:
                         _date_part(record.get("date_approve"))
                         or _date_part(record.get("date_order"))
                         if confirmed
-                        else _date_part(record.get("date_order"))
+                        else _date_part(record.get("create_date"))
                     ),
                     "promised_on": min(promised_dates) if promised_dates else None,
                     "lines": built_lines,

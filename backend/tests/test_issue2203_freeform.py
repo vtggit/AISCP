@@ -35,6 +35,7 @@ _FIELDS = {
         "origin",
         "date_order",
         "date_approve",
+        "create_date",
         "picking_type_id",
         "company_id",
     },
@@ -170,7 +171,21 @@ class _Server:
                     row[field] = record[field]
             rows.append(row)
         rows.sort(key=lambda row: row.get("id", 0))
+        # Odoo sorts by a requested order (by id without one), missing values last.
+        order = (args[6].get("order") or "").lower()
+        for term in reversed(
+            [term.split() for term in order.split(",") if term.strip()]
+        ):
+            rows.sort(
+                key=lambda row, name=term[0]: self._sort_key(model, row, name),
+                reverse=term[1:2] == ["desc"],
+            )
         return self._ok(body, rows)
+
+    def _sort_key(self, model, row, name):
+        value = self._resolve(self._lookup(model, row["id"]), model, name)
+        missing = value is None or value is False
+        return (missing, 0 if missing else value)
 
     def _lookup(self, model, record_id):
         for record in self.records.get(model, []):
@@ -297,6 +312,7 @@ def test_issue2203_freeform(monkeypatch):
         date_approve=False,
         picking_type_id=301,
         company_id=None,
+        create_date=None,
     ):
         record = {
             "id": order_id,
@@ -305,6 +321,9 @@ def test_issue2203_freeform(monkeypatch):
             "origin": origin,
             "date_order": date_order,
             "date_approve": date_approve,
+            # the day it was created; an order nobody confirmed dates from it,
+            # not from its deadline (date_order)
+            "create_date": create_date or date_order,
             "picking_type_id": (
                 [picking_type_id, "Receipts"] if picking_type_id else False
             ),
@@ -531,6 +550,7 @@ def test_issue2203_freeform(monkeypatch):
                 "REL:SHAREDNBR:WH-1",
                 "2026-02-02 09:00:00",
                 company_id=2,
+                create_date="2026-01-30 08:00:00",
             ),
             make_order(
                 114,
@@ -545,6 +565,7 @@ def test_issue2203_freeform(monkeypatch):
                 "draft",
                 "REL:FALLBACK:WH-1",
                 "2026-03-01 09:00:00",
+                create_date="2026-02-25 08:00:00",
             ),
             make_order(
                 116,
@@ -553,6 +574,17 @@ def test_issue2203_freeform(monkeypatch):
                 "OTHER, REL:FALLBACK:WH-1",
                 "2026-01-01",
                 "2026-01-07 10:00:00",
+            ),
+            # Tags that match only loosely (other letters, a longer tag) never answer.
+            make_order(
+                99, "PO-LOOSE-CASE", "draft", "rel:fallback:wh-1", "2026-01-08 09:00:00"
+            ),
+            make_order(
+                100,
+                "PO-LOOSE-LONGER",
+                "draft",
+                "REL:FALLBACK:WH-12",
+                "2026-01-09 09:00:00",
             ),
             make_order(117, "PO-V80", "draft", "REL:V80:WH-1", "2026-01-19 09:00:00"),
             make_order(
@@ -645,12 +677,19 @@ def test_issue2203_freeform(monkeypatch):
             assert (answer["order_nbr"], answer["status"]) == want
             assert answer["hold"] == (want[1] == "On Hold")
     assert answers[4]["lines"][0]["warehouse_code"] == "WH-ARCH"
-    assert answers[10]["date"] == "2026-02-02"
-    assert answers[11]["date"] == "2026-03-01"
+    assert answers[10]["date"] == "2026-01-30"
+    assert answers[11]["date"] == "2026-02-25"
     assert len(counted(main_server)) <= 7
     assert (
         sum(1 for entry in counted(main_server) if entry["model"] == "purchase.order")
         == 2
+    )
+    # The second read of the orders goes by origin (criterion 1).
+    second_read = [
+        entry for entry in counted(main_server) if entry["model"] == "purchase.order"
+    ][1]
+    assert any(
+        isinstance(term, list) and term[0] == "origin" for term in second_read["domain"]
     )
 
     # -- Orders that all stand take one read of the orders. --
@@ -734,6 +773,7 @@ def test_issue2203_freeform(monkeypatch):
                     "draft",
                     "REL:DRAFT-WHOLE",
                     "2026-01-10 09:00:00",
+                    create_date="2026-01-06 08:00:00",
                 )
             ],
             "purchase.order.line": [
@@ -751,7 +791,7 @@ def test_issue2203_freeform(monkeypatch):
             "order_nbr": "PO-DRAFT-WHOLE",
             "status": "On Hold",
             "hold": True,
-            "date": "2026-01-10",
+            "date": "2026-01-06",
             "promised_on": "2026-01-20",
             "lines": [
                 {

@@ -114,6 +114,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   "Less than 1% of accepted money has reached the ERP" when a rounded 0% has money in the ERP and
   "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding.
   The progress bar's `aria-valuetext` gives the same share words (`app/js/queue.js`, `app/js/overview.js`).
+- The Work queue's downloads return focus to the starting button once the download ends, whether it succeeds
+  or fails, unless focus has moved to another control in the meantime (`app/js/queue.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -376,7 +378,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   from a buffer's average daily usage by the `ddmrp.adjustment_proposal_threshold` share,
   read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). A period whose forecast AIERP proposes to correct counts with the proposed quantity. The Buffers
   screen shows them in the Planned adjustments section, and an admin can use one to fill the
-  add form without sending a request (`app/js/buffers-adjustments.js`).
+  add form without sending a request (`app/js/buffers-adjustments.js`). When `uncorrected_daily` is a number, the line
+  and the note a Use types show the forecast as corrected from that figure, rounded to one decimal, and when it is null
+  or missing they read as before.
 - While an adjustment's add or delete is out, the Planned adjustments add form's six fields,
   its Add adjustment button, each stored line's Delete button, and each proposal's Use button
   are disabled, and a Use that still arrives types nothing in
@@ -714,6 +718,8 @@ views are:
   decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
   'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
   for the site; deciding the row again starts it as not applied.
+  When a download ends, successfully or with a failure, focus returns to its starting button
+  unless another control has focus.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.
@@ -751,6 +757,8 @@ views are:
   with Retry. A failed load in the suggested buffers, planned adjustments, or buffer
   performance section shows the server's message, when there is one, with Retry. With nothing
   designated it shows the shared empty state alone, with no link.
+  A proposal with a numeric uncorrected forecast shows it as corrected from that figure, in its
+  line and in the note its Use button types.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

@@ -58,18 +58,14 @@
 // failure shows "The change could not be saved." Non-admins get
 // neither the form nor the Remove buttons.
 //
-// A redraw keeps the admin's place: the two scrolls — the scroll
-// region's top and the table region's sideways — are read from the
-// old elements before each rebuild, except while the table region
-// shows the skeleton (a reload's skeleton is shorter than the
-// table, and the browser would cut the region's scroll to fit it),
-// and put back on the new ones after it; a pressed chip is the one
-// deliberate move, back to the region's top; the focus is followed
-// by its name — the tag, the data-testid, the nearest ancestor's
-// data-testid and the data-filter, data-key, data-id, data-index,
-// data-item, data-site and name attributes, compared value by
-// value — with a text field's caret; and sign-out forgets the
-// place, so the next session opens at the top.
+// Every redraw goes through the Shared.placeKeeper helper on the
+// scroll region and the table region, keyed by the selected chip:
+// the scroll region keeps its top and the table region its sideways
+// place while the chip stays, a pressed chip shows its rows from
+// the top, and the keyboard focus follows its row. Sign-out
+// forgets the places, so the next session opens at the top. Each
+// row carries its own data-row, so focus that lands on a row now
+// in a deleted row's place stays in the list it came from.
 //
 // Below the table, the unsized list and the admin's Add buffer form,
 // three independent sections, each fetched through app/js/api.js on
@@ -201,7 +197,6 @@
       loading: false, // a plan/zones fetch is out
       error: null, // the newest failed load: { status, message }
       filter: 'all', // 'all' | 'signals' | 'alerts'
-      scrollToTop: false, // a pressed chip: the next render opens at the region's top
       addDraft: freshAddDraft(), // the Add buffer form's two typed codes
       saving: false, // a PUT or DELETE is out
       addError: null, // the last failed add's message
@@ -219,6 +214,8 @@
   // spent once the table draws it.
   var centerAsked = false;
 
+  var redraw = null; // Shared.placeKeeper on .bf-scroll and .bf-table-region
+
   // The request-sequence guards: only the newest fetch of each kind
   // renders; anything still out the door after a newer fetch (or after
   // a reset) belongs to the past.
@@ -228,19 +225,6 @@
   // still out the door, so it can neither render into the fresh
   // session's state nor trigger a follow-up fetch.
   var saveGen = 0;
-
-  // The admin's place in the view, kept across rebuilds: the scroll
-  // region's top and the table region's sideways. A rebuild reads
-  // both from the old elements before it replaces them — a detached
-  // element's scroll reads as 0 — and puts them back on the new
-  // ones.
-  var place = { top: 0, left: 0 };
-
-  // Whether the last render's table region showed the skeleton:
-  // while it did, the browser had cut the scroll region's scroll to
-  // the shorter content, so the next rebuild reads the place
-  // nowhere and keeps what it last read.
-  var skeletonOnScreen = false;
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -811,9 +795,6 @@
     var chip = target.closest('[data-filter]');
     if (chip && chip.closest('[data-testid="buffers-filter"]')) {
       state.filter = chip.getAttribute('data-filter') || 'all';
-      // A pressed chip is the one deliberate move: the narrowed
-      // table shows from the region's top.
-      state.scrollToTop = true;
       render();
       return;
     }
@@ -875,146 +856,24 @@
     state.addDraft[name] = typeof target.value === 'string' ? target.value : '';
   }
 
-  /* ------------------------------ the kept focus ---------------------- */
-
-  // The attributes that name the focused control for the kept focus,
-  // in the order their values join the name after the tag, the
-  // control's data-testid and its host's: a control with neither a
-  // data-testid nor any of these is not kept at all.
-  var FOCUS_NAMES = [
-    'data-filter',
-    'data-key',
-    'data-id',
-    'data-index',
-    'data-item',
-    'data-site',
-    'name',
-  ];
-
-  // The data-testid of node's nearest ancestor inside the view that
-  // carries one, null when none does — the chip's "buffers-filter",
-  // a proposal line's "buffers-adjust-proposal": the name's one
-  // value that says where the control sits.
-  function hostTestid(node) {
-    var ancestor = node.parentElement;
-    while (ancestor && ancestor !== rootEl) {
-      var testid = ancestor.getAttribute('data-testid');
-      if (testid !== null) {
-        return testid;
-      }
-      ancestor = ancestor.parentElement;
-    }
-    return null;
-  }
-
-  // The focused control's name, read before a rebuild: null when
-  // the focus sits outside the view or on the view's root, and null
-  // for a control with neither a data-testid nor any of
-  // FOCUS_NAMES. Otherwise the name is the tag, the control's
-  // data-testid, its host's and the FOCUS_NAMES attributes in
-  // order — each null when absent — and a text input also keeps its
-  // caret, selectionStart and selectionEnd.
-  function captureFocus() {
-    var active = document.activeElement;
-    if (!active || active === rootEl || !rootEl.contains(active)) {
-      return null;
-    }
-    var names = [active.tagName, active.getAttribute('data-testid'), hostTestid(active)];
-    var named = false;
-    for (var i = 0; i < FOCUS_NAMES.length; i++) {
-      var value = active.getAttribute(FOCUS_NAMES[i]);
-      if (value !== null) {
-        named = true;
-      }
-      names.push(value);
-    }
-    if (names[1] === null && !named) {
-      return null;
-    }
-    var focus = { names: names };
-    if (active.tagName === 'INPUT' && active.type === 'text') {
-      focus.selectionStart = active.selectionStart;
-      focus.selectionEnd = active.selectionEnd;
-    }
-    return focus;
-  }
-
-  // The kept focus, put back on the rebuilt view: the elements of
-  // the name's tag in document order, the first whose name matches
-  // value by value — getAttribute against the name's values, never
-  // a selector built from them — is the control. It is focused with
-  // preventScroll unless it is disabled, and a text field's caret
-  // goes back with setSelectionRange. No matching control leaves
-  // the focus where the rebuild left it.
-  function restoreFocus(focus) {
-    if (!focus) {
-      return;
-    }
-    var names = focus.names;
-    var elements = rootEl.querySelectorAll(names[0]);
-    for (var i = 0; i < elements.length; i++) {
-      var node = elements[i];
-      if (node.getAttribute('data-testid') !== names[1]) {
-        continue;
-      }
-      if (hostTestid(node) !== names[2]) {
-        continue;
-      }
-      var matches = true;
-      for (var j = 0; j < FOCUS_NAMES.length; j++) {
-        if (node.getAttribute(FOCUS_NAMES[j]) !== names[3 + j]) {
-          matches = false;
-          break;
-        }
-      }
-      if (!matches) {
-        continue;
-      }
-      if (node.disabled) {
-        return; // a disabled control cannot take the focus back
-      }
-      node.focus({ preventScroll: true });
-      if (node.tagName === 'INPUT' && node.type === 'text') {
-        node.setSelectionRange(focus.selectionStart, focus.selectionEnd);
-      }
-      return;
-    }
-  }
-
   /* ------------------------------ rendering ---------------------------- */
 
-  // The rebuild: the focus and the place are read from the old
-  // elements first, the shell is replaced, and both are put back on
-  // the new ones. While the table region shows the skeleton the
-  // place is read nowhere — the browser had cut the region's scroll
-  // to the shorter content — and a pressed chip's flag moves the
-  // top back to the region's top.
+  // Every redraw goes through the place keeper, keyed by the
+  // selected chip: the rebuild replaces the root's contents, and
+  // the helper puts the scroll places and the keyboard focus back.
   function render() {
     if (!rootEl) {
       return;
     }
-    var focus = captureFocus();
-    if (!skeletonOnScreen) {
-      var scrollEl = rootEl.querySelector('.bf-scroll');
-      var tableRegionEl = rootEl.querySelector('.bf-table-region');
-      place.top = scrollEl ? scrollEl.scrollTop : 0;
-      place.left = tableRegionEl ? tableRegionEl.scrollLeft : 0;
+    if (redraw) {
+      redraw(function () {
+        rootEl.innerHTML = shellHtml();
+      }, state.filter);
+    } else {
+      rootEl.innerHTML = shellHtml();
     }
-    if (state.scrollToTop) {
-      place.top = 0;
-      state.scrollToTop = false;
-    }
-    rootEl.innerHTML = shellHtml();
-    skeletonOnScreen = rootEl.querySelector('.bf-table-region .bf-skel-wrap') !== null;
     var newScrollEl = rootEl.querySelector('.bf-scroll');
-    if (newScrollEl) {
-      newScrollEl.scrollTop = place.top;
-    }
-    var newTableRegionEl = rootEl.querySelector('.bf-table-region');
-    if (newTableRegionEl) {
-      newTableRegionEl.scrollLeft = place.left;
-    }
-    if (centerAsked && newScrollEl) {
+    if (centerAsked && newScrollEl && newScrollEl.getClientRects().length > 0) {
       var askedRowEl = newScrollEl.querySelector('.bf-table-region tr.is-asked');
       if (askedRowEl) {
         window.Shared.showRow(newScrollEl, askedRowEl);
@@ -1023,7 +882,6 @@
         centerAsked = false;
       }
     }
-    restoreFocus(focus);
   }
 
   function shellHtml() {
@@ -1140,7 +998,7 @@
     return (
       '<div class="bf-table-region' +
       (isEmpty ? ' is-empty' : '') +
-      '">' +
+      '" data-testid="buffers-table-region">' +
       inner +
       '</div>'
     );
@@ -1286,6 +1144,7 @@
     return (
       '<tr class="bf-row' + (isAskedRow(row) ? ' is-asked' : '') + '"' +
       (isAskedRow(row) ? ' aria-current="true"' : '') +
+      ' data-row="' + esc('buffer ' + key) + '"' +
       '>' +
       '<td class="bf-cell-item">' +
       '<span class="bf-pair">' +
@@ -1346,7 +1205,7 @@
       var row = rows[i];
       var key = pairKey(row.item_code, row.site_code);
       lines.push(
-        '<li class="bf-unsized-line">' +
+        '<li class="bf-unsized-line" data-row="' + esc('buffer ' + key) + '">' +
         '<span class="bf-pair">' +
         esc(pairText(row.item_code, row.site_code)) +
         '</span>' +
@@ -1549,11 +1408,8 @@
     saveGen += 1;
     state = freshState();
     resetPanels();
-    render();
     centerAsked = false;
-    // Sign-out forgets the place: the next session opens at the top.
-    place.top = 0;
-    place.left = 0;
+    render();
   }
 
   (function boot() {
@@ -1564,6 +1420,7 @@
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('submit', onRootSubmit);
     rootEl.addEventListener('input', onRootInput);
+    redraw = global.Shared.placeKeeper(rootEl, '.bf-scroll', ['.bf-table-region']);
     attachPanels();
     render();
 

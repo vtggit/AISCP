@@ -17,9 +17,12 @@
 // every line of it with is-asked and aria-current="true", centres
 // its first line in the table region when the table is drawn, and
 // gives way to "All" when a chip hides them; when the answer holds
-// lines but none of them, the line above the table says so. The
-// table region keeps its place down and across across re-renders,
-// except that a pressed chip shows its lines from the top.
+// lines but none of them, the line above the table says so. Every
+// redraw goes through the Shared.placeKeeper helper on the table
+// region, keyed by the selected chip: the region keeps its place
+// down and across while the chip stays, and a pressed chip shows
+// its lines from the top. Each row carries its order type, order
+// number and line number in its data-row.
 //
 // The table ([data-testid="expedite-table"]) scrolls within its own
 // region: Order (order_nbr " / " line_nbr, or order_nbr alone for
@@ -239,15 +242,9 @@
     risk: null, // the newest valid supplier-risk answer
     riskLoading: false, // a risk fetch is out
     asked: null, // { item, site } from the address when opened, or null
-    scrollToTop: false, // a pressed chip: the next render opens at the top
   };
 
-  // The table region's place, kept across rebuilds: the scroll down
-  // and across, read from the old region before a rebuild and put
-  // back on the new one, except while a skeleton stands in for the
-  // table.
-  var place = { top: 0, left: 0 };
-  var skeletonOnScreen = false;
+  var redraw = null; // Shared.placeKeeper on the table region
   // Whether the next table drawn should centre the address's first
   // line: set when the view is opened with an item-site, spent once
   // the table draws it.
@@ -560,45 +557,19 @@
     if (!rootEl) {
       return;
     }
-    // A re-render (the supplier-risk answer landing) rebuilds the
-    // panel with the same text: focus that was inside it returns to
-    // Copy, where it was before the rebuild.
-    var active = document.activeElement;
-    var focusBackOnCopy = !!(
-      active &&
-      rootEl.contains(active) &&
-      active.closest &&
-      active.closest('[data-testid="expedite-draft"]')
-    );
-    if (!skeletonOnScreen) {
-      var oldRegion = rootEl.querySelector('.ex-table-region');
-      if (oldRegion) {
-        place.top = oldRegion.scrollTop;
-        place.left = oldRegion.scrollLeft;
-      }
+    if (redraw) {
+      redraw(function () {
+        rootEl.innerHTML = shellHtml();
+      }, state.filter);
+    } else {
+      rootEl.innerHTML = shellHtml();
     }
-    if (state.scrollToTop) {
-      place.top = 0;
-      state.scrollToTop = false;
-    }
-    rootEl.innerHTML = shellHtml();
-    skeletonOnScreen = rootEl.querySelector('.ex-skel-wrap') !== null;
     var newRegion = rootEl.querySelector('.ex-table-region');
-    if (newRegion) {
-      newRegion.scrollTop = place.top;
-      newRegion.scrollLeft = place.left;
-      if (centerAsked) {
-        var firstAsked = newRegion.querySelector('tr.is-asked');
-        if (firstAsked) {
-          window.Shared.showRow(newRegion, firstAsked);
-          centerAsked = false;
-        }
-      }
-    }
-    if (focusBackOnCopy) {
-      var copy = rootEl.querySelector('[data-testid="expedite-draft-copy"]');
-      if (copy) {
-        copy.focus();
+    if (centerAsked && newRegion && newRegion.getClientRects().length > 0) {
+      var firstAsked = newRegion.querySelector('tr.is-asked');
+      if (firstAsked) {
+        window.Shared.showRow(newRegion, firstAsked);
+        centerAsked = false;
       }
     }
   }
@@ -971,7 +942,8 @@
     return (
       '<tr class="ex-row' + (isAskedLine(line) ? ' is-asked' : '') + '" ' +
       (isAskedLine(line) ? 'aria-current="true" ' : '') +
-      'data-row-id="' + id + '" data-testid="expedite-row">' +
+      'data-row-id="' + id + '" data-testid="expedite-row" data-row="' +
+      esc(dataRowFor(line)) + '">' +
       '<td class="ex-cell-order">' + esc(orderCellText(line)) + '</td>' +
       '<td class="ex-cell-item">' + itemHtml(line) + '</td>' +
       '<td class="ex-cell-site">' + esc(nonEmptyString(line.site_code) || EM_DASH) + '</td>' +
@@ -1002,6 +974,15 @@
     }
     var text = String(value);
     return text === '' ? null : text;
+  }
+
+  // The row's name in data-row: its order type, order number and
+  // line number, so two lines of one order are two rows.
+  function dataRowFor(line) {
+    function part(value) {
+      return value === null || value === undefined ? '' : String(value);
+    }
+    return part(line.order_type) + ' ' + part(line.order_nbr) + ' ' + part(line.line_nbr);
   }
 
   // "<n> d" when days_late is set, else empty.
@@ -1073,7 +1054,6 @@
       // A chip choice is a new view of the answer's lines: the open
       // draft closes with it.
       setDraft(null);
-      state.scrollToTop = true;
       centerAsked = false;
       render();
       return;
@@ -1251,10 +1231,7 @@
     state.error = null;
     state.filter = 'all'; // the "All" default is a first-load one
     state.asked = null;
-    state.scrollToTop = false;
     centerAsked = false;
-    place = { top: 0, left: 0 };
-    skeletonOnScreen = false;
     setDraft(null);
     render();
   }
@@ -1264,6 +1241,7 @@
     if (!rootEl) {
       return;
     }
+    redraw = global.Shared.placeKeeper(rootEl, '.ex-table-region');
     rootEl.addEventListener('click', onRootClick);
     render();
 

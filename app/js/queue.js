@@ -1987,12 +1987,23 @@
 
   /* ------------------------------- downloads ---------------------------- */
 
+  // Put the focus back on the button that started a download, only
+  // when the download's rebuild left it on the document body: a
+  // focus the user has moved to another control stays there.
+  function regainFocus(button) {
+    if (document.activeElement === document.body && button && typeof button.focus === 'function') {
+      button.focus();
+    }
+  }
+
   // Start a CSV download: the active tab's own export (which) is
   // 'list', or the planning-parameter sheet ('plan'). The clicked
   // button is disabled while the fetch runs; on failure the bar shows
   // "Download failed. <message>" in its status region, cleared by the
-  // next click. No request goes out until a button is clicked.
-  function startDownload(which) {
+  // next click. When the download ends, the button that started it
+  // takes the focus again if the focus has fallen to the body.
+  // No request goes out until a button is clicked.
+  async function startDownload(which) {
     if (state.downloadBusy === which) {
       return;
     }
@@ -2000,20 +2011,22 @@
       which === 'plan'
         ? PLANNING_DOWNLOAD
         : DOWNLOADS_BY_KIND[state.kind] || DOWNLOADS_BY_KIND.drift;
+    var testid = which === 'plan' ? 'queue-download-plan' : 'queue-download';
     state.downloadBusy = which;
     state.downloadError = null;
     render();
-    global.Api.download(target.path, target.filename)
-      .then(function () {
-        state.downloadBusy = null;
-        render();
-      })
-      .catch(function (error) {
-        state.downloadBusy = null;
-        state.downloadError =
-          'Download failed.' + (error && error.message ? ' ' + error.message : '');
-        render();
-      });
+    try {
+      await global.Api.download(target.path, target.filename);
+      state.downloadBusy = null;
+      render();
+    } catch (error) {
+      state.downloadBusy = null;
+      state.downloadError =
+        'Download failed.' + (error && error.message ? ' ' + error.message : '');
+      render();
+    } finally {
+      regainFocus(rootEl ? rootEl.querySelector('[data-testid="' + testid + '"]') : null);
+    }
   }
 
   /* -------------------------------- events ------------------------------ */

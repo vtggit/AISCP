@@ -94,6 +94,7 @@
   var DEFAULT_WINDOW_DAYS = 365;
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the performance table, then the sections below it
   // The screen's panels, by name, in the order the view lists
   // them.
   var PANEL_NAMES = ['risk', 'second', 'terms', 'minimums'];
@@ -212,7 +213,12 @@
     if (!rootEl) {
       return;
     }
-    rootEl.innerHTML = shellHtml();
+    if (!redraw) {
+      return;
+    }
+    redraw(function () {
+      rootEl.innerHTML = shellHtml();
+    }, state.windowDays);
   }
 
   function shellHtml() {
@@ -526,6 +532,13 @@
     }
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
+    redraw = window.Shared.placeKeeper(rootEl, '.sp-table-region', [
+      '.sp',
+      '.sp-risk-region',
+      '.sp-second-region',
+      '.sp-terms-region',
+      '.sp-minimums-region',
+    ]);
     attachPanels();
     render();
 

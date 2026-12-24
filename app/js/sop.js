@@ -286,6 +286,7 @@
   var DEFAULT_MONTHS = 3;
 
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the body, then its table regions
 
   var state = {
     data: null, // the newest successful answer
@@ -630,6 +631,9 @@
     }
     state.signoffAsk = true;
     state.signoffError = null;
+    if (redraw) {
+      redraw.passOn('[data-testid="sop-signoff-text"]');
+    }
     render();
   }
 
@@ -644,6 +648,9 @@
     state.signoffNote = '';
     state.signoffError = null;
     state.signoffPending = false;
+    if (redraw) {
+      redraw.passOn('[data-testid="sop-signoff-open"]');
+    }
     render();
   }
 
@@ -697,6 +704,9 @@
         state.signoffAsk = false;
         state.signoffNote = '';
         state.signoffError = null;
+        if (redraw) {
+          redraw.passOn('[data-testid="sop-signoff-open"]');
+        }
         load(); // the status line reads the server's answer
         signedOffPanels(); // a section with a list on screen refetches it
       },
@@ -717,21 +727,26 @@
     if (!rootEl) {
       return;
     }
-    rootEl.innerHTML = shellHtml();
-    // The note is set as a value, never as markup: the panel markup
-    // carries no note at all, so hostile text can never run.
-    if (state.signoffAsk) {
-      var noteEl = rootEl.querySelector('[data-testid="sop-signoff-text"]');
-      if (noteEl) {
-        noteEl.value = state.signoffNote;
+    if (!redraw) {
+      return;
+    }
+    redraw(function () {
+      rootEl.innerHTML = shellHtml();
+      // The note is set as a value, never as markup: the panel markup
+      // carries no note at all, so hostile text can never run.
+      if (state.signoffAsk) {
+        var noteEl = rootEl.querySelector('[data-testid="sop-signoff-text"]');
+        if (noteEl) {
+          noteEl.value = state.signoffNote;
+        }
       }
-    }
-    // The record line's text is set as textContent: the placeholder
-    // in the status card carries no text of its own.
-    var recordEl = rootEl.querySelector('[data-testid="sop-signoff-record"]');
-    if (recordEl) {
-      recordEl.textContent = signoffRecordText();
-    }
+      // The record line's text is set as textContent: the placeholder
+      // in the status card carries no text of its own.
+      var recordEl = rootEl.querySelector('[data-testid="sop-signoff-record"]');
+      if (recordEl) {
+        recordEl.textContent = signoffRecordText();
+      }
+    });
   }
 
   function shellHtml() {
@@ -1487,6 +1502,13 @@
     rootEl.addEventListener('change', onRootChange);
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
+    redraw = window.Shared.placeKeeper(rootEl, '.sop-body', [
+      '.sop-table-region',
+      '.sop-since-region',
+      '.sop-signals-region',
+      '.sop-scenarios-region',
+      '.sop-history-region',
+    ]);
     attachPanels();
     render();
 

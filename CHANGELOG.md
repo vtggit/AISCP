@@ -948,6 +948,9 @@ code is the authority for details.
 - The Demand screen now names forecast methods in plain words — Average, Simple smoothing, Damped
   trend, Seasonal and Irregular demand — instead of their internal codes, wrapping long names onto a
   second line and showing an em dash when no method is given (#2379).
+- On the Releases screen, columns of bare figures — money, quantities and counts — now stand at the
+  right with their headings above them, while word, date, delay and Data age columns stay at the left
+  (#2385).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

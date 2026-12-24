@@ -459,8 +459,13 @@ def test_issue2211_freeform(monkeypatch, client, admin_token, user_token) -> Non
         }
 
     rec_rows = [_row(item_code, site_code) for item_code, site_code, _ in pairs]
+
+    def fake_recommendations(as_of=None):
+        events.append(("recommendations",))
+        return rec_rows
+
     monkeypatch.setattr(
-        supply_plan_module, "recommendations_for_all", lambda as_of=None: rec_rows
+        supply_plan_module, "recommendations_for_all", fake_recommendations
     )
 
     def set_position(item_code, site_code, position):
@@ -525,7 +530,11 @@ def test_issue2211_freeform(monkeypatch, client, admin_token, user_token) -> Non
     assert row["order_nbr"] is None
     lost_nbr = orders[0]["order_nbr"]
     set_position(ITEM_A, SITE_A, 1000)
+    events.clear()
     assert preview()["groups"] == []
+    # The attempt is looked up before the plan's data is read.
+    assert events[0] == ("find", (tag_a,))
+    assert ("recommendations",) in events
     [row] = db_rows()
     assert row["outcome"] == "created"
     assert row["order_nbr"] == lost_nbr
@@ -797,6 +806,27 @@ def test_issue2211_freeform(monkeypatch, client, admin_token, user_token) -> Non
     set_position(ITEM_B, SITE_B, 1000)
     set_position(ITEM_C, SITE_A, 1000)
     monkeypatch.delenv("ACUMATICA_PASSWORD", raising=False)
+    # Also while an attempt is unanswered: nothing is looked up.
+    with get_cursor() as cur:
+        insert_plan_release(
+            cur,
+            MONTH,
+            SITE_B,
+            SUPPLIER_B,
+            [
+                {
+                    "item_code": ITEM_B,
+                    "quantity": 100,
+                    "unit_cost": "10.00",
+                    "value": "1000.00",
+                }
+            ],
+            origin=tag_b,
+            outcome="error",
+            error="the release failed",
+            value=1000.0,
+        )
+    before = db_rows()
     requests_log.clear()
     response = viewer.post(URL, json={"supplier_codes": [SUPPLIER_A, SUPPLIER_B]})
     assert response.status_code == 200, response.text
@@ -804,3 +834,4 @@ def test_issue2211_freeform(monkeypatch, client, admin_token, user_token) -> Non
     assert len(response.json()["groups"]) == 1
     assert response.json()["groups"][0].get("outcome") is None
     assert requests_log == []
+    assert db_rows() == before

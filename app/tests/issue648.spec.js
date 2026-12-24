@@ -743,7 +743,7 @@ test('issue648 freeform', async ({ page }) => {
   const section = page.locator('section.q-orderqty[aria-label="Order quantity"]');
   await expect(section).toHaveCount(1);
   await expect(page.locator('section.q-why + section.q-orderqty')).toHaveCount(1);
-  await expect(page.locator('section.q-orderqty + section.q-decision')).toHaveCount(1);
+  await expect(page.locator('section.q-decision + section.q-why')).toHaveCount(1);
   await expect(section.locator('h3')).toHaveText('Order quantity');
   await expect(section.locator('dl.q-oq-facts')).toHaveCount(1);
   await expect(section.locator('.q-oq-fact')).toHaveCount(4);

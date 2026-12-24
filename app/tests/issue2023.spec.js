@@ -1,8 +1,9 @@
 // Proving spec for AIERP issue #2023 — the Work queue's two figure
-// tiles and Why block move out of the view (app/js/queue.js) into a
-// panel of their own (app/js/queue-why.js), registered on
-// window.QueuePanels as "why" and drawn right after the detail
-// pane's header.
+// tiles and Why block move out of the view (app/js/queue.js) into
+// panels of their own (app/js/queue-why.js), registered on
+// window.QueuePanels as "figures" and "why": the figures panel
+// draws the tiles right after the detail pane's header, and the
+// why panel draws the Why block after the Decision block.
 //
 // The gate serves the static app with no backend, so every /api/* call
 // is mocked with page.route. All rows sit at site S1, undecided, with
@@ -19,8 +20,9 @@
 //
 // The freeform pass, signed in through app/tests/session.js's bootAs
 // as an admin on #/queue at 1440x900, proves, in order:
-//   * the panel: window.QueuePanels.why's keys are the seven
-//     functions in order, and its click and input answer false;
+//   * the panels: window.QueuePanels.figures and
+//     window.QueuePanels.why each have the seven functions in
+//     order, and their click and input answer false;
 //   * the section, row by row: D1 is selected first, then D3, D2,
 //     then the Excess tab's X1, X2, X3, then the Stockout risk tab's
 //     Y1, Y2, Y3 — each row's two tiles (the second one the accent),
@@ -28,25 +30,25 @@
 //     basis lines when there are any and the arithmetic, the Why
 //     block's heading and aria-label, its children, and no b element
 //     in the pane;
-//   * the placement: the pane's parts are the head, the tiles and the
-//     Why block; then the service level line, for D1 only; then the
-//     Decision block; then the draft PO section, on the Reorder
-//     points and Stockout risk tabs;
+//   * the placement: the pane's parts are the head, the tiles, the
+//     Decision block and the Why block; then the service level line,
+//     for D1 only; then the draft PO section, on the Reorder points
+//     and Stockout risk tabs;
 //   * a second load: a second load of js/queue-why.js leaves the same
-//     object in place, and back on the Reorder points tab D1's
-//     section reads as before;
+//     figures and why objects in place, and back on the Reorder
+//     points tab D1's section reads as before;
 //   * the sources: app/index.html loads js/queue-history.js,
 //     js/queue-why.js and js/queue.js one after another; with
 //     comments removed, app/js/queue.js names none of the moved code
-//     and holds the five-panel PANEL_NAMES and the why panel's
-//     placement;
+//     and holds the six-panel PANEL_NAMES and the panels' placement;
 //   * without the module: a second page that aborts its request for
 //     js/queue-why.js still decides — D1's pane is the head, the
-//     service level line, the Decision block and the draft PO
+//     Decision block, the service level line and the draft PO
 //     section, Accept posts and the badge reads "Accepted", X1's
 //     pane is the head and the Decision block,
-//     window.QueuePanels.why does not exist while the other four
-//     panels do, and no page error is raised.
+//     window.QueuePanels.figures and window.QueuePanels.why do not
+//     exist while the other four panels do, and no page error is
+//     raised.
 //
 // The test is TOP-LEVEL and its title is the full proof name ("issue
 // 2023 freeform"): the merge gate builds its junit nodeids from the
@@ -266,7 +268,7 @@ const EXPECTED = {
     basis: ['Built on history', 'On the forecast: reorder point 92 units, safety stock 18 units (\u22128)'],
     arithmetic: 'ROP = 80 + 20 = 100 units <b>check</b>',
     whyChildren: BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-service-level', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'q-service-level', 'queue-draftpo'],
   },
   D3: {
     tiles: [
@@ -278,7 +280,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: '',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'queue-draftpo'],
   },
   D2: {
     tiles: [
@@ -293,7 +295,7 @@ const EXPECTED = {
     basis: ['Built on the forecast', 'On history: reorder point 75 units (+15)'],
     arithmetic: 'ROP = 48 + 12 = 60 units',
     whyChildren: BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'queue-draftpo'],
   },
   X1: {
     tiles: [
@@ -305,7 +307,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: 'Excess = 500 - 100 = 400 units',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why'],
   },
   X2: {
     tiles: [
@@ -317,7 +319,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: 'Excess = 80 - 0 = 80 units',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why'],
   },
   X3: {
     tiles: [
@@ -329,7 +331,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: 'Excess = 30 - 0 = 30 units',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why'],
   },
   Y1: {
     tiles: [
@@ -341,7 +343,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: 'P(stockout) = 0.854',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'queue-draftpo'],
   },
   Y2: {
     tiles: [
@@ -353,7 +355,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: '',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'queue-draftpo'],
   },
   Y3: {
     tiles: [
@@ -365,7 +367,7 @@ const EXPECTED = {
     basis: null,
     arithmetic: 'P(stockout) = 0.3',
     whyChildren: NO_BASIS_CHILDREN,
-    parts: ['q-detail-head', 'q-figures', 'q-why', 'q-decision', 'queue-draftpo'],
+    parts: ['q-detail-head', 'q-figures', 'q-decision', 'q-why', 'queue-draftpo'],
   },
 };
 
@@ -522,7 +524,18 @@ test('issue2023 freeform', async ({ page, context }) => {
   await mockQueueApi(page);
   await bootAs(page, '#/queue', 'admin');
 
-  // --- the panel: seven functions in order, click and input false -------
+  // --- the panels: seven functions in order, click and input false ------
+  expect(await page.evaluate(() => Object.keys(window.QueuePanels.figures))).toEqual([
+    'attach',
+    'render',
+    'load',
+    'clear',
+    'reset',
+    'click',
+    'input',
+  ]);
+  expect(await page.evaluate(() => window.QueuePanels.figures.click())).toBe(false);
+  expect(await page.evaluate(() => window.QueuePanels.figures.input())).toBe(false);
   expect(await page.evaluate(() => Object.keys(window.QueuePanels.why))).toEqual([
     'attach',
     'render',
@@ -561,11 +574,15 @@ test('issue2023 freeform', async ({ page, context }) => {
   await expectRow(page, 'Y2');
   await expectRow(page, 'Y3');
 
-  // --- a second load leaves the same object; D1 reads as before ---------
+  // --- a second load leaves the same objects; D1 reads as before --------
   await page.evaluate(() => {
+    window.__issue2023FiguresPanel = window.QueuePanels.figures;
     window.__issue2023WhyPanel = window.QueuePanels.why;
   });
   await page.addScriptTag({ url: 'js/queue-why.js' });
+  expect(
+    await page.evaluate(() => window.QueuePanels.figures === window.__issue2023FiguresPanel),
+  ).toBe(true);
   expect(await page.evaluate(() => window.QueuePanels.why === window.__issue2023WhyPanel)).toBe(
     true,
   );
@@ -600,16 +617,28 @@ test('issue2023 freeform', async ({ page, context }) => {
     expect(stripped.includes(name), 'queue.js still names ' + name).toBe(false);
   }
   expect(stripped).toContain(
-    "var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'why'];",
+    "var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'figures', 'why'];",
   );
-  const headerAt = stripped.indexOf("'</header>' +");
-  const whyPanelAt = stripped.indexOf("panelHtml('why') +");
-  const remedyAt = stripped.indexOf("panelHtml('remedy') +");
-  expect(headerAt).toBeGreaterThan(-1);
-  expect(whyPanelAt).toBeGreaterThan(headerAt);
-  expect(remedyAt).toBeGreaterThan(whyPanelAt);
-  expect(stripped.slice(headerAt + "'</header>' +".length, whyPanelAt).trim()).toBe('');
-  expect(stripped.slice(whyPanelAt + "panelHtml('why') +".length, remedyAt).trim()).toBe('');
+  const paneParts = [
+    "'</header>' +",
+    "panelHtml('figures') +",
+    "panelHtml('remedy') +",
+    "renderDecisionBlock(row, badge) +",
+    "panelHtml('why') +",
+    "panelHtml('reorder') +",
+    "panelHtml('draftPo') +",
+  ];
+  let previousPart = null;
+  let previousAt = -1;
+  for (const part of paneParts) {
+    const at = stripped.indexOf(part, previousAt + 1);
+    expect(at, 'pane part ' + part).toBeGreaterThan(-1);
+    if (previousPart !== null) {
+      expect(stripped.slice(previousAt + previousPart.length, at).trim()).toBe('');
+    }
+    previousPart = part;
+    previousAt = at;
+  }
 
   // The page raised no error.
   expect(pageErrors).toEqual([]);
@@ -622,26 +651,28 @@ test('issue2023 freeform', async ({ page, context }) => {
   const api2 = await mockQueueApi(page2);
   await bootAs(page2, '#/queue', 'admin');
 
-  // window.QueuePanels.why does not exist; the other four panels do.
+  // window.QueuePanels.figures and window.QueuePanels.why do not
+  // exist; the other four panels do.
   expect(
     await page2.evaluate(() => {
       const panels = window.QueuePanels || {};
       return {
+        figures: !!panels.figures,
         why: !!panels.why,
         others: ['remedy', 'reorder', 'draftPo', 'history'].every((name) => !!panels[name]),
       };
     }),
-  ).toEqual({ why: false, others: true });
+  ).toEqual({ figures: false, why: false, others: true });
 
-  // D1's pane is the head, the service level line, the Decision block
-  // and the draft PO section — no tiles, no Why block.
+  // D1's pane is the head, the Decision block, the service level
+  // line and the draft PO section — no tiles, no Why block.
   await expect(page2.locator('.q-row[data-item="D1"]')).toHaveAttribute('aria-current', 'true');
   expect(await page2.locator('.q-figures').count()).toBe(0);
   expect(await page2.locator('section.q-why').count()).toBe(0);
   expect(await detailParts(page2)).toEqual([
     'q-detail-head',
-    'q-service-level',
     'q-decision',
+    'q-service-level',
     'queue-draftpo',
   ]);
 

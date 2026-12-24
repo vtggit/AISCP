@@ -31,20 +31,23 @@
 //     functions; the parts of the detail pane — each child of
 //     .q-detail-inner, read by its data-testid or, without one, its
 //     first class — hold, in order, for D1 the head, the figure
-//     tiles and the Why block, the line "Service level 98% · class A
+//     tiles, the Decision block and the Why block, the line
+//     "Service level 98% · class A
 //     level", the Order quantity block (facts "171 units · 85.5 days
 //     of cover", "230 units", "50" and an em dash, the basis line
 //     "Economic order quantity at $50 an order and 25% a year
-//     holding cost." and the arithmetic) and the Decision block,
-//     then the draft PO section; D2's pane holds neither the service
-//     level line nor the block; on the Stockout risk tab Y1's pane
-//     holds the "Proposed remedy" section between the Why block and
-//     the Decision block and the draft PO section last, the proposal
+//     holding cost." and the arithmetic), then the draft PO section;
+//     D2's pane holds neither the service level line nor the block;
+//     on the Stockout risk tab Y1's pane holds the "Proposed remedy"
+//     section right after the figure tiles and right before the
+//     Decision block, then the Why block and the draft PO section
+//     last, the proposal
 //     reading "Expedite: order PO000123 line 2 from Acme Supply,
 //     1,200 units expected 2026-12-18." with the reason line
 //     following, and Y2's section reads "No remedy proposed."; on
 //     the Excess and dead stock tab X1's pane holds the "Proposed
-//     action" section between the Why block and the Decision block,
+//     action" section right after the figure tiles and right before
+//     the Decision block, then the Why block,
 //     reading "Reduce." and the reason, and X2's pane holds no
 //     section; window.Queue.reset() and then window.Queue.activate()
 //     read the three lists again and select D1, whose two parts are
@@ -52,12 +55,13 @@
 //   * without them: a second page aborts its requests for
 //     js/queue-remedy.js and js/queue-reorder.js — neither panel is
 //     registered, and window.QueuePanels.draftPo is; D1's pane holds
-//     the head, the tiles, the Why block, the Decision block and the
+//     the head, the tiles, the Decision block, the Why block and the
 //     draft PO section; Accept posts D1's decision, the decision
 //     block's badge reads "Accepted" and the Reorder points tab's
-//     count drops to 1; Y1's pane holds the Why block, the Decision
-//     block and the draft PO section; X1's pane holds the Why block
-//     and the Decision block; the page raises no error;
+//     count drops to 1; Y1's pane holds the head, the tiles, the
+//     Decision block, the Why block and the draft PO section; X1's
+//     pane holds the head, the tiles, the Decision block and the
+//     Why block; the page raises no error;
 //   * the view's source: app/js/queue.js declares none of the moved
 //     functions remedyValue, remedySupplier, remedyProposalText,
 //     remedyHtml, excessRemedyProposalText, excessRemedyHtml,
@@ -333,17 +337,17 @@ test('issue1920 freeform', async ({ page }) => {
     reorder: ['attach', 'render', 'load', 'clear', 'reset', 'click', 'input'],
   });
 
-  // D1 is selected: the head, the figure tiles and the Why block,
-  // the service level line, the Order quantity block, the Decision
+  // D1 is selected: the head, the figure tiles, the Decision block
+  // and the Why block, the service level line, the Order quantity
   // block, then the draft PO section.
   await expect(page.locator('.q-detail-title')).toHaveText('D1');
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
+    'q-decision',
     'q-why',
     'q-service-level',
     'q-orderqty',
-    'q-decision',
     'queue-draftpo',
   ]);
   await expect(page.locator('.q-service-level')).toHaveText(
@@ -372,23 +376,24 @@ test('issue1920 freeform', async ({ page }) => {
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'q-decision',
+    'q-why',
     'queue-draftpo',
   ]);
   expect(await page.locator('.q-service-level').count()).toBe(0);
   expect(await page.locator('.q-orderqty').count()).toBe(0);
 
-  // Stockout risk: Y1's "Proposed remedy" section between the Why
-  // block and the Decision block, the draft PO section last.
+  // Stockout risk: Y1's "Proposed remedy" section right after the
+  // figure tiles and right before the Decision block, then the Why
+  // block and the draft PO section last.
   await page.click('.q-tab[data-kind="stockout"]');
   await expect(page.locator('.q-detail-title')).toHaveText('Y1');
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'queue-remedy',
     'q-decision',
+    'q-why',
     'queue-draftpo',
   ]);
   await expect(page.locator('[data-testid="queue-remedy-proposal"]')).toHaveText(
@@ -407,26 +412,26 @@ test('issue1920 freeform', async ({ page }) => {
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'queue-remedy',
     'q-decision',
+    'q-why',
     'queue-draftpo',
   ]);
   await expect(page.locator('[data-testid="queue-remedy-none"]')).toHaveText(
     'No remedy proposed.',
   );
 
-  // Excess and dead stock: X1's "Proposed action" section between
-  // the Why block and the Decision block; X2's pane holds no
-  // section.
+  // Excess and dead stock: X1's "Proposed action" section right
+  // after the figure tiles and right before the Decision block,
+  // then the Why block; X2's pane holds no section.
   await page.click('.q-tab[data-kind="excess"]');
   await expect(page.locator('.q-detail-title')).toHaveText('X1');
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'queue-excess-remedy',
     'q-decision',
+    'q-why',
   ]);
   await expect(page.locator('[data-testid="queue-excess-remedy-proposal"]')).toHaveText(
     'Reduce.',
@@ -440,8 +445,8 @@ test('issue1920 freeform', async ({ page }) => {
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'q-decision',
+    'q-why',
   ]);
 
   // Reset: the three lists read again, D1 selected, its two parts
@@ -457,10 +462,10 @@ test('issue1920 freeform', async ({ page }) => {
   expect(await detailParts(page)).toEqual([
     'q-detail-head',
     'q-figures',
+    'q-decision',
     'q-why',
     'q-service-level',
     'q-orderqty',
-    'q-decision',
     'queue-draftpo',
   ]);
   expect(calls.driftLists).toBe(2);
@@ -494,14 +499,14 @@ test('issue1920 freeform', async ({ page }) => {
     }),
   ).toEqual({ remedy: false, reorder: false, draftPo: true });
 
-  // D1's pane: the head, the tiles, the Why block, the Decision
+  // D1's pane: the head, the tiles, the Decision block, the Why
   // block and the draft PO section.
   await expect(bare.locator('.q-detail-title')).toHaveText('D1');
   expect(await detailParts(bare)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'q-decision',
+    'q-why',
     'queue-draftpo',
   ]);
 
@@ -514,26 +519,27 @@ test('issue1920 freeform', async ({ page }) => {
     { item_code: 'D1', site_code: 'S1', decision: 'accepted' },
   ]);
 
-  // Y1's pane: the Why block, the Decision block and the draft PO
-  // section.
+  // Y1's pane: the head, the tiles, the Decision block, the Why
+  // block and the draft PO section.
   await bare.click('.q-tab[data-kind="stockout"]');
   await expect(bare.locator('.q-detail-title')).toHaveText('Y1');
   expect(await detailParts(bare)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'q-decision',
+    'q-why',
     'queue-draftpo',
   ]);
 
-  // X1's pane: the Why block and the Decision block.
+  // X1's pane: the head, the tiles, the Decision block and the Why
+  // block.
   await bare.click('.q-tab[data-kind="excess"]');
   await expect(bare.locator('.q-detail-title')).toHaveText('X1');
   expect(await detailParts(bare)).toEqual([
     'q-detail-head',
     'q-figures',
-    'q-why',
     'q-decision',
+    'q-why',
   ]);
 
   // The page raised no error.

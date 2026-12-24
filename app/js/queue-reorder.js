@@ -13,8 +13,7 @@
 // no control. The view attaches the registered panels at boot with
 // one host object — the view's selectedRow, kind and coverValue —
 // and places this panel's section through panelHtml('reorder'),
-// between the Why block and the Decision block, where it handled the
-// section.
+// right after the Why block, where it handled the section.
 //
 // The view's header, where it named the section, quoted:
 //

@@ -650,7 +650,7 @@ test('issue1977 freeform', async ({ page, context }) => {
   ]) {
     expect(stripped.includes(name)).toBe(false);
   }
-  expect(stripped).toContain("var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'why'];");
+  expect(stripped).toContain("var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'figures', 'why'];");
   expect(stripped).toContain("parts.push(panelHtml('history'));");
 
   // The page raised no error.

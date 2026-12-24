@@ -483,7 +483,7 @@ test('issue1335 freeform', async ({ page }) => {
       next: section.nextElementSibling ? section.nextElementSibling.className : null,
     };
   });
-  expect(siblings).toEqual({ prev: 'q-why', next: 'q-decision' });
+  expect(siblings).toEqual({ prev: 'q-figures', next: 'q-decision' });
 
   // A's proposal and reason, built from the row's own data.
   await expect(excessProposal).toHaveText('Stop replenishing.');
@@ -696,7 +696,7 @@ test('issue1335 freeform', async ({ page }) => {
       next: section.nextElementSibling ? section.nextElementSibling.className : null,
     };
   });
-  expect(plannerSiblings).toEqual({ prev: 'q-why', next: 'q-decision' });
+  expect(plannerSiblings).toEqual({ prev: 'q-figures', next: 'q-decision' });
 
   // ... and no decision controls: no action buttons, no Accept,
   // Dismiss or Snooze, no admin-only "Approve → draft PO" section —

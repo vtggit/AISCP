@@ -12,15 +12,16 @@
 // — the sections press or change no control. The view attaches the
 // registered panels at boot with one host object — the view's
 // selectedRow, kind and actionButtonLabel — and places this panel's
-// section through panelHtml('remedy'), between the Why block and the
-// Decision block, where it handled the sections.
+// section through panelHtml('remedy'), right after the figure tiles
+// and right before the Decision block, where it handled the sections.
 //
 // The view's header, where it named the sections, quoted:
 //
 // The "Proposed remedy" section of the detail pane (issue #1315):
 // for a selected Stockout risk row whose data carries a `remedy` key,
-// directly after the Why block and before the Decision block — built
-// from the row's own data, no request. The proposal line starts with
+// right after the figure tiles and right before the Decision block
+// — built from the row's own data, no request. The proposal line
+// starts with
 // the label of the matching action button: "Expedite: order
 // <order_nbr> line <line_nbr> from <supplier>, <units> units expected
 // <expected_on>." for an expedite with a line, "Expedite: order
@@ -48,9 +49,10 @@
 //
 // The "Proposed action" section of the detail pane (issue #1335):
 // for a selected Excess and dead stock row whose data carries a
-// `remedy` key, directly after the Why block and before the Decision
-// block — built from the row's own data, no request. The proposal
-// line reads the label of the matching action button, followed by a
+// `remedy` key, right after the figure tiles and right before the
+// Decision block — built from the row's own data, no request. The
+// proposal line reads the label of the matching action button,
+// followed by a
 // full stop: "Stop replenishing.", "Reduce." or "Dispose."; the
 // reason line shows the remedy's reason. A remedy that is null, not
 // an object, or of a kind other than the three excess actions shows
@@ -204,7 +206,8 @@
 
   // The "Proposed remedy" section of the detail pane (issue #1315):
   // for a selected Stockout risk row whose data carries a `remedy`
-  // key, directly after the Why block and before the Decision block.
+  // key, right after the figure tiles and right before the Decision
+  // block.
   // The heading reads "Proposed remedy" (the section's aria-label for
   // assistive technology); the proposal line and the remedy's reason
   // follow, every value from the API HTML-escaped. A `remedy` that is
@@ -266,7 +269,7 @@
 
   // The "Proposed action" section of the detail pane (issue #1335):
   // for a selected Excess and dead stock row whose data carries a
-  // `remedy` key, directly after the Why block and before the
+  // `remedy` key, right after the figure tiles and right before the
   // Decision block. The heading reads "Proposed action" (the
   // section's aria-label for assistive technology); the proposal
   // line reads the label of the matching action button, followed by

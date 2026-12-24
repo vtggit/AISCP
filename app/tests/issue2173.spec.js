@@ -364,7 +364,7 @@ test('issue2173 freeform', async ({ page }) => {
       next: remedy.nextElementSibling ? remedy.nextElementSibling.className : null,
     };
   });
-  expect(siblings).toEqual({ prev: 'q-why', next: 'q-decision' });
+  expect(siblings).toEqual({ prev: 'q-figures', next: 'q-decision' });
 
   // The decision controls are unchanged — and for this planner,
   // absent: the row is read-only (no action buttons, no Accept,

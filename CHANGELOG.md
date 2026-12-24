@@ -1048,6 +1048,9 @@ code is the authority for details.
 - The Overview's "Applied in the ERP" tile now gives its progress bar the same share wording as the
   tile note — "Less than 1%", "More than 99%" or a whole percent — so the bar and the note never differ
   (#2291).
+- Redraws now restore focus to the same control among look-alike parts, keep scroll places while
+  controls are disabled or placeholders show and when lists temporarily shorten, and put a number
+  field's caret at the end of its number (#2346).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

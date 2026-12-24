@@ -919,6 +919,8 @@ code is the authority for details.
   respond as before. Controls with a disabled style of their own keep it (#2286).
 - The Work queue detail pane now shows the figure tiles and the Decision block with its Accept, Dismiss
   and Snooze buttons without scrolling, with the Why block below the Decision block (#2288).
+- The Overview now shows the "Needs a decision, largest money first" region right after the list cards,
+  with the Work scorecard and Standing grants cards at the end (#2290).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

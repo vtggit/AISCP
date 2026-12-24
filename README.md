@@ -723,7 +723,9 @@ views are:
   unless another control has focus.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
-  lumpy item-sites.
+  lumpy item-sites. Forecast methods are named in plain words — Average, Simple smoothing,
+  Damped trend, Seasonal and Irregular demand — with an em dash when no method is set, and
+  an unknown method shown as given.
 - **Scenario**: the what-if levers, per-class service levels and saved scenarios.
 - **Aggregate**: the monthly projection by site, spend against budget, deferral candidates,
   and the release of planned orders to the ERP.

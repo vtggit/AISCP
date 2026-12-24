@@ -940,6 +940,9 @@ code is the authority for details.
   (#2295).
 - Suppliers, Releases, S&OP and the Order plan now keep your focus, caret and scroll position when they
   redraw, starting a newly chosen window, filter, supplier or row at its top (#2238).
+- The Demand screen now names forecast methods in plain words — Average, Simple smoothing, Damped
+  trend, Seasonal and Irregular demand — instead of their internal codes, wrapping long names onto a
+  second line and showing an em dash when no method is given (#2379).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

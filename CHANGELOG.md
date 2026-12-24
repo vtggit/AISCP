@@ -921,6 +921,8 @@ code is the authority for details.
   and Snooze buttons without scrolling, with the Why block below the Decision block (#2288).
 - The Overview now shows the "Needs a decision, largest money first" region right after the list cards,
   with the Work scorecard and Standing grants cards at the end (#2290).
+- Deciding a row in the Work queue now keeps the keyboard with the decision form and the decided row,
+  and a linked row is centred in the list with filters that would hide it reset (#2223).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

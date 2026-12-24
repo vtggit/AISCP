@@ -635,8 +635,11 @@ function holdNext(api, key) {
 }
 
 async function releaseHold(api, key, status, json) {
+  // The view sends its request after the key press: wait for it.
+  await expect
+    .poll(() => Boolean(api.pendingHolds[key]), { message: 'a held answer for ' + key })
+    .toBe(true);
   const route = api.pendingHolds[key];
-  expect(route, 'a held answer for ' + key).toBeTruthy();
   delete api.pendingHolds[key];
   await route.fulfill(json === undefined ? { status } : { status, json });
 }

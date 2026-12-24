@@ -1044,11 +1044,24 @@ test('issue2238 freeform', async ({ page }) => {
   // Enter sends nothing; "Cancel" leaves the focus on the row.
   await tabTo(relPage, (d) => d.testid === 'releases-grant-revoke' && d.row === 'grant 41');
   expect((await focusDesc(relPage)).data['data-armed']).toBeUndefined();
+  // Cap the grants section like the transfers one, so that the section
+  // and its rows' region both have a place to keep.
+  await relPage.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'issue2238-grants-cap';
+    style.textContent =
+      '#app .rl-grants{flex:0 0 150px !important;height:150px !important;max-height:150px !important}' +
+      '#app .rl-grants-region{flex:0 0 110px !important;height:110px !important;max-height:110px !important}';
+    document.head.appendChild(style);
+  });
+  const grantBoxes = ['.rl-table-region', '.rl-grants', '.rl-grants-region'];
   reached = await setScrolls(relPage, [
     { selector: '.rl-table-region', top: 40 },
+    { selector: '.rl-grants', top: 30 },
     { selector: '.rl-grants-region', top: 60, index: 0 },
   ]);
-  const beforeRevoke = await snap(relPage, ['.rl-table-region', '.rl-grants-region']);
+  reached.forEach((r) => assertScrollable(r, 'releases boxes before Revoke'));
+  const beforeRevoke = await snap(relPage, grantBoxes);
   await relPage.keyboard.press('Enter');
   await expect
     .poll(async () => {
@@ -1056,6 +1069,13 @@ test('issue2238 freeform', async ({ page }) => {
       return d && d.tag === 'TR' && d.row === 'grant 41';
     })
     .toBe(true);
+  // The redraw that arms the button leaves every box where it stood.
+  const armedPlaces = await snap(relPage, grantBoxes);
+  for (const selector of grantBoxes) {
+    expect(boxOf(armedPlaces, selector).scrollTop, selector + ' keeps its place').toBe(
+      boxOf(beforeRevoke, selector).scrollTop,
+    );
+  }
   const armedButton = relPage.locator('[data-testid="releases-grant-revoke"][data-armed="yes"]');
   await expect(armedButton).toHaveCount(1);
   await expect(armedButton).toHaveText('Confirm revoke');
@@ -1187,15 +1207,25 @@ test('issue2238 freeform', async ({ page }) => {
   await sopPage.keyboard.press('Enter');
   await shiftTabTo(sopPage, (d) => d.testid === 'sop-signoff-text');
   await sopPage.keyboard.type('me');
+  // The caret stands inside the note when the answer comes, not at its
+  // end, where a text put back after the caret would also leave it.
+  await sopPage.keyboard.press('ArrowLeft');
+  await sopPage.keyboard.press('ArrowLeft');
+  await sopPage.evaluate(() => {
+    document.querySelector('#app .sop-body').setAttribute('data-issue2238-old', '');
+  });
   await releaseHold(sopApi, 'GET /api/demand-signals?limit=200', 200, demandSignalRows());
+  await expect(sopPage.locator('[data-issue2238-old]')).toHaveCount(0);
   await expect
     .poll(async () => {
       const d = await focusDesc(sopPage);
-      return d && d.testid === 'sop-signoff-text' && d.value === 'Keep me' && d.selEnd === 7;
+      return (
+        d && d.testid === 'sop-signoff-text' && d.value === 'Keep me' && d.selStart === 5 && d.selEnd === 5
+      );
     })
     .toBe(true);
   await sopPage.keyboard.type('!');
-  expect((await focusDesc(sopPage)).value).toBe('Keep me!');
+  expect((await focusDesc(sopPage)).value).toBe('Keep !me');
 
   // "Cancel" leads back to "Sign off".
   await tabTo(sopPage, (d) => d.testid === 'sop-signoff-cancel');

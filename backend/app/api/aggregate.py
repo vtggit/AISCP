@@ -143,6 +143,7 @@ from app.aggregate.release import plan_release
 from app.aggregate.release_groups import (
     confirm_release_groups,
     preview_release_groups,
+    settle_unanswered,
 )
 from app.aggregate.spend import spend_against_budget
 from app.auth.authorization import require_admin, require_any_authenticated_user
@@ -287,6 +288,13 @@ def release_plan(
 ) -> dict:
     """Preview or confirm the release of one month's planned orders.
 
+    Before the plan is built, for a preview and for a confirm alike,
+    ``settle_unanswered()`` looks up every release attempt whose
+    answer was lost and stores any order found on its attempt; with
+    an incomplete Acumatica configuration it does nothing, and a
+    lookup failure answers 502 with the failure's reason, no plan
+    built and no row written.
+
     Preview (``confirm`` false or absent, any signed-in user): the
     plan of ``plan_release(month)`` with ``acumatica_available`` false
     and null outcomes and codes when the Acumatica configuration is
@@ -333,6 +341,7 @@ def release_plan(
         # check stands on its own in release_groups for the
         # order-plan route, which has no month of its own.
         require_admin(current_user)
+    settle_unanswered()
     try:
         plan = plan_release(body.month)
     except ValueError as exc:

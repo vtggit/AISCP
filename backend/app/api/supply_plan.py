@@ -259,7 +259,10 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.aggregate.release_groups import acumatica_config_complete
+from app.aggregate.release_groups import (
+    acumatica_config_complete,
+    settle_unanswered,
+)
 from app.api.aggregate import ReleasePlan, release_groups
 from app.auth.authorization import require_admin, require_any_authenticated_user
 from app.auth.models import AuthUser
@@ -1088,6 +1091,15 @@ def release_order_plan(
 ) -> dict:
     """Preview or confirm the release of the due supply-plan lines.
 
+    Before the plan is built, for a preview and for a confirm alike,
+    ``settle_unanswered()`` looks up every release attempt whose
+    answer was lost and stores any order found on its attempt; a
+    confirm's role check (``require_admin``) comes first, so a
+    non-admin still gets 403, and with an incomplete Acumatica
+    configuration settling does nothing, while a lookup failure
+    answers 502 with the failure's reason, no plan built and no row
+    written.
+
     The plan is ``app.supply.release.order_plan_release(horizon_days,
     supplier_codes, top_ups)`` — the lines the ``GET /api/supply-plan``
     builder produces for ``horizon_days``, kept for the named
@@ -1124,6 +1136,9 @@ def release_order_plan(
     failure to record is logged as a warning, changing nothing of the
     answer; a preview records nothing.
     """
+    if body.confirm:
+        require_admin(current_user)
+    settle_unanswered()
     try:
         plan = order_plan_release(
             body.horizon_days,

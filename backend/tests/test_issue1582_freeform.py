@@ -734,6 +734,9 @@ def test_issue1582_freeform(monkeypatch, client, caplog) -> None:
         monkeypatch.setattr(
             AcumaticaClient, "create_draft_purchase_orders", fake_create
         )
+        monkeypatch.setattr(
+            AcumaticaClient, "find_purchase_orders", lambda self, origins: {}
+        )
 
         # -- The seams, the names 1191 stands in for: the excess list
         #    answers nothing; the release's data as-of answers a fixed

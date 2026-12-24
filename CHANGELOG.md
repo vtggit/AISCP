@@ -442,6 +442,9 @@ code is the authority for details.
   showing the orders as last read with their read dates instead of presenting them as live (#2179).
 - The Odoo client can now read back released purchase orders by origin and number, reporting status,
   hold, dates and lines, including orders merged under another origin (#2203).
+- Stored releases now record whether Acumatica or Odoo holds their order, and Acumatica readback and
+  reconciliation only touch Acumatica's releases, even when both ERPs use the same order number
+  (#2374).
 
 **Supplier risk**
 - A risk rating per supplier (`GET /api/supplier-risk`): Medium for late deliveries or variable

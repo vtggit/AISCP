@@ -205,6 +205,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
   same item-site's detail before and after it; a newly chosen item-site opens at its top
   (`app/js/demand.js`).
+- An address naming an item-site (`#/demand?item=…&site=…`) chooses its row in place of the
+  first when the list arrives, or at once when the list is already there, centres it in the list
+  and gives way to "All" when a chip hides it; when the list does not hold it, the line above
+  the list says so and the choice stays as it is (`app/js/demand.js`).
 - The Demand view's forecast list and forecast detail load errors show the failure's message,
   when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
 - The Demand view's realised accuracy load errors show the failure's message, when it carries
@@ -480,6 +484,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - The expedite screen's Promised cell shows an expected date beneath the promised date when the
   promise is the ERP default and the answer carries an expected date; the note is the date lateness
   is counted from (`app/js/expedite.js`).
+- An address naming an item-site (`#/expedite?item=…&site=…`) marks every line of it with
+  `is-asked` and `aria-current="true"`, centres its first line in the table region when the table
+  is drawn and gives way to "All" when a chip hides them; when the answer holds lines but none
+  of them, the line above the table says so (`app/js/expedite.js`).
 - A risk rating per supplier (High, Medium or Low) from late deliveries, variable lead times
   and sole sourcing, with the thresholds as settings
   (`backend/app/recommend/supplier_risk.py`).

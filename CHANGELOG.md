@@ -906,11 +906,12 @@ code is the authority for details.
   when it has no confirmation day (#2201).
 - A delivery now counts as on time when it arrives by the promised date on its Odoo order line, falling
   back to the planned date on older Odoo versions or when no promised date is set (#2202).
-- The Work queue's Dead & excess list now shows "Applied · Stop replenishing" with a note that the ERP
-  no longer buys the item for the site when an accepted stop has been carried out, and a new decision
-  starts as not applied (#2218).
-- Opening an Exceptions row now lands on its item-site in Demand, Buffers or Expedite, marking and
-  centring the row, or saying when it is not on that list (#2220).
+- The Work queue's Excess and dead stock list now shows "Applied · Stop replenishing" with a note
+  that the ERP no longer buys the item for the site when an accepted stop has been carried out, and a
+  new decision starts as not applied (#2218).
+- Open on an Exceptions row now lands on its item-site in Demand, Buffers or Expedite: the row is
+  chosen or marked and centred, a filter chip that hides it gives way to All, and a line says so when
+  the screen does not hold it (#2220).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

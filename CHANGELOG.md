@@ -1025,6 +1025,9 @@ code is the authority for details.
   name (the API takes up to 255 characters), item codes over 64 characters are left out, negative costs
   and lead times are read as unknown, receipt lines without a vendor are skipped and counted, and sync
   results report how many records were skipped (#2196).
+- Release previews and confirms now look up unanswered release attempts in the ERP before planning, so
+  orders found there count as released and no duplicate is created, and planning answers 502 with no
+  plan or row written when the ERP cannot be read (#2211).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

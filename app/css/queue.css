@@ -191,3 +191,10 @@
   line-height: 1.5;
   color: var(--color-ink-3);
 }
+
+.q-decision-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}

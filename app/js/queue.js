@@ -551,18 +551,29 @@
     return '';
   }
 
-  // A listed drift row is applied when the ERP reorder point already
-  // matches the recommendation (within one unit) — the same rule the
-  // decisions summary applies. For excess and stockout an accepted
-  // decision is applied only once the item-site is no longer listed, so
-  // a listed accepted row is always still outstanding.
+  // What counts as applied, by list. Reorder points: the ERP reorder
+  // point already matches the recommendation within one unit.
+  // Excess and dead stock: an accepted decision whose row carries
+  // decision_applied exactly true. Stockout risk: never while listed
+  // — an accepted decision is applied only once the item-site is no
+  // longer listed, so a listed stockout row is always outstanding.
   function isAppliedRow(row) {
-    if (state.kind !== 'drift' || !row) {
+    if (!row) {
       return false;
     }
-    var current = row.current_reorder_point;
-    var recommended = row.reorder_point_units;
-    return isMoney(current) && isMoney(recommended) && Math.abs(current - recommended) <= 1;
+    if (state.kind === 'drift') {
+      var current = row.current_reorder_point;
+      var recommended = row.reorder_point_units;
+      return isMoney(current) && isMoney(recommended) && Math.abs(current - recommended) <= 1;
+    }
+    if (state.kind === 'excess') {
+      return (
+        !!row.decision &&
+        row.decision.decision === 'accepted' &&
+        row.decision_applied === true
+      );
+    }
+    return false;
   }
 
   function badgeFor(row) {
@@ -572,7 +583,11 @@
     }
     if (decision.decision === 'accepted') {
       if (isAppliedRow(row)) {
-        return { label: 'Applied', cls: 'q-badge-applied' };
+        var appliedLabel = actionLabel(decision);
+        return {
+          label: appliedLabel ? 'Applied \u00b7 ' + appliedLabel : 'Applied',
+          cls: 'q-badge-applied',
+        };
       }
       var label = actionLabel(decision);
       return {
@@ -1081,6 +1096,13 @@
         '<span class="badge ' + badge.cls + '">' + esc(badge.label) + '</span>' +
         '</header>',
     ];
+    if (state.kind === 'excess' && isAppliedRow(row)) {
+      parts.push(
+        '<p class="q-decision-note" data-testid="queue-applied-note">' +
+          'The ERP no longer buys this item for this site. The stock that is left keeps it on this list.' +
+          '</p>'
+      );
+    }
     if (state.isAdmin) {
       parts.push(renderDecisionControls());
     }
@@ -1737,6 +1759,7 @@
         state.busy = false;
         row.decision =
           stored && typeof stored === 'object' ? stored : { decision: decision };
+        row.decision_applied = false;
         resetTransient();
         render();
         // The panels' reload follows the selection, not the decision:

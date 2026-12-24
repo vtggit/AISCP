@@ -38,6 +38,12 @@
 // limit is <max_change>%)." — the label is the since card's for the
 // field — and otherwise it reads "Not proposed: no value figure of
 // the <since_month> sign-off can be compared with this review."
+// A not-proposed line ends with one next-step sentence in the
+// quiet advice class, not a warning: it names the moved figure and
+// month, or the current review figures when nothing can be
+// compared, and — only while the sign-off button itself is on
+// screen, for an admin with the panel closed — that button's own
+// label for the review month.
 // Every percentage is the value times 100 to one decimal and every
 // value is escaped.
 //
@@ -843,8 +849,40 @@
   // there is no line at all, never "0.0%" or "NaN%". proposed false
   // renders the moved sentence with a finite largest_change, a known
   // largest_field and a largest_month, else the no-common sentence.
+  // The not-proposed branches end with a next-step sentence from
+  // notProposedAdvice, in the quiet advice class and with no alert
+  // role; a proposed line reads as before.
   // Every percentage is the value times 100 to one decimal and every
   // value is escaped.
+  // The sign-off button's label for a loaded review: the month of
+  // the answer, "again" once the month carries a sign-off. The
+  // proposal line's next-step sentence names this action only while
+  // the button itself is on screen.
+  function signoffActionLabel(data) {
+    var month = displayValue(data && data.review_month) || EM_DASH;
+    var signed =
+      data && data.latest_signoff && typeof data.latest_signoff === 'object';
+    return 'Sign off ' + month + (signed ? ' again' : '');
+  }
+
+  // The not-proposed line's next step: the moved figure and month
+  // when one moved, else the current review figures — the review
+  // table below the card is on screen in both branches, while a
+  // comparison, history or scenario section is not always there.
+  // Only while the sign-off button itself is on screen (an admin,
+  // with the panel closed) does it also name that button's label.
+  function notProposedAdvice(data, fieldLabel, largestMonth, moved) {
+    var advice = moved
+      ? 'Check the ' + fieldLabel + ' figure for ' + largestMonth + ' in the review below'
+      : 'Check the current review figures below';
+    if (isAdmin === true && !state.signoffAsk) {
+      advice +=
+        ', then use "' + signoffActionLabel(data) + '" only if ' +
+        (moved ? 'it still looks right' : 'they still look right');
+    }
+    return advice + '.';
+  }
+
   function signoffProposalHtml(data) {
     var proposal = data && typeof data === 'object' ? data.signoff_proposal : null;
     if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
@@ -879,8 +917,9 @@
         ? PROPOSAL_FIELD_LABELS[proposal.largest_field]
         : null;
     var largestMonth = displayValue(proposal.largest_month);
+    var moved = isFinite(largest) && fieldLabel && largestMonth;
     var notProposedText;
-    if (isFinite(largest) && fieldLabel && largestMonth) {
+    if (moved) {
       notProposedText =
         'Not proposed: ' + fieldLabel + ' for ' + largestMonth + ' moved ' +
         percent1(proposal.largest_change) +
@@ -893,7 +932,10 @@
     }
     return (
       '<p class="sop-signoff-proposal" data-testid="sop-signoff-proposal">' +
-      esc(notProposedText) + '</p>'
+      esc(notProposedText) +
+      ' <span class="sop-signoff-proposal-advice">' +
+      esc(notProposedAdvice(data, fieldLabel, largestMonth, moved)) +
+      '</span></p>'
     );
   }
 
@@ -1256,11 +1298,9 @@
     if (isAdmin !== true || state.signoffAsk) {
       return '';
     }
-    var month = displayValue(data.review_month) || EM_DASH;
-    var signed = data.latest_signoff && typeof data.latest_signoff === 'object';
     return (
       '<button type="button" class="btn btn-secondary sop-signoff-open" data-testid="sop-signoff-open">' +
-      esc('Sign off ' + month + (signed ? ' again' : '')) +
+      esc(signoffActionLabel(data)) +
       '</button>'
     );
   }

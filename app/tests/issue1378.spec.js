@@ -142,7 +142,7 @@ const LINE_BETTER =
 const LINE_TEXT_BETTER =
   'Proposed corrections: 1,200 periods with a proposal, 25.0% error as forecast, 10.0% if corrected, 15.0 points better.';
 const LINE_TEXT_WORSE =
-  'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, 35.0% if corrected, 25.0 points worse.';
+  'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, 35.0% if corrected, 25.0 points worse. Check proposed corrections row by row in the detail pane before relying on them.';
 const LINE_TEXT_FLAT =
   'Proposed corrections: 1,200 periods with a proposal, 20.0% error as forecast, 20.0% if corrected, no change.';
 const LINE_TEXT_FAILED =
@@ -561,7 +561,7 @@ test('issue1378 freeform', async ({ page }) => {
   await expect(worsePage.locator('[data-testid="demand-realised-corrections"]')).toHaveText(
     LINE_TEXT_WORSE,
   );
-  const worseEffect = worsePage.locator('[data-testid="demand-realised-corrections"] span');
+  const worseEffect = worsePage.locator('[data-testid="demand-realised-corrections"] span').first();
   await expect(worseEffect).toHaveText('25.0 points worse.');
   await expect(worseEffect).toHaveClass('d-realised-ovr d-realised-ovr-worse');
   expect(await worseEffect.evaluate((el) => getComputedStyle(el).color)).toBe(RISK_RGB);

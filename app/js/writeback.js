@@ -23,7 +23,13 @@
 // region,
 // one row per preview row in the answer's order:
 // Select (admin only, and only on writable rows,
-// [data-testid="writeback-select"]), Item and Site, ERP ("Acumatica"
+// [data-testid="writeback-select"]), whose column head carries a
+// select-all checkbox ([data-testid="writeback-select-all"],
+// aria-label "Select all ready rows") before the word "Select"
+// whenever at least one row is writable — checked when every
+// writable row is selected, mixed while some but not all are, and
+// absent from the head when no row is writable — Item and Site,
+// ERP ("Acumatica"
 // for "acumatica", "Odoo" for "odoo", the raw value otherwise, an em
 // dash without one), Reorder point and Max as "<current> →
 // <proposed>" in whole units (an em dash for a null current value),
@@ -61,9 +67,11 @@
 // sync yet", <kind> "Reorder points", "Buffer levels" or
 // "Replenishment stops".
 //
-// Pushing (admin only): the "Push selected to ERP" button
-// ([data-testid="writeback-push"]) is disabled until at least one row
-// is selected, and pressing it does not write — it opens the inline
+// Pushing (admin only): the Push button
+// ([data-testid="writeback-push"]) reads "Push <n> selected to ERP"
+// when n rows are selected and "Push selected to ERP" when none are,
+// and is disabled until at least one row is selected; pressing it
+// does not write — it opens the inline
 // confirm panel ([data-testid="writeback-confirm-panel"]) reading
 // "Write the reorder point and max of <n> item-site(s) into the ERP?
 // This changes the ERP's planning parameters." — "item-site" for one.
@@ -413,6 +421,43 @@
     return selectedPairs().length;
   }
 
+  // The head Select checkbox's state: how many writable rows the
+  // preview carries and how many of those are selected. It is
+  // checked only when every writable row is selected, mixed while
+  // some but not all are, and neither when none are.
+  function selectAllState(rows) {
+    var writable = 0;
+    var selected = 0;
+    if (rows && typeof rows === 'object') {
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== 'object' || row.writable !== true) {
+          continue;
+        }
+        writable += 1;
+        if (Object.prototype.hasOwnProperty.call(state.selected, pairKey(row.item_code, row.site_code))) {
+          selected += 1;
+        }
+      }
+    }
+    return { writable: writable, selected: selected };
+  }
+
+  // The mixed state is a property, not an attribute, so it is set
+  // on the drawn head checkbox after each rebuild.
+  function syncSelectAll() {
+    if (!rootEl) {
+      return;
+    }
+    var box = rootEl.querySelector('[data-testid="writeback-select-all"]');
+    if (!box) {
+      return;
+    }
+    var all = selectAllState(rowsOf(state.preview));
+    box.indeterminate =
+      all.writable > 0 && all.selected > 0 && all.selected < all.writable;
+  }
+
   // What a preview answer keeps in the selection: only the pairs whose
   // row in the answer is writable — a pair that was written, or is
   // blocked now, leaves the selection.
@@ -742,6 +787,23 @@
     if (!target || target.tagName !== 'INPUT' || !target.closest) {
       return;
     }
+    if (target.closest('[data-testid="writeback-select-all"]')) {
+      var rows = rowsOf(state.preview);
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== 'object' || row.writable !== true) {
+          continue;
+        }
+        var selectAllKey = pairKey(row.item_code, row.site_code);
+        if (target.checked) {
+          state.selected[selectAllKey] = true;
+        } else {
+          delete state.selected[selectAllKey];
+        }
+      }
+      render();
+      return;
+    }
     if (!target.closest('[data-testid="writeback-select"]')) {
       return;
     }
@@ -775,6 +837,7 @@
     } else {
       rootEl.innerHTML = shellHtml();
     }
+    syncSelectAll();
   }
 
   function passOn(selector) {
@@ -916,10 +979,11 @@
       }
       body.push(previewRowHtml(row));
     }
+    var selectHead = state.isAdmin ? selectHeadHtml(selectAllState(rows)) : '';
     return (
       '<table class="wb-table" data-testid="writeback-table">' +
       '<thead><tr>' +
-      (state.isAdmin ? '<th scope="col">Select</th>' : '') +
+      selectHead +
       '<th scope="col">Item and Site</th>' +
       '<th scope="col">ERP</th>' +
       '<th scope="col">Reorder point</th>' +
@@ -932,6 +996,24 @@
       body.join('') +
       '</tbody>' +
       '</table>'
+    );
+  }
+
+  // The Select column head: the word "Select" alone when no row is
+  // writable, and before it a select-all checkbox when at least one
+  // is — the checkbox first, so its left edge lines up with the
+  // rows' checkboxes under the same cell padding.
+  function selectHeadHtml(all) {
+    if (all.writable === 0) {
+      return '<th scope="col">Select</th>';
+    }
+    return (
+      '<th scope="col" class="wb-cell-select">' +
+      '<span class="wb-select-head">' +
+      '<input type="checkbox" data-testid="writeback-select-all" ' +
+      'aria-label="Select all ready rows"' +
+      (all.selected > 0 && all.selected === all.writable ? ' checked' : '') +
+      '>Select</span></th>'
     );
   }
 
@@ -994,7 +1076,9 @@
       '<button type="button" class="btn btn-primary wb-push" ' +
       'data-testid="writeback-push"' +
       (n === 0 || state.pushing ? ' disabled' : '') +
-      '>Push selected to ERP</button>' +
+      '>' +
+      (n > 0 ? 'Push ' + n + ' selected to ERP' : 'Push selected to ERP') +
+      '</button>' +
       (state.confirmOpen ? confirmPanelHtml(n) : '') +
       (state.pushError
         ? '<p class="wb-push-error" role="alert" data-testid="writeback-push-error">' +

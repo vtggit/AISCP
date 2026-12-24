@@ -139,11 +139,21 @@
   width: calc(var(--target-min) / 2 + var(--space-2) * 2);
 }
 
-.wb-cell-select input {
+.wb-cell-select input,
+.wb-select-head input {
   width: 16px;
   height: 16px;
   margin: 0;
   cursor: pointer;
+}
+
+/* The Select column head: its checkbox before the word, on one
+   line, with the gap between them. */
+.wb-select-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
 }
 
 /* Item and Site may wrap between words only, never inside a word. */

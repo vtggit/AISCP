@@ -413,6 +413,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - When nothing is designated, the Buffers table region shows the shared empty state, headed
   "No buffers yet", with an admin sentence for an admin and a non-admin sentence otherwise,
   and no link (`app/js/buffers.js`).
+- Each buffer row's zone tops line spells out TOR, TOY and TOG on hover as "Top of red", "Top of yellow"
+  and "Top of green" in dotted-underlined abbreviations with the help cursor, keeping the numbers
+  outside and the line's text unchanged (`app/js/buffers.js`, `app/css/buffers.css`).
 
 ### Exceptions
 
@@ -741,7 +744,8 @@ views are:
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
   performance; the Add buffer and planned adjustment forms keep their typed values across
-  rebuilds. A redraw keeps the scroll positions and the focused control, including a text
+  rebuilds. The zone tops line spells out TOR, TOY and TOG on hover. A redraw keeps the scroll
+  positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
   resetting the place. A failed main-list load shows the server's message, when there is one,
   with Retry. A failed load in the suggested buffers, planned adjustments, or buffer

@@ -511,6 +511,8 @@ code is the authority for details.
   colour with sufficient contrast against the dark ground (#2048).
 - The Guidance view's item history shows skeleton rows while it is being read, and a failed read shows
   the server's message with a Retry that sends the request again (#2100).
+- The Buffers screen now spells out TOR, TOY and TOG as Top of red, Top of yellow and Top of green when
+  the pointer rests on them (#2293).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

@@ -105,6 +105,22 @@
 // panel of its own in app/js/guidance-lookup.js, whose header says
 // what it asks and shows (see "Panels" below).
 //
+// Above every other body, in every state — loading, a failed load,
+// nothing published and published alike — stands the terms glossary
+// ([data-testid="guidance-glossary"]): one collapsible panel, closed
+// by default, whose button ([data-testid="guidance-glossary-toggle"])
+// opens a list of every term the planner screens use, in
+// alphabetical order by display term, each with a plain sentence or
+// two. The glossary is static client-side content shipped with this
+// file: it reads no API answer and no publication state, the find
+// text neither filters nor marks its terms, and its open or closed
+// state lives in module state, so a find keystroke or a Refresh
+// re-render leaves the terms and the panel's state as they were.
+// Only the toggle changes the state, and a sign-out closes it. An
+// open panel takes at most two fifths of the window and scrolls in
+// itself, so the matches of a search and the line of a failed load
+// stay in view beneath it; it keeps its place across a redraw.
+//
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input
 // and no count. A failed fetch, or an answer answerValid refuses,
@@ -153,6 +169,144 @@
   // writes the list's line from it.
   var HISTORY_WHAT = 'the history';
   var WITHDRAWN_LINE = 'This item is no longer published.';
+
+  var GLOSSARY_TOGGLE = 'Terms and abbreviations';
+  // The glossary, static client-side content: the terms the planner
+  // screens use, in alphabetical order by display term, each with a
+  // plain sentence or two. The panel renders from this list alone,
+  // never from an API answer.
+  var GLOSSARY_TERMS = [
+    {
+      term: 'ABC class',
+      definition:
+        'A, B or C by annual value, which is a year of demand times the unit cost. The item-sites that make up the first 80% of the total value are A, the next 15% are B and the rest are C; one without demand, a cost or a recommendation has no class.'
+    },
+    {
+      term: 'ADU',
+      definition:
+        'Average daily usage: the demand of the last 90 days divided by 90, unless a setting gives another number of days. The levels of a buffer are worked out from it.'
+    },
+    {
+      term: 'Average',
+      definition:
+        'A forecast method: the average of the last 12 buckets, the same for every bucket ahead.'
+    },
+    {
+      term: 'Bias',
+      definition:
+        'How far the forecasts were off in total, as a share of the actual demand. Above zero they were too high, below zero too low.'
+    },
+    {
+      term: 'Bucket',
+      definition:
+        'A period of 30 days. The demand history and the forecasts are counted in buckets.'
+    },
+    {
+      term: 'Damped trend',
+      definition:
+        'A forecast method: it follows the recent rise or fall in demand, which levels off in the buckets further ahead.'
+    },
+    {
+      term: 'DDMRP',
+      definition:
+        'Demand-driven material requirements planning: planning with stock buffers. A buffered item-site is ordered when its net flow falls to the top of yellow, not from a forecast.'
+    },
+    {
+      term: 'Demand pattern',
+      definition:
+        'How demand comes: smooth (often, in steady amounts), erratic (often, in uneven amounts), intermittent (now and then, in steady amounts) or lumpy (now and then, in uneven amounts). Often means in more than three of four buckets, and uneven means that the amounts spread by 70% of their average or more.'
+    },
+    {
+      term: 'DLT',
+      definition:
+        'Decoupled lead time: the days a buffer is sized to cover. It is the average lead time of the item\u2019s receipts in the last two years or, when there are none, the lead time set in the ERP.'
+    },
+    {
+      term: 'EOQ',
+      definition:
+        'Economic order quantity: the order size at which the yearly cost of placing orders and holding the stock is lowest. It counts $50 for an order and 25% of the unit cost for a year of holding, unless set otherwise, and stays between 7 and 365 days of demand.'
+    },
+    {
+      term: 'Fill rate',
+      definition:
+        'The share of demand that is served straight from stock. A setting can make the service levels mean this share.'
+    },
+    {
+      term: 'Forecast methods',
+      definition:
+        'Average, Simple smoothing, Damped trend, Seasonal and Irregular demand, each explained here under its own name. Of those that suit its demand pattern, an item-site gets the one with the smallest error over its last 6 buckets; with fewer than 12 buckets of history it gets Average.'
+    },
+    {
+      term: 'Irregular demand',
+      definition:
+        'A forecast method for intermittent and lumpy demand: the usual amount spread over the usual time between two demands.'
+    },
+    {
+      term: 'MAE',
+      definition:
+        'Mean absolute error: by how many units, on average, the forecast missed a bucket\u2019s demand over the last 6 buckets. The baseline beside it is the error that Average would have had.'
+    },
+    {
+      term: 'Net flow',
+      definition:
+        'Stock on hand plus open supply minus qualified demand, which is the sales orders due by now and the unusually large ones within the lead time. At or below the top of yellow, the buffer asks for an order up to the top of green.'
+    },
+    {
+      term: 'P90 lead time',
+      definition:
+        'The days within which nine out of ten of a supplier\u2019s receipts arrived.'
+    },
+    {
+      term: 'Reorder point',
+      definition:
+        'The stock level, on hand plus on order, below which a new order is due: the demand expected during the lead time plus safety stock. The screens also call it ROP or RPO.'
+    },
+    {
+      term: 'Safety stock',
+      definition:
+        'The stock held on top of the expected demand, for when demand is higher or a supplier later than usual. The service level sets how much.'
+    },
+    {
+      term: 'Seasonal',
+      definition:
+        'A forecast method: it repeats the shape of the past years, each of 12 buckets. An item-site needs 30 buckets of history before it can get this method.'
+    },
+    {
+      term: 'Service level',
+      definition:
+        'The chance that the stock lasts until a new order arrives, which safety stock is set to reach. The defaults are 95% or, with a level per class switched on, 98% for class A, 95% for B and 90% for C.'
+    },
+    {
+      term: 'Simple smoothing',
+      definition:
+        'A forecast method: an average in which the recent buckets count more than the older ones.'
+    },
+    {
+      term: 'Standing grant',
+      definition:
+        'An admin\u2019s permission to send the due orders of the order plan, or the due transfers, to the ERP without a person confirming each run. It sets a highest value per order and per day and a highest age of the data, and what it sends lands on hold in the ERP.'
+    },
+    {
+      term: 'TOG',
+      definition:
+        'Top of green: the highest level of a buffer, in whole units. An order fills the net flow up to this level.'
+    },
+    {
+      term: 'TOR',
+      definition:
+        'Top of red: the lowest level of a buffer, in whole units. Below it the stock may run out before the next order arrives.'
+    },
+    {
+      term: 'TOY',
+      definition:
+        'Top of yellow: the middle level of a buffer, in whole units. When the net flow is at or below it, the buffer asks for an order.'
+    }
+  ];
+
+  // The glossary panel's own state: open or closed. It lives here,
+  // in module state, so a find keystroke and a Refresh re-render
+  // leave it as it is; only the panel's toggle changes it.
+  var glossaryOpen = false;
 
   // The type sections in the order they render, with their headings.
   // The retired items are not a type: they get the last section.
@@ -609,6 +763,46 @@
     return '<p class="g-note" data-testid="guidance-nomatch">' + esc(NO_MATCH) + '</p>';
   }
 
+  // The terms glossary: one collapsible panel above the body, closed
+  // by default. It renders from GLOSSARY_TERMS alone — no API answer,
+  // no find text — so it stands in every state and its terms are
+  // unchanged by a find keystroke or a Refresh. The body is drawn
+  // but hidden while the panel is closed, and shown whole while it
+  // is open.
+  function glossaryHtml() {
+    var body = '<dl class="g-glossary-list">';
+    for (var i = 0; i < GLOSSARY_TERMS.length; i++) {
+      body +=
+        '<div class="g-glossary-term" data-testid="guidance-glossary-term" data-term="' +
+        esc(GLOSSARY_TERMS[i].term) +
+        '">' +
+        '<dt class="g-glossary-term-name" data-testid="guidance-glossary-term-name">' +
+        esc(GLOSSARY_TERMS[i].term) +
+        '</dt>' +
+        '<dd class="g-glossary-definition" data-testid="guidance-glossary-definition">' +
+        esc(GLOSSARY_TERMS[i].definition) +
+        '</dd></div>';
+    }
+    body += '</dl>';
+    return (
+      '<section class="g-glossary" data-testid="guidance-glossary">' +
+      '<button type="button" class="btn btn-secondary g-glossary-toggle" ' +
+      'data-testid="guidance-glossary-toggle" aria-expanded="' +
+      (glossaryOpen ? 'true' : 'false') +
+      '" aria-controls="guidance-glossary-body">' +
+      esc(GLOSSARY_TOGGLE) +
+      '</button>' +
+      '<div class="g-glossary-body" id="guidance-glossary-body" ' +
+      'data-testid="guidance-glossary-body" tabindex="0" role="region" aria-label="' +
+      esc(GLOSSARY_TOGGLE) +
+      '"' +
+      (glossaryOpen ? '' : ' hidden') +
+      '>' +
+      body +
+      '</div></section>'
+    );
+  }
+
   // The content: the source line above the items, the panels' blocks
   // above the sections while a panel has one, and — with the find
   // text narrowing away every item — "No item matches." in place of
@@ -647,22 +841,22 @@
     if (state.error) {
       // A failed load, on the first read or a re-read: the error box.
       bar = barHtml(0, 0, false);
-      body = errorHtml();
+      body = glossaryHtml() + errorHtml();
     } else if (!state.data || state.loading) {
       // The first read is out, or a re-read of an answer already held:
       // the bar without the find controls and the skeleton.
       bar = barHtml(0, 0, false);
-      body = skeletonHtml();
+      body = glossaryHtml() + skeletonHtml();
     } else if (!state.data.publication) {
       // Nothing published: the note, and no source line, find input or
       // count.
       bar = barHtml(0, 0, false);
-      body = notPublishedHtml();
+      body = glossaryHtml() + notPublishedHtml();
     } else {
       var items = itemsOf(state.data);
       var sections = sectionsHtml(items);
       bar = barHtml(items.length, sections.visibleCount, true);
-      body = contentHtml(state.data, sections);
+      body = glossaryHtml() + contentHtml(state.data, sections);
     }
     return '<div class="g">' + bar + '<div class="g-body">' + body + '</div></div>';
   }
@@ -919,6 +1113,11 @@
     var testId = button.getAttribute('data-testid');
     if (testId === 'guidance-refresh' || testId === 'guidance-retry') {
       load();
+    } else if (testId === 'guidance-glossary-toggle') {
+      // The glossary panel's own toggle: the panel opens or closes,
+      // and nothing else changes — no request, no find change.
+      glossaryOpen = !glossaryOpen;
+      render();
     } else if (testId === 'guidance-history') {
       var item = button.closest('[data-testid="guidance-item"]');
       var key = item ? item.getAttribute('data-key') : null;
@@ -1008,6 +1207,7 @@
     state.loading = false;
     state.error = null;
     state.find = ''; // sign-out clears the find text
+    glossaryOpen = false; // and closes the terms
     render();
   }
 
@@ -1028,7 +1228,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
-    redraw = window.Shared.placeKeeper(rootEl, '.g-body');
+    redraw = window.Shared.placeKeeper(rootEl, '.g-body', ['.g-glossary-body']);
     attachPanels();
     render();
 

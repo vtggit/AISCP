@@ -13,7 +13,7 @@ Any other model answers no fields.
 
 _FIELDS: dict[str, dict[str, str]] = {
     "stock.move": {"uom_id": "many2one"},
-    "purchase.order.line": {"uom_id": "many2one"},
+    "purchase.order.line": {"uom_id": "many2one", "date_promised": "datetime"},
     "sale.order.line": {"product_uom_id": "many2one"},
     "product.supplierinfo": {"product_uom_id": "many2one"},
     "uom.uom": {"factor": "float"},

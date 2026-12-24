@@ -1797,6 +1797,10 @@ class OdooClient:
           as ``YYYY-MM-DD``;
         - ``received_on``: the date part of the move's ``date`` as
           ``YYYY-MM-DD``;
+        - ``promised_on``: the date part of the order line's
+          ``date_promised`` when the server has that field and it
+          parses, else the date part of its ``date_planned``, and
+          null when that is empty or unparseable too;
         - ``source_system``: ``"odoo"``.
 
         ``lead_time_days`` is never emitted: it is a generated column
@@ -1816,12 +1820,16 @@ class OdooClient:
         together. The purchase line, order, partner, product, location
         and warehouse lookups are one ``search_read`` each over the ids
         actually seen (an ``id in [...]`` domain), each omitted entirely
-        when no id is seen; the product, location and warehouse
-        resolution is shared with :meth:`read_on_hand` and
-        :meth:`read_demand_events`. The method only reads through
-        :meth:`search_read`; it writes nothing, and it reads no unit
-        field, so it sends no unit field name that differs between
-        Odoo 18, 19 and 20.
+        when no id is seen; when there are lines to read, before the
+        purchase-line read :meth:`_fields_get` asks
+        ``purchase.order.line`` for its field names and the line read
+        asks for ``["order_id", "date_planned"]``, with
+        ``"date_promised"`` after them when the answer names it; the
+        product, location and warehouse resolution is shared with
+        :meth:`read_on_hand` and :meth:`read_demand_events`. The method
+        only reads through :meth:`search_read`; it writes nothing, and
+        it reads no unit field, so it sends no unit field name that
+        differs between Odoo 18, 19 and 20.
         """
         _origin, db, _login, _api_key, _ca_bundle, _timeout = self._load_config()
 
@@ -1847,16 +1855,23 @@ class OdooClient:
                 line_ids.add(line_id)
 
         line_order: dict[int, int | None] = {}
+        line_promised: dict[int, str | None] = {}
         if line_ids:
+            line_fields = ["order_id", "date_planned"]
+            if "date_promised" in self._fields_get("purchase.order.line"):
+                line_fields.append("date_promised")
             for record in self.search_read(
                 "purchase.order.line",
                 [["id", "in", sorted(line_ids)]],
-                ["order_id"],
+                line_fields,
                 order="id asc",
             ):
                 record_id = _ref_id(record.get("id"))
                 if record_id is not None:
                     line_order[record_id] = _ref_id(record.get("order_id"))
+                    line_promised[record_id] = _date_part(
+                        record.get("date_promised")
+                    ) or _date_part(record.get("date_planned"))
 
         order_ids = {
             order_id for order_id in line_order.values() if order_id is not None
@@ -1938,6 +1953,7 @@ class OdooClient:
                     "site_code": site_code,
                     "ordered_on": ordered_on,
                     "received_on": received_on,
+                    "promised_on": line_promised.get(line_id),
                     "source_system": "odoo",
                 }
             )

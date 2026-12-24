@@ -48,7 +48,10 @@ API_KEY = "s3cret-odoo-api-key"
 
 _FIELDS_GET = {
     "stock.move": {"uom_id": {"type": "many2one"}},
-    "purchase.order.line": {"uom_id": {"type": "many2one"}},
+    "purchase.order.line": {
+        "uom_id": {"type": "many2one"},
+        "date_promised": {"type": "datetime"},
+    },
     "sale.order.line": {"product_uom_id": {"type": "many2one"}},
     "product.supplierinfo": {"product_uom_id": {"type": "many2one"}},
     "uom.uom": {"factor": {"type": "float"}},
@@ -327,6 +330,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "product_qty": 10,
                 "qty_received": 0,
                 "date_planned": f"{promised.isoformat()} 09:30:00",
+                "date_promised": False,
                 "order_id": 401,
                 "uom_id": [1, "Units"],
                 "move_ids": [901],
@@ -337,6 +341,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "product_qty": 8,
                 "qty_received": 0,
                 "date_planned": f"{promised.isoformat()} 09:30:00",
+                "date_promised": False,
                 "order_id": 401,
                 "uom_id": [1, "Units"],
                 "move_ids": [902],
@@ -347,6 +352,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "product_qty": 6,
                 "qty_received": 0,
                 "date_planned": f"{promised.isoformat()} 09:30:00",
+                "date_promised": False,
                 "order_id": 402,
                 "uom_id": [1, "Units"],
                 "move_ids": [903],
@@ -357,6 +363,7 @@ def test_issue2197_freeform(client, monkeypatch):
                 "product_qty": 4,
                 "qty_received": 0,
                 "date_planned": f"{promised.isoformat()} 09:30:00",
+                "date_promised": False,
                 "order_id": 403,
                 "uom_id": [1, "Units"],
                 "move_ids": [904],

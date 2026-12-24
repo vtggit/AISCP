@@ -42,6 +42,7 @@ import httpx
 
 from app.feed.odoo_client import OdooClient
 from app.models.lead_time_observations import LeadTimeObservationUpsert
+from tests.odoo_names import fields_get_result
 
 BASE_URL = "https://odoo.acme.example"
 DB = "acme_prod"
@@ -151,12 +152,12 @@ MOVES = [
 ]
 
 PURCHASE_LINES = [
-    {"id": 31, "order_id": 41},
-    {"id": 32, "order_id": 42},
-    {"id": 33, "order_id": 42},
-    {"id": 34, "order_id": 44},
-    {"id": 35, "order_id": 45},
-    {"id": 36, "order_id": 46},
+    {"id": 31, "order_id": 41, "date_planned": False, "date_promised": False},
+    {"id": 32, "order_id": 42, "date_planned": False, "date_promised": False},
+    {"id": 33, "order_id": 42, "date_planned": False, "date_promised": False},
+    {"id": 34, "order_id": 44, "date_planned": False, "date_promised": False},
+    {"id": 35, "order_id": 45, "date_planned": False, "date_promised": False},
+    {"id": 36, "order_id": 46, "date_planned": False, "date_promised": False},
 ]
 
 ORDERS = [
@@ -203,6 +204,7 @@ EXPECTED = [
         "site_code": "SITE-A",
         "ordered_on": "2026-10-01",
         "received_on": "2026-10-12",
+        "promised_on": None,
         "source_system": "odoo",
     },
     {
@@ -212,6 +214,7 @@ EXPECTED = [
         "site_code": "SITE-A",
         "ordered_on": "2026-10-01",
         "received_on": "2026-10-20",
+        "promised_on": None,
         "source_system": "odoo",
     },
     {
@@ -221,6 +224,7 @@ EXPECTED = [
         "site_code": "SITE-B",
         "ordered_on": "2026-09-20",
         "received_on": "2026-10-05",
+        "promised_on": None,
         "source_system": "odoo",
     },
     {
@@ -230,6 +234,7 @@ EXPECTED = [
         "site_code": None,
         "ordered_on": "2026-09-20",
         "received_on": "2026-10-08",
+        "promised_on": None,
         "source_system": "odoo",
     },
     {
@@ -239,6 +244,7 @@ EXPECTED = [
         "site_code": None,
         "ordered_on": "2026-09-20",
         "received_on": "2026-10-09",
+        "promised_on": None,
         "source_system": "odoo",
     },
 ]
@@ -272,8 +278,22 @@ class _OdooServer:
         self.bodies: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
         body = json.loads(request.content)
+        if (
+            body["params"]["service"] == "object"
+            and body["params"]["method"] == "execute_kw"
+            and len(body["params"]["args"]) > 4
+            and body["params"]["args"][4] == "fields_get"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": body["id"],
+                    "result": fields_get_result(body["params"]["args"][3]),
+                },
+            )
+        self.requests.append(request)
         self.bodies.append(body)
         service = body["params"]["service"]
         method = body["params"]["method"]
@@ -414,7 +434,7 @@ def test_issue400_freeform(monkeypatch):
     line_info = server.models["purchase.order.line"]
     assert line_info["calls"] == 1
     assert line_info["domains"] == [[["id", "in", [31, 32, 33, 34, 35, 36]]]]
-    assert line_info["fields"] == [["order_id"]]
+    assert line_info["fields"] == [["order_id", "date_planned", "date_promised"]]
 
     order_info = server.models["purchase.order"]
     assert order_info["calls"] == 1

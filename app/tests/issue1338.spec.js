@@ -28,8 +28,8 @@
 //     /api/excess/proposals request, that request with no query
 //     string, and the block's lines — "Proposed action taken in 3 of
 //     5 accepted decisions (60%)", "Stop replenishing 1 of 2 · Reduce
-//     1 of 2 · Dispose 1 of 1" and "2 accepted before proposals were
-//     kept" — exactly one block on the page, inside the Excess and
+//     1 of 2 · Dispose 1 of 1" and "2 accepted without a
+//     proposal" — exactly one block on the page, inside the Excess and
 //     dead stock card, its previous element sibling the card's
 //     .ov-card-figures and its next the card's .ov-open button; the
 //     Reorder points and Stockout risk cards hold none, the Stockout
@@ -43,11 +43,11 @@
 //     and back) raises the count by exactly 1; the lines read
 //     "Proposed action taken in 4 of 6 accepted decisions (67%)",
 //     "Stop replenishing 3 of 4 · Dispose 1 of 2" and "1 accepted
-//     before proposals were kept" — the kinds line does not contain
+//     without a proposal" — the kinds line does not contain
 //     "Reduce".
 //   * Nothing measured yet: with the ZERO answer the line reads
 //     "No proposed actions measured yet.", there is no kinds line
-//     and the note reads "2 accepted before proposals were kept";
+//     and the note reads "2 accepted without a proposal";
 //     with the NONE answer the line reads the same, and there is no
 //     kinds line and no note.
 //   * A failed read: with the status 500, and again with the status
@@ -621,7 +621,7 @@ test('issue1338 freeform', async ({ page }) => {
   await expect(blockKinds).toHaveText(
     'Stop replenishing 1 of 2 \u00b7 Reduce 1 of 2 \u00b7 Dispose 1 of 1',
   );
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
 
   // Exactly one block on the page, inside the Excess and dead stock
   // card, its previous element sibling the card's .ov-card-figures
@@ -692,7 +692,7 @@ test('issue1338 freeform', async ({ page }) => {
   );
   await expect(blockKinds).toHaveText('Stop replenishing 3 of 4 \u00b7 Dispose 1 of 2');
   expect(await blockKinds.textContent()).not.toContain('Reduce');
-  await expect(blockNote).toHaveText('1 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('1 accepted without a proposal');
   await assertSettled();
 
   // --- Case 4: nothing measured yet — the ZERO answer -----------------
@@ -702,7 +702,7 @@ test('issue1338 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.excessProposalsGets).toBe(getsBeforeZero + 1);
   await expect(blockLine).toHaveText('No proposed actions measured yet.');
   await expect(blockKinds).toHaveCount(0);
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
   await assertSettled();
 
   // --- Case 5: nothing at all — the NONE answer -----------------------
@@ -825,7 +825,7 @@ test('issue1338 freeform', async ({ page }) => {
   await expect(blockKinds).toHaveText(
     'Stop replenishing 1 of 2 \u00b7 Reduce 1 of 2 \u00b7 Dispose 1 of 1',
   );
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
   await assertSettled();
 
   // The admin-only controls are absent while the page still renders:

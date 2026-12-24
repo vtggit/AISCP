@@ -30,7 +30,8 @@
 // Zones (a horizontal bar of red, amber and green segments whose
 // widths are proportional to the red, yellow and green zones, a
 // marker where the net flow sits against the top of green — capped at
-// the bar's end — and the "TOR <n> · TOY <n> · TOG <n>" tops below),
+// the bar's end — and the "TOR <n> · TOY <n> · TOG <n>" tops below,
+// each short name spelled out on hover),
 // Net flow (whole units), Zone (a "Red"/"Yellow"/"Green"/"Over"
 // badge), Order ("Order <n>" on a signal, an em dash without), On hand
 // (whole units, a "Stocked out"/"Critical"/"Low"/"OK" badge) and
@@ -1218,18 +1219,16 @@
       '<span class="bf-bar-marker" style="' + markerStyle + '"></span>' +
       '</div>' +
       '<span class="bf-tops">' +
-      esc(
-        'TOR ' +
-          wholeNumber(row.top_of_red) +
-          ' ' +
-          MIDDLE_DOT +
-          ' TOY ' +
-          wholeNumber(row.top_of_yellow) +
-          ' ' +
-          MIDDLE_DOT +
-          ' TOG ' +
-          wholeNumber(row.top_of_green)
-      ) +
+      '<abbr class="bf-top-name" title="Top of red">TOR</abbr> ' +
+      esc(wholeNumber(row.top_of_red)) +
+      ' ' +
+      MIDDLE_DOT +
+      ' <abbr class="bf-top-name" title="Top of yellow">TOY</abbr> ' +
+      esc(wholeNumber(row.top_of_yellow)) +
+      ' ' +
+      MIDDLE_DOT +
+      ' <abbr class="bf-top-name" title="Top of green">TOG</abbr> ' +
+      esc(wholeNumber(row.top_of_green)) +
       '</span>' +
       '</div>'
     );

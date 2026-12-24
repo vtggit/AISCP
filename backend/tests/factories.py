@@ -384,6 +384,7 @@ def insert_plan_release(
     error: str | None = None,
     warehouse_code: str | None = None,
     vendor_code: str | None = None,
+    source_system: str = "acumatica",
 ) -> None:
     """Store one plan_releases row under the proof's own origin.
 
@@ -400,6 +401,8 @@ def insert_plan_release(
     ``value`` is the sum of the lines' stored values when None.
     ``error``, ``warehouse_code`` and ``vendor_code`` are null
     until the release settles one.
+    ``source_system`` is the ERP holding the order: ``'acumatica'``
+    or ``'odoo'``, ``'acumatica'`` by default.
     """
     if value is None:
         value = 0.0
@@ -425,6 +428,7 @@ def insert_plan_release(
         "actor",
         "erp_status",
         "erp_lines",
+        "source_system",
     ]
     values = [
         month,
@@ -442,6 +446,7 @@ def insert_plan_release(
         actor,
         erp_status,
         json.dumps(erp_lines) if erp_lines is not None else None,
+        source_system,
     ]
     if erp_checked_at is not None:
         columns.append("erp_checked_at")

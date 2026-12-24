@@ -5,6 +5,15 @@ written ``pending`` before the Acumatica batch call, then updates each
 row to the batch's per-group outcome.  Rows are never deleted;
 ``list_newest`` lists them newest first for the audit route.
 
+Every row carries ``source_system`` — ``'acumatica'`` or ``'odoo'``,
+the ERP holding its order — defaulting to ``'acumatica'`` for rows
+stored without naming one.  The Acumatica readback and reconciliation
+queries (``list_readback_order_nbrs``, ``mark_erp_readbacks``,
+``list_unanswered``, ``stored_order_nbrs``, ``list_snapshots_for_origins``
+and ``orders_by_origin``) filter on ``source_system = 'acumatica'``
+in SQL, so an order number held by both ERPs is never asked about or
+stored on the other ERP's row.
+
 The release confirm additionally serializes on a session-level
 PostgreSQL advisory lock (``pg_try_advisory_lock`` on the fixed key
 ``RELEASE_LOCK_KEY``) taken on its own connection and held for the
@@ -22,6 +31,12 @@ from app.db.connection import get_connection, get_cursor
 
 # The fixed advisory-lock key the release confirm serializes on.
 RELEASE_LOCK_KEY = 538
+
+# The source systems a plan_releases row may name: the ERP holding
+# its order.  ``insert_pending`` defaults to Acumatica, the ERP every
+# release stored before the discriminator existed went to.
+SOURCE_SYSTEMS = ("acumatica", "odoo")
+DEFAULT_SOURCE_SYSTEM = "acumatica"
 
 # The erp_status stored when a successful read leaves out an order
 # number that was asked for: the order is no longer in Acumatica.
@@ -116,24 +131,32 @@ class PlanReleasePostgresRepository:
         lines: list[dict],
         value: Decimal,
         actor: str,
+        source_system: str = DEFAULT_SOURCE_SYSTEM,
     ) -> int:
         """Insert one ``pending`` release row and return its id.
 
         The row stores the group's identity (month, site, supplier,
         origin tag), the exact line snapshot sent to Acumatica (jsonb),
-        its line count and value, and the confirming actor.  It is
+        its line count and value, the confirming actor, and the ERP
+        holding the order (``source_system``: ``'acumatica'`` by
+        default, or ``'odoo'``).  It is
         committed on its own, so the row is visible to other sessions
         — including the Acumatica batch call — while the release is in
         flight.
         """
+        if source_system not in SOURCE_SYSTEMS:
+            raise ValueError(
+                f"source_system must be one of {SOURCE_SYSTEMS}, "
+                f"not {source_system!r}"
+            )
         conn = get_connection()
         try:
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO plan_releases "
                     "(month, site_code, supplier_code, origin, outcome, "
-                    "line_count, value, lines, actor) "
-                    "VALUES (%s, %s, %s, %s, 'pending', %s, %s, %s::jsonb, %s) "
+                    "line_count, value, lines, actor, source_system) "
+                    "VALUES (%s, %s, %s, %s, 'pending', %s, %s, %s::jsonb, %s, %s) "
                     "RETURNING id",
                     (
                         month,
@@ -144,6 +167,7 @@ class PlanReleasePostgresRepository:
                         value,
                         json.dumps(lines, default=_json_default),
                         actor,
+                        source_system,
                     ),
                 )
                 row = cur.fetchone()
@@ -202,9 +226,10 @@ class PlanReleasePostgresRepository:
 
         Every row without an ``order_nbr`` whose outcome is
         ``pending``, ``error`` or ``aborted`` and that has not been
-        looked up yet (no ``erp_checked_at``): an attempt whose
-        answer may have been lost.  Ordered by ``created_at`` then
-        ``id``, oldest first.
+        looked up yet (no ``erp_checked_at``) and whose
+        ``source_system`` is ``'acumatica'``: an attempt whose
+        answer may have been lost in Acumatica.  Ordered by
+        ``created_at`` then ``id``, oldest first.
         """
         with get_cursor() as cur:
             cur.execute(
@@ -212,6 +237,7 @@ class PlanReleasePostgresRepository:
                 "WHERE order_nbr IS NULL "
                 "AND outcome IN ('pending', 'error', 'aborted') "
                 "AND erp_checked_at IS NULL "
+                "AND source_system = 'acumatica' "
                 "ORDER BY created_at ASC, id ASC"
             )
             return [_row_to_dict(row) for row in cur.fetchall()]
@@ -220,8 +246,10 @@ class PlanReleasePostgresRepository:
         """The given order numbers that a stored row names.
 
         The subset of ``order_nbrs`` carried by any stored row's
-        ``order_nbr``; an empty input answers the empty set without
-        a query.
+        ``order_nbr`` among Acumatica's rows (``source_system =
+        'acumatica'``), so an Odoo row naming a number never masks
+        an Acumatica order of the same number; an empty input
+        answers the empty set without a query.
         """
         numbers = [number for number in order_nbrs if number]
         if not numbers:
@@ -229,7 +257,7 @@ class PlanReleasePostgresRepository:
         with get_cursor() as cur:
             cur.execute(
                 "SELECT DISTINCT order_nbr FROM plan_releases "
-                "WHERE order_nbr = ANY(%s)",
+                "WHERE order_nbr = ANY(%s) AND source_system = 'acumatica'",
                 (numbers,),
             )
             return {row["order_nbr"] for row in cur.fetchall()}
@@ -260,7 +288,8 @@ class PlanReleasePostgresRepository:
             "UPDATE plan_releases SET outcome = 'created', "
             "order_nbr = COALESCE(order_nbr, %s), warehouse_code = %s, "
             "vendor_code = %s, error = NULL, erp_status = %s, "
-            "erp_lines = %s::jsonb, erp_checked_at = now() WHERE id = %s",
+            "erp_lines = %s::jsonb, erp_checked_at = now() WHERE id = %s "
+            "AND source_system = 'acumatica'",
             (
                 order.get("order_nbr"),
                 PlanReleasePostgresRepository._found_warehouse_code(order),
@@ -286,7 +315,8 @@ class PlanReleasePostgresRepository:
         cur.execute(
             "UPDATE plan_releases SET erp_checked_at = now() "
             "WHERE id = ANY(%s) AND order_nbr IS NULL "
-            "AND updated_at < now() - INTERVAL '10 minutes'",
+            "AND updated_at < now() - INTERVAL '10 minutes' "
+            "AND source_system = 'acumatica'",
             (ids,),
         )
         return cur.rowcount
@@ -373,6 +403,7 @@ class PlanReleasePostgresRepository:
             cur.execute(
                 "SELECT origin, lines FROM plan_releases "
                 "WHERE origin = ANY(%s) AND outcome = ANY(%s) "
+                "AND source_system = 'acumatica' "
                 "ORDER BY id",
                 (origins, list(_SNAPSHOT_OUTCOMES)),
             )
@@ -383,7 +414,7 @@ class PlanReleasePostgresRepository:
         return result
 
     def orders_by_origin(self, month: str) -> dict[str, str]:
-        """The origin tags of ``month`` that an order in the ERP holds.
+        """The origin tags of ``month`` that an order in Acumatica holds.
 
         The newest row of each origin speaks for it: an origin is
         held, mapping to its order number, when that newest row has
@@ -393,11 +424,14 @@ class PlanReleasePostgresRepository:
         ERP still has it under it.  A newest row without an order
         number (``pending``, ``aborted`` or ``error``) or stored
         ``Missing`` leaves the tag free.
+        Only Acumatica's rows speak: an Odoo release under the same
+        origin does not hold the tag in Acumatica.
         """
         with get_cursor() as cur:
             cur.execute(
                 "SELECT origin, order_nbr, outcome, erp_status "
                 "FROM plan_releases WHERE month = %s "
+                "AND source_system = 'acumatica' "
                 "ORDER BY created_at DESC, id DESC",
                 (month,),
             )
@@ -428,12 +462,17 @@ class PlanReleasePostgresRepository:
         needs no more reads).  A row stored ``Missing`` is named
         again, so an order that is back in the ERP gets its status
         again.  Distinct, in ascending order-number order.
+
+        Only Acumatica's rows (``source_system = 'acumatica'``)
+        contribute a number: an Odoo row of the same number never
+        asks Acumatica about it.
         """
         with get_cursor() as cur:
             cur.execute(
                 "SELECT DISTINCT order_nbr FROM plan_releases "
                 "WHERE outcome IN ('created', 'exists') "
                 "AND order_nbr IS NOT NULL "
+                "AND source_system = 'acumatica' "
                 "AND (erp_status IS NULL "
                 "OR erp_status NOT IN ('Completed', 'Closed', 'Canceled')) "
                 "ORDER BY 1"
@@ -448,8 +487,10 @@ class PlanReleasePostgresRepository:
         For every order number in ``found`` (an empty mapping updates
         nothing) sets ``erp_status`` to the record's ``status``,
         ``erp_lines`` to the record's ``lines`` — exactly as returned
-        — and ``erp_checked_at`` to now on every row carrying that
-        order number.  One transaction, committed together.  The
+        — and ``erp_checked_at`` to now on every Acumatica row
+        carrying that order number (``source_system = 'acumatica'``),
+        so an Odoo row of the same number is never changed by
+        Acumatica's answer.  One transaction, committed together.  The
         order numbers are walked in ascending order, so two calls at
         once take the same rows' locks in the same order: the second
         waits for the first to commit, and the two never deadlock.
@@ -457,7 +498,8 @@ class PlanReleasePostgresRepository:
         When ``requested`` is given — the order numbers the read
         asked for — every requested number the answer leaves out
         gets ``MISSING_ERP_STATUS`` and ``erp_checked_at`` now on
-        every row carrying it, keeping its last-read ``erp_lines``;
+        every Acumatica row carrying it, keeping its last-read
+        ``erp_lines``;
         a row already ``Completed``, ``Closed`` or ``Canceled``
         stays as it is, and a number outside ``requested`` is never
         marked.  The missing numbers are stored in the same
@@ -480,7 +522,8 @@ class PlanReleasePostgresRepository:
                         cur.execute(
                             "UPDATE plan_releases SET erp_status = %s, "
                             "erp_lines = %s::jsonb, erp_checked_at = now() "
-                            "WHERE order_nbr = %s",
+                            "WHERE order_nbr = %s "
+                            "AND source_system = 'acumatica'",
                             (
                                 record["status"],
                                 json.dumps(record["lines"]),
@@ -491,6 +534,7 @@ class PlanReleasePostgresRepository:
                         cur.execute(
                             "UPDATE plan_releases SET erp_status = %s, "
                             "erp_checked_at = now() WHERE order_nbr = %s "
+                            "AND source_system = 'acumatica' "
                             "AND (erp_status IS NULL "
                             "OR erp_status NOT IN "
                             "('Completed', 'Closed', 'Canceled'))",
@@ -505,7 +549,7 @@ class PlanReleasePostgresRepository:
         finally:
             conn.close()
 
-    def list_newest(self) -> list[dict]:
+    def list_newest(self, source_system: str | None = None) -> list[dict]:
         """Every stored release row, newest first.
 
         Ordered by ``created_at DESC, id DESC`` so equal timestamps
@@ -514,7 +558,21 @@ class PlanReleasePostgresRepository:
         as ISO-8601 strings, ``value`` the exact ``Decimal`` the
         ``NUMERIC`` column stores, ``lines`` the stored snapshot with
         its monetary fields as exact decimal strings).
+
+        With ``source_system`` given, only rows of that ERP are
+        returned — the filter runs in SQL, so a caller collapsing
+        rows by order number afterwards never sees the other ERP's
+        row of the same number.  Without it, every row comes back.
         """
         with get_cursor() as cur:
-            cur.execute("SELECT * FROM plan_releases ORDER BY created_at DESC, id DESC")
+            if source_system is None:
+                cur.execute(
+                    "SELECT * FROM plan_releases ORDER BY created_at DESC, id DESC"
+                )
+            else:
+                cur.execute(
+                    "SELECT * FROM plan_releases WHERE source_system = %s "
+                    "ORDER BY created_at DESC, id DESC",
+                    (source_system,),
+                )
             return [_row_to_dict(r) for r in cur.fetchall()]

@@ -503,7 +503,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   are idempotent by origin — one origin key stands for one order, and what the plan still
   needs goes out under the next free key, also after a canceled order; a confirm whose answer
   was lost finds its order under its key and reports "Already in ERP", refused when the plan
-  has changed since that attempt or another release took its key in between — and every one
+  has changed since that attempt or another release took its key in between; an order whose
+  answer was lost is looked up by its tag and counts as released once it is found — and every one
   is recorded in an audit table
   (`backend/app/aggregate/release.py`, `backend/app/supply/release.py`). A supplier's
   order-plan release can name at most 200 top-up entries as sent from the top-up suggestions for the

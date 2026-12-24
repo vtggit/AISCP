@@ -187,6 +187,9 @@ def test_issue2205_freeform(monkeypatch, client, admin_token) -> None:
 
     monkeypatch.setattr(AcumaticaClient, "preview_draft_purchase_orders", fake_preview)
     monkeypatch.setattr(AcumaticaClient, "create_draft_purchase_orders", fake_create)
+    monkeypatch.setattr(
+        AcumaticaClient, "find_purchase_orders", lambda self, origins: {}
+    )
 
     def read_orders(order_nbrs):
         return {

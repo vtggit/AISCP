@@ -892,6 +892,8 @@ code is the authority for details.
 - At 901 to 1279 px the sidebar now runs as a top bar with the list and detail panes side by side below
   it, and the Work queue, Demand, Across ERPs and Exceptions tables adjust their columns so their text
   fits without sideways scrolling (#2187).
+- Odoo purchase and sales order lines now count as open only while a move is still to be done, and an
+  Odoo sync zeroes previously open lines that no longer have such a move (#2200).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

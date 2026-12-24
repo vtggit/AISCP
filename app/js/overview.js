@@ -311,11 +311,14 @@
     return Math.min(100, Math.max(0, pct));
   }
 
-  // The tile note's share, from the rounded pct the progress bar
-  // keeps: a rounded 0 with money already in the ERP reads as less
-  // than 1%, and a rounded 100 with money still outstanding reads as
-  // more than 99% — a true 0% or 100% reads as its pct.
-  function appliedShareText(acceptedMoney, appliedMoney, outstandingMoney, pct) {
+  // The share's words, from the rounded pct the progress bar keeps:
+  // "Less than 1%" when the pct rounds to 0 but accepted and applied
+  // money are both above 0, "More than 99%" when the pct rounds to
+  // 100 but applied money is still below accepted money, and the pct
+  // itself otherwise — a true 0% or 100% reads as its pct. The tile
+  // note and the progress bar's aria-valuetext both take these
+  // words, so they never differ.
+  function appliedShareWords(acceptedMoney, appliedMoney, pct) {
     if (
       pct === 0 &&
       isMoney(acceptedMoney) &&
@@ -323,18 +326,18 @@
       isMoney(appliedMoney) &&
       appliedMoney > 0
     ) {
-      return 'Less than 1% of accepted money has reached the ERP';
+      return 'Less than 1%';
     }
     if (
       pct === 100 &&
       isMoney(acceptedMoney) &&
       acceptedMoney > 0 &&
-      ((isMoney(outstandingMoney) && outstandingMoney > 0) ||
-        (isMoney(appliedMoney) && appliedMoney < acceptedMoney))
+      isMoney(appliedMoney) &&
+      appliedMoney < acceptedMoney
     ) {
-      return 'More than 99% of accepted money has reached the ERP';
+      return 'More than 99%';
     }
-    return pct + '% of accepted money has reached the ERP';
+    return pct + '%';
   }
 
   function isUndecided(row) {
@@ -765,6 +768,7 @@
     var applied = total.applied || {};
     var outstanding = total.outstanding || {};
     var pct = appliedPct(accepted.money, applied.money);
+    var shareWords = appliedShareWords(accepted.money, applied.money, pct);
 
     regionEls['ov-region-tiles'].innerHTML =
       '<div class="ov-tiles">' +
@@ -781,11 +785,12 @@
           '<span class="ov-tile-value is-accent">' + moneyLabel(applied.money) + '</span>' +
           '<span class="ov-progress" role="progressbar" ' +
             'aria-label="Accepted money that has reached the ERP" ' +
-            'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '">' +
+            'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '" ' +
+            'aria-valuetext="' + shareWords + '">' +
             '<span class="ov-progress-fill"></span>' +
           '</span>' +
           '<span class="ov-tile-note">' +
-            appliedShareText(accepted.money, applied.money, outstanding.money, pct) +
+            shareWords + ' of accepted money has reached the ERP' +
           '</span>' +
         '</div>' +
         '<div class="card ov-tile">' +

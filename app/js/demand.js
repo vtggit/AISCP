@@ -17,10 +17,8 @@
 //     method, the 12-bucket forecast total, the backtest error as a
 //     percentage — an em dash when there is no backtest) above the
 //     rows, which scroll under it; between 901 and 1365 px the
-//     demand-pattern column is hidden, head and cells — the detail
-//     pane names the pattern of the chosen row, and the Method
-//     column stays, wrapping rather than cutting its plain-word
-//     labels; the list read is limited to
+//     Method column is hidden, head and cells — the detail pane
+//     names the method of the chosen row; the list read is limited to
 //     1,000 entries, so when the answer arrives as an array of
 //     exactly 1,000 the pane says so — above the rows and the
 //     column header, one line
@@ -122,7 +120,8 @@
 //     again and keeps its scroll position.
 //     "How this forecast was made" — the method, its parameters, the
 //     number of history buckets used and the arithmetic string
-//     ([data-testid="demand-arithmetic"]); and "Backtest" — the
+//     ([data-testid="demand-arithmetic"]), which starts with the
+//     method's words, not its code; and "Backtest" — the
 //     method's mean absolute error beside the baseline's, the error
 //     and the bias as percentages. When the backtest is null the
 //     section reads "Not enough history to backtest. Fewer than 12
@@ -513,6 +512,17 @@
       typeof bucket.bucket_start === 'string' &&
       typeof bucket.bucket_end === 'string'
     );
+  }
+
+  // The server starts the arithmetic with the method's code ("ses:
+  // level starts at ..."); on the screen it starts with the words that
+  // name the method everywhere else.
+  function arithmeticText(detail) {
+    var text = String(detail.arithmetic || '');
+    var code = detail.method + ':';
+    return text.indexOf(code) === 0
+      ? methodLabel(detail.method) + text.slice(code.length - 1)
+      : text;
   }
 
   // "alpha = 0.3, beta = 0.1" from the method's params; an em dash when
@@ -1279,7 +1289,7 @@
             '<div class="d-fact"><dt>Parameters</dt><dd>' + paramsText(detail.params) + '</dd></div>' +
             '<div class="d-fact"><dt>History buckets used</dt><dd>' + esc(units(detail.history_buckets)) + '</dd></div>' +
           '</dl>' +
-          '<pre class="d-arithmetic" data-testid="demand-arithmetic">' + esc(detail.arithmetic || '') + '</pre>' +
+          '<pre class="d-arithmetic" data-testid="demand-arithmetic">' + esc(arithmeticText(detail)) + '</pre>' +
         '</section>' +
         renderBacktest(detail.backtest) +
         realisedDetailHtml(detail.item_code, detail.site_code) +

@@ -119,9 +119,10 @@
 //
 // Shared.methodLabel is the plain-word name of a forecast method
 // code, matched case-insensitively: mean, ses, damped_trend,
-// seasonal and sba. Any other value — a non-string, a missing
-// value or a code with no plain-word name — answers an em dash, so
-// the raw code never reaches the screen. The lookup table is
+// seasonal and sba. A code with no plain-word name answers itself,
+// so a method that the screens do not know yet can still be read;
+// the caller escapes it. A missing or empty value and one that is
+// not a string answer an em dash. The lookup table is
 // null-prototype, so an inherited name such as "toString" or
 // "constructor" is never mistaken for a known method.
 //
@@ -423,7 +424,7 @@
   };
 
   global.Shared.methodLabel = function (value) {
-    if (typeof value !== 'string') {
+    if (typeof value !== 'string' || value.trim() === '') {
       return '\u2014';
     }
     var labels = Object.create(null);
@@ -433,7 +434,7 @@
     labels.seasonal = 'Seasonal';
     labels.sba = 'Irregular demand';
     var label = labels[value.trim().toLowerCase()];
-    return label === undefined ? '\u2014' : label;
+    return label === undefined ? value : label;
   };
 
   global.Shared.erpSourceIndex = function (payload) {

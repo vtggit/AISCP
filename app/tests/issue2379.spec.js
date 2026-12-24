@@ -1,8 +1,9 @@
 // Proving spec for AIERP issue #2379 — the forecast method names on
 // the Demand screen: the list rows and the detail pane name a method
-// in plain words, never in its internal code, and a row whose method
-// is missing, not a string or not a known code reads an em dash
-// rather than the raw value.
+// in plain words, never in its internal code. A code that the screen
+// does not know is shown as it is, so it can still be read, and a
+// row whose method is missing, empty or not a string reads an em
+// dash.
 //
 // The gate serves the static app with no backend, so every /api/*
 // call is mocked with one catch-all page.route handler registered
@@ -17,10 +18,12 @@
 // recorded.
 //
 // Proves: each known code reads its plain-word label in the row and
-// in the detail pane; every other method value reads a single em
-// dash in both places, with no raw code, "null", "Not set" or
-// "[object Object]" shown; and at laptop and wider widths the
-// method cells are visible and nothing in them is cut off.
+// in the detail pane; a code with no words of its own reads as it
+// is in both, markup included as text; every other value reads a
+// single em dash, never "null", "Not set" or "[object Object]"; and
+// wherever the method column stands (1366 px and wider) nothing in
+// it is cut off, while the demand pattern keeps its own column at
+// 1280 px.
 
 const { test, expect } = require('@playwright/test');
 
@@ -54,15 +57,20 @@ const CASES = [
   ['SBA-1', 'sBa', true, 'Irregular demand'],
   ['NULL-1', null, true, DASH],
   ['MISSING-1', undefined, false, DASH],
-  ['UNKNOWN-1', 'cro', true, DASH],
+  ['EMPTY-1', ' ', true, DASH],
+  ['UNKNOWN-1', 'cro', true, 'cro'],
+  ['MARKUP-1', '<b>croston_new</b>', true, '<b>croston_new</b>'],
   ['NUMBER-1', 42, true, DASH],
   ['OBJECT-1', { code: 'ses' }, true, DASH],
-  ['PROTO-1', 'toString', true, DASH],
-  ['PROTO-2', '__proto__', true, DASH],
-  ['PROTO-3', 'constructor', true, DASH],
+  ['PROTO-1', 'toString', true, 'toString'],
+  ['PROTO-2', '__proto__', true, '__proto__'],
+  ['PROTO-3', 'constructor', true, 'constructor'],
 ];
 
 const ROWS = CASES.map(([item, method, hasMethod]) => row(item, method, hasMethod));
+
+// The server starts the arithmetic with the method's code.
+const FORMULA = 'forecast = final level, repeated for each bucket';
 
 const HISTORY = [
   { bucket_start: '2026-09-11', bucket_end: '2026-10-10', quantity: 100 },
@@ -84,7 +92,10 @@ function detailFor(entry) {
     overridden_buckets: 0,
     forecast: FORECAST,
     backtest: BACKTEST,
-    arithmetic: 'forecast = final level, repeated for each bucket',
+    arithmetic:
+      typeof entry.method === 'string' && entry.method.trim()
+        ? entry.method + ': ' + FORMULA
+        : FORMULA,
     history: HISTORY,
   };
   if ('method' in entry) {
@@ -150,7 +161,7 @@ async function methodCellsUncut(page) {
 test('issue2379 freeform', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
-  page.setViewportSize({ width: 1280, height: 720 });
+  await page.setViewportSize({ width: 1366, height: 768 });
 
   await mockApi(page);
   await bootAs(page, '/#/demand', 'admin');
@@ -159,7 +170,7 @@ test('issue2379 freeform', async ({ page }) => {
   await expect(rows).toHaveCount(CASES.length);
   await expect(page.locator('.d-h-method')).toBeVisible();
 
-  // The rows name each method in plain words, or the em dash.
+  // The rows name each method in plain words, or as it came.
   for (const [item, , , expected] of CASES) {
     await expect(
       rows.filter({ has: page.locator('.d-item', { hasText: item }) }).locator('.d-method'),
@@ -173,7 +184,8 @@ test('issue2379 freeform', async ({ page }) => {
     expect(cell.overflow).not.toBe('ellipsis');
   }
 
-  // The detail pane names the same label for every case.
+  // The detail pane names the same label for every case, as a fact
+  // and at the start of the arithmetic.
   for (const [item, , , expected] of CASES) {
     await rows
       .filter({ has: page.locator('.d-item', { hasText: item }) })
@@ -181,6 +193,9 @@ test('issue2379 freeform', async ({ page }) => {
       .click();
     await expect(page.locator('.d-detail-title')).toHaveText(item + ' \u00b7 S1');
     expect(await detailMethod(page)).toBe(expected);
+    await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(
+      expected === DASH ? FORMULA : expected + ': ' + FORMULA,
+    );
   }
 
   // The raw codes never reach the screen at either display site.
@@ -190,12 +205,19 @@ test('issue2379 freeform', async ({ page }) => {
   }
 
   // Wider than a laptop, the longest labels still stand whole.
-  page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.d-detail-title')).toHaveText('PROTO-3 \u00b7 S1');
   for (const cell of await methodCellsUncut(page)) {
     expect(cell.visible).toBe(true);
     expect(cell.uncut).toBe(true);
   }
+
+  // Narrower, the list keeps the demand pattern, and the detail pane
+  // names the method.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator('.d-h-class')).toBeVisible();
+  await expect(page.locator('.d-h-method')).toBeHidden();
+  expect(await detailMethod(page)).toBe('constructor');
 
   expect(pageErrors).toEqual([]);
 });

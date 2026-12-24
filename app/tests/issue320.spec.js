@@ -571,7 +571,9 @@ test('issue320 freeform', async ({ page }) => {
     ['Parameters', 'alpha = 0.3'],
     ['History buckets used', '18'],
   ]);
-  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(A_ARITHMETIC);
+  await expect(page.locator('[data-testid="demand-arithmetic"]')).toHaveText(
+    A_ARITHMETIC.replace('ses:', 'Simple smoothing:'),
+  );
 
   // --- the chart: history first, one bar per bucket ---------------------
   const chart = page.locator('[data-testid="demand-chart"]');

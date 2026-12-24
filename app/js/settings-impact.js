@@ -37,7 +37,7 @@
 // or "The switch is off: these are shown for review only.". The table
 // ([data-testid="intermittent-impact-table"]) has one row per item-site,
 // the largest absolute dollar change first and a row without a dollar
-// change last: Item, Site, Class, ERP reorder point, Empirical reorder
+// change last: Item, Site, demand pattern, ERP reorder point, Empirical reorder
 // point and Change ($) — the reorder points as plain whole numbers with
 // thousands separators, the change in the signed dollar format, a null
 // value shown as "—". When the read carries the rows' stored adoptions
@@ -288,7 +288,7 @@
     var columns = [
       'Item',
       'Site',
-      'Class',
+      'Demand pattern',
       'ERP reorder point',
       'Empirical reorder point',
       'Change ($)',

@@ -409,7 +409,7 @@ test('issue709 freeform', async ({ page }) => {
   await expect.poll(async () => readHeaders(page)).toEqual([
     'Item',
     'Site',
-    'Class',
+    'Demand pattern',
     'ERP reorder point',
     'Empirical reorder point',
     'Change ($)',
@@ -562,7 +562,7 @@ test('issue709 freeform', async ({ page }) => {
   await expect.poll(async () => readHeaders(page)).toEqual([
     'Item',
     'Site',
-    'Class',
+    'Demand pattern',
     'ERP reorder point',
     'Empirical reorder point',
     'Change ($)',

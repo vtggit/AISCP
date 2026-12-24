@@ -366,6 +366,7 @@ def test_issue2197_freeform(client, monkeypatch):
             {
                 "id": 401,
                 "name": name_a,
+                "date_approve": False,
                 "date_order": f"{ordered.isoformat()} 14:00:00",
                 "partner_id": 60,
                 "picking_type_id": 41,
@@ -374,6 +375,7 @@ def test_issue2197_freeform(client, monkeypatch):
             {
                 "id": 402,
                 "name": name_b,
+                "date_approve": False,
                 "date_order": f"{ordered.isoformat()} 14:00:00",
                 "partner_id": 60,
                 "picking_type_id": 41,
@@ -382,6 +384,7 @@ def test_issue2197_freeform(client, monkeypatch):
             {
                 "id": 403,
                 "name": False,
+                "date_approve": False,
                 "date_order": f"{ordered.isoformat()} 14:00:00",
                 "partner_id": 60,
                 "picking_type_id": 41,

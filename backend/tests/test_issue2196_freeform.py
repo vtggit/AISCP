@@ -103,6 +103,7 @@ _FIELDS = {
     "purchase.order": {
         "id",
         "name",
+        "date_approve",
         "date_order",
         "partner_id",
         "picking_type_id",
@@ -264,6 +265,7 @@ def _records_for(today):
         purchase_orders.append(
             {
                 "id": 500 + offset,
+                "date_approve": False,
                 "date_order": ordered_on,
                 "partner_id": [51, VENDOR_NAME],
                 "picking_type_id": [600, "IN/WH-1"],

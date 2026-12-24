@@ -461,10 +461,11 @@ test('issue2229 freeform', async ({ page }) => {
   await page.evaluate(() => window.__kRedraw({ key: 'k1', lists: ['a', 'a', 'a'], mode: 'tall' }));
   await expect.poll(readK).toEqual([[120, 80], [60, 40], [90, 30]]);
 
-  // No room, twice: the places are gone while the list is short,
-  // and come back as soon as a redraw leaves room for them.
+  // No room, twice: each box stands as near its place as it has
+  // room for while the list is short, and comes back as soon as
+  // a redraw leaves room for it.
   await page.evaluate(() => window.__kRedraw({ key: 'k1', lists: ['a', 'a', 'a'], mode: 'short' }));
-  await expect.poll(readK).toEqual([[0, 0], [0, 0], [0, 0]]);
+  await expect.poll(readK).toEqual([[0, 80], [0, 40], [0, 30]]);
   await page.evaluate(() => window.__kRedraw({ key: 'k1', lists: ['a', 'a', 'a'], mode: 'short' }));
   await page.evaluate(() => window.__kRedraw({ key: 'k1', lists: ['a', 'a', 'a'], mode: 'tall' }));
   await expect.poll(readK).toEqual([[120, 80], [60, 40], [90, 30]]);

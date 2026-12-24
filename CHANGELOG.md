@@ -936,6 +936,8 @@ code is the authority for details.
 - The Demand list and the Settings "Intermittent and lumpy items" table now head the column "Demand
   pattern" instead of "Class", and the Demand filter chips are labelled "Demand pattern filter"
   (#2295).
+- Suppliers, Releases, S&OP and the Order plan now keep your focus, caret and scroll position when they
+  redraw, starting a newly chosen window, filter, supplier or row at its top (#2238).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

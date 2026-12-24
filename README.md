@@ -332,6 +332,12 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   `app/js/orders-topups.js`).
 - Transfer suggestions: where one site holds more of an item than it needs and another site of
   the same ERP is short, move the stock before buying (`backend/app/supply/transfers.py`).
+- A further transfer between the same two sites on the same day is planned under the next free numbered
+  origin tag
+  (`(2)`, then `(3)` and so on), and a confirm whose planned tag has been taken in the meantime is refused
+  with
+  409 naming the holding transfers (`backend/app/supply/transfer_release.py`,
+  `backend/app/api/supply_plan.py`).
 - While a transfer-suggestions read is out, the order plan screen's transfer-suggestions section
   shows skeleton rows in the answer's place and carries `aria-busy="true"` (`app/js/orders-transfers.js`).
 - When a suggested-top-ups or transfer-suggestions read fails or its answer is malformed, the
@@ -526,7 +532,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   none, it shows the chip's note (`app/js/releases.js`).
 - Release chosen transfer suggestions to Acumatica as transfer orders on hold, with the same
   preview, confirm and audit; their status is read back from Acumatica
-  (`backend/app/supply/transfer_release.py`).
+  (`backend/app/supply/transfer_release.py`). A further transfer between the same two sites on the same
+  day is planned under the next free numbered origin tag (`(2)`, then `(3)` and so on), and a confirm
+  whose planned tag has become taken is refused with 409 naming the holding transfer, recorded as
+  `skipped` by a standing-grant run.
 - Push accepted reorder points, DDMRP buffer levels and excess stops (reorder point and max
   quantity 0) into the ERP that owns the item-site
   (Acumatica item-warehouse settings or Odoo reorder rules): preview first, then an admin

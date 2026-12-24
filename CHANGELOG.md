@@ -315,6 +315,9 @@ code is the authority for details.
 - The Expedite table's Promised cell now shows the expected date from the supplier's average lead time
   beneath the promised date when the promise is the ERP default, the date lateness is counted from
   (#2171).
+- A further transfer between the same two sites on the same day now goes out as its own transfer under
+  a numbered tag, such as `(2)` or `(3)`, instead of reusing the first transfer's tag, and a confirm is
+  refused with 409 naming the holding transfer when another release takes its tag first (#2206).
 
 **Monthly S&OP review**
 - The S&OP review (`GET /api/sop/review`) and its screen: demand, supply, planned receipts,
@@ -892,6 +895,10 @@ code is the authority for details.
 - At 901 to 1279 px the sidebar now runs as a top bar with the list and detail panes side by side below
   it, and the Work queue, Demand, Across ERPs and Exceptions tables adjust their columns so their text
   fits without sideways scrolling (#2187).
+- Odoo purchase and sales order lines now count as open only while a move is still to be done, and an
+  Odoo sync zeroes previously open lines that no longer have such a move (#2200).
+- An Odoo purchase order now counts from the day it was confirmed, falling back to its order deadline
+  when it has no confirmation day (#2201).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

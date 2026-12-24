@@ -196,8 +196,9 @@
 // document order, as the one that had it. A text field also gets
 // its caret back, its selectionStart and selectionEnd, when they
 // still fit its value; a number field gets the caret at the end
-// of its number, the keeper gives the field its own number again,
-// and a number field whose number is empty is left as it is. A
+// of its number, the keeper empties the field and gives it its own
+// number again (the same number alone moves no caret), and a
+// number field whose number is empty is left as it is. A
 // control that the rebuild disables where it stands waits for a
 // later redraw that has enabled it; a focus the user has moved to
 // another control in the meantime stays there.
@@ -1102,13 +1103,16 @@
     // focus gets its tabindex of -1 back with it. A text field
     // also gets its caret back when it still fits its value; a
     // number field gets the caret at the end of its number by
-    // being given its own number again, and an empty number
-    // field is left as it is.
+    // being emptied and given its own number again (the same
+    // number alone moves no caret), and an empty number field is
+    // left as it is.
     function placeFocus(node, identity) {
       placeTarget(node);
       if (node.type === 'number') {
         if (typeof node.value === 'string' && node.value !== '') {
-          node.value = node.value;
+          var number = node.value;
+          node.value = '';
+          node.value = number;
         }
       } else if (
         identity.selStart !== null &&

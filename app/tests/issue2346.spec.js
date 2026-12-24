@@ -438,7 +438,9 @@ test('issue2346 freeform', async ({ page }) => {
       const input = document.createElement('input');
       input.type = 'number';
       input.id = 'num-field';
-      input.value = value;
+      // Drawn from its value attribute, as the pages draw a field: its caret starts
+      // at the front, and only the keeper puts it at the end.
+      input.setAttribute('value', value);
       box.appendChild(input);
     };
     window.__numRedraw = (value) => redraw(() => build(value), 'num');

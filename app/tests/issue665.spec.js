@@ -851,7 +851,7 @@ test('issue665 freeform', async ({ page }) => {
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText('Service level 95% \u00b7 class C, single level');
   await expect(page.locator('section.q-why + p.q-service-level')).toHaveCount(1);
-  await expect(page.locator('p.q-service-level + section.q-decision')).toHaveCount(1);
+  await expect(page.locator('section.q-decision + section.q-why')).toHaveCount(1);
   await expect(page.locator('.q-orderqty')).toHaveCount(0);
 
   // --- no class: the level stands alone ---------------------------------

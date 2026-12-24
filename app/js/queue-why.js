@@ -1,26 +1,32 @@
-// AIERP planner screen — the Work queue's why panel
-// (#/queue, app/js/queue.js): the detail pane's why section — the
-// two figure tiles and the Why block — a section in a module of its
-// own, loaded right before the view. It registers itself on
-// window.QueuePanels under its name, "why", as an object with seven
-// functions: attach(host), which binds the host's selectedRow, kind
-// and coverValue to module variables of the same names, so the
-// section's code reads the names it did in the view; render(), which
-// answers the section's markup for the selected row and the selected
-// kind, or an empty string with no row selected; load(item, site),
-// clear() and reset(), which do nothing — the section has no read,
-// no state and no control of its own; and click(button) and
-// input(target), which answer false — the section presses or changes
-// no control. The view attaches the registered panels at boot with
-// one host object — the view's selectedRow, kind and coverValue —
-// and places this panel's section through panelHtml('why'), right
-// after the pane's header, where it handled the section.
+// AIERP planner screen — the Work queue's figures and why panels
+// (#/queue, app/js/queue.js): the detail pane's figure tiles and
+// its Why block, two sections in a module of its own, loaded right
+// before the view. It registers two panels on window.QueuePanels:
+// "figures", which draws the q-figures block — the two figure tiles
+// for the selected row — and "why", which draws the Why block alone
+// — its heading, reason, inputs, basis lines and arithmetic. Each
+// panel is an object with seven functions: attach(host), which
+// binds the host's selectedRow, kind and coverValue to module
+// variables of the same names, so the sections' code reads the
+// names it did in the view; render(), which answers the section's
+// markup for the selected row and the selected kind, or an empty
+// string with no row selected; load(item, site), clear() and
+// reset(), which do nothing — the sections have no read, no state
+// and no control of their own; and click(button) and input(target),
+// which answer false — the sections press or change no control. The
+// view attaches the registered panels at boot with one host object
+// — the view's selectedRow, kind and coverValue — and places the
+// figures panel's section through panelHtml('figures'), right after
+// the pane's header, and the why panel's section through
+// panelHtml('why'), after the Decision block, where it handled the
+// sections.
 //
 // The view's header, where it named the section, quoted:
 //
-// the why panel's section (app/js/queue-why.js): two figure tiles
-// and a Why block (a one-sentence reason, the inputs as a
-// single-column key/value list, the arithmetic in monospace)
+// the figures panel's section (app/js/queue-why.js): two figure
+// tiles; the why panel's section (app/js/queue-why.js): a Why block
+// (a one-sentence reason, the inputs as a single-column key/value
+// list, the arithmetic in monospace)
 (function (global) {
   'use strict';
 
@@ -196,21 +202,18 @@
     return parts.join('');
   }
 
-  /* ------------------------------- section ---------------------------- */
+  /* ------------------------------- sections --------------------------- */
 
-  // The detail pane's why section for the selected row and the
+  // The detail pane's figures section for the selected row and the
   // selected kind: the q-figures block — a q-figure-tile per tile of
-  // figureTiles, the second one carrying the accent — then the Why
-  // block, a section labelled "Why" with its heading, the reason, the
-  // inputs, the basis lines when there are any and the arithmetic. An
-  // empty string with no row selected.
-  function renderSection() {
+  // figureTiles, the second one carrying the accent. An empty string
+  // with no row selected.
+  function renderFigures() {
     var row = selectedRow();
     if (!row) {
       return '';
     }
     var tiles = figureTiles(kind(), row);
-    var inputs = inputList(kind(), row);
     return (
       '<div class="q-figures">' +
         tiles
@@ -225,7 +228,21 @@
             );
           })
           .join('') +
-      '</div>' +
+      '</div>'
+    );
+  }
+
+  // The detail pane's Why block for the selected row and the selected
+  // kind: a section labelled "Why" with its heading, the reason, the
+  // inputs, the basis lines when there are any and the arithmetic.
+  // An empty string with no row selected.
+  function renderWhy() {
+    var row = selectedRow();
+    if (!row) {
+      return '';
+    }
+    var inputs = inputList(kind(), row);
+    return (
       '<section class="q-why" aria-label="Why">' +
         '<h3>Why</h3>' +
         '<p class="q-why-text">' + esc(whyText(kind(), row)) + '</p>' +
@@ -247,7 +264,7 @@
     );
   }
 
-  // The section has no read, no state and no control of its own:
+  // The sections have no read, no state and no control of their own:
   // load, clear and reset do nothing, and click and input answer
   // false.
   function load() {}
@@ -262,24 +279,35 @@
 
   // The host the view's attachPanels hands over: the view's
   // selectedRow, kind and coverValue, bound to the names above, so
-  // the section's code reads the names it did in the view.
+  // the sections' code reads the names it did in the view.
   function attach(host) {
     selectedRow = host.selectedRow;
     kind = host.kind;
     coverValue = host.coverValue;
   }
 
-  // The view lists its panels by name and looks this one up as
-  // "why". A second registration of the same name is a no-op: the
-  // first registration wins and the existing object is left
-  // untouched, so a duplicate script load or a test re-injection
-  // never replaces the object the view attached and never raises a
-  // page error.
+  // The view lists its panels by name and looks these two up as
+  // "figures" and "why". A second registration of either name is a
+  // no-op: the first registration wins and the existing object is
+  // left untouched, so a duplicate script load or a test
+  // re-injection never replaces the object the view attached and
+  // never raises a page error.
   global.QueuePanels = global.QueuePanels || {};
+  if (!global.QueuePanels.figures) {
+    global.QueuePanels.figures = {
+      attach: attach,
+      render: renderFigures,
+      load: load,
+      clear: clear,
+      reset: reset,
+      click: click,
+      input: input,
+    };
+  }
   if (!global.QueuePanels.why) {
     global.QueuePanels.why = {
       attach: attach,
-      render: renderSection,
+      render: renderWhy,
       load: load,
       clear: clear,
       reset: reset,

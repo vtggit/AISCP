@@ -27,33 +27,38 @@
 //     token; a row without one renders no description.
 //   * a detail pane (right, 440px, scrolling on its own): the kind label
 //     and rank, the item code (its description, when listed, on the
-//     line under the code) and site, the why panel's section
-//     (app/js/queue-why.js): two figure tiles and a Why block
-//     (a one-sentence reason, the inputs as a single-column key/value
-//     list, the arithmetic in monospace), the reorder panel's section
-//     (app/js/queue-reorder.js): a service level line for a Reorder
-//     point row whose API data carries a finite service level (the
-//     level × 100 with up to two decimals and trailing zeros dropped,
-//     plus the class source when the row names one — built from the
-//     row's own data, no extra request), an Order quantity block for
-//     a Reorder point row whose API data carries a recommended order
-//     quantity (the quantity with its days of cover, the recommended
-//     max, the ERP's current order quantity and max, the basis line
-//     and the arithmetic — built from the row's own data, no extra
-//     request), and the remedy panel's section (app/js/queue-remedy.js):
-//     a Proposed remedy section for a Stockout risk row whose data
-//     carries a `remedy` key and a Proposed action section for an
-//     Excess and dead stock row whose data carries a `remedy` key
-//     (each directly after the Why block and before the Decision
-//     block — built from the row's own data, no extra request; see
-//     below), and a Decision block with the row's decision history,
-//     newest first — the history panel's section
-//     (app/js/queue-history.js).
+//     line under the code) and site, the figures panel's section
+//     (app/js/queue-why.js): two figure tiles, the remedy panel's
+//     section (app/js/queue-remedy.js): a Proposed remedy section
+//     for a Stockout risk row whose data carries a `remedy` key and
+//     a Proposed action section for an Excess and dead stock row
+//     whose data carries a `remedy` key (each right after the figure
+//     tiles and right before the Decision block — built from the
+//     row's own data, no extra request; see below), a Decision
+//     block with the row's decision history, newest first — the
+//     history panel's section (app/js/queue-history.js) —, the why
+//     panel's section (app/js/queue-why.js): a Why block (a
+//     one-sentence reason, the inputs as a single-column key/value
+//     list, the arithmetic in monospace), and the reorder panel's
+//     section (app/js/queue-reorder.js): a service level line for a
+//     Reorder point row whose API data carries a finite service
+//     level (the level × 100 with up to two decimals and trailing
+//     zeros dropped, plus the class source when the row names one —
+//     built from the row's own data, no extra request), an Order
+//     quantity block for a Reorder point row whose API data carries
+//     a recommended order quantity (the quantity with its days of
+//     cover, the recommended max, the ERP's current order quantity
+//     and max, the basis line and the arithmetic — built from the
+//     row's own data, no extra request).
 //
-// The why panel's section of the detail pane: the two figure tiles
-// and the Why block — the why panel, app/js/queue-why.js, registered
-// on window.QueuePanels as "why". The module's header describes its
-// section.
+// The figures panel's section of the detail pane: the two figure
+// tiles — the figures panel, app/js/queue-why.js, registered on
+// window.QueuePanels as "figures". The module's header describes
+// its section.
+//
+// The why panel's section of the detail pane: the Why block — the
+// why panel, app/js/queue-why.js, registered on window.QueuePanels
+// as "why". The module's header describes its section.
 //
 // The remedy panel's section of the detail pane: the "Proposed
 // remedy" section of the Stockout risk tab and the "Proposed action"
@@ -117,8 +122,9 @@
 // marked stale by the API layer (api.js), so the Overview's next
 // visit re-requests the summary and the lists.
 //
-// Admins also see an "Approve → draft PO" section under the decision
-// block, for a selected Stockout risk or Reorder point row only (never
+// Admins also see an "Approve → draft PO" section at the end of
+// the detail pane, for a selected Stockout risk or Reorder point
+// row only (never
 // Excess, never a non-admin) — the draft PO panel's, in
 // app/js/queue-draftpo.js, a module of its own loaded right before
 // the view.
@@ -140,7 +146,7 @@
 // Panels: the detail pane's sections the view no longer draws itself,
 // one module of its own each, registered on window.QueuePanels under
 // their names. The view lists its panels by name — PANEL_NAMES,
-// ['remedy', 'reorder', 'draftPo', 'history', 'why'] — and at boot,
+// ['remedy', 'reorder', 'draftPo', 'history', 'figures', 'why'] — and at boot,
 // after it adds the root's three listeners, calls attachPanels(): it
 // looks up each name on window.QueuePanels and attaches each
 // registered panel in that order with one host object — the view's
@@ -155,11 +161,12 @@
 // the attached panels in order, attachedPanels, and by name,
 // attachedPanelsByName, and calls them, in that order, where it
 // handled the section: renderDetail places each panel's section
-// through panelHtml(name) as below — panelHtml('why') right after
-// the pane's header, panelHtml('remedy') and then panelHtml('reorder')
-// between the Why block and the Decision block, panelHtml('history')
-// at the foot of the Decision block, and panelHtml('draftPo') after
-// the Decision block; resolveSelection,
+// through panelHtml(name) as below — panelHtml('figures') right
+// after the pane's header, then panelHtml('remedy'), then
+// renderDecisionBlock(row, badge), then panelHtml('why'), then
+// panelHtml('reorder'), then panelHtml('draftPo'), with
+// panelHtml('history') at the foot of the Decision block;
+// resolveSelection,
 // selectFirstVisible and selectRow call each panel's load(item, site)
 // with the selected row's codes, where they called the section's
 // prefill, and a recorded decision calls each panel's load(item, site)
@@ -223,7 +230,7 @@
   // The view's panels, by name: the view looks each up on
   // window.QueuePanels in this order; a name with no registered
   // panel is left out, and the rest of the view works without it.
-  var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'why'];
+  var PANEL_NAMES = ['remedy', 'reorder', 'draftPo', 'history', 'figures', 'why'];
 
   var KINDS = [
     {
@@ -1080,10 +1087,11 @@
           erpTagHtml(erpSourceOf(row)) +
           '</span>' +
         '</header>' +
-        panelHtml('why') +
+        panelHtml('figures') +
         panelHtml('remedy') +
-        panelHtml('reorder') +
         renderDecisionBlock(row, badge) +
+        panelHtml('why') +
+        panelHtml('reorder') +
         panelHtml('draftPo') +
       '</div>'
     );

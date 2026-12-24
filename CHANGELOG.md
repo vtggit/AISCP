@@ -923,6 +923,8 @@ code is the authority for details.
   with the Work scorecard and Standing grants cards at the end (#2290).
 - Deciding a row in the Work queue now keeps the keyboard with the decision form and the decided row,
   and a linked row is centred in the list with filters that would hide it reset (#2223).
+- A buffer candidate's reason now rounds its lead time half up to whole days, matching the Buffers
+  screen's Lead time column, while the row's lead time itself stays unrounded (#2292).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

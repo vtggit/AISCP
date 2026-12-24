@@ -341,6 +341,7 @@
     erpFilter: 'all', // 'all' (All ERPs) or one listed source code
     erpSourcesSeq: 0, // bumped on every load and reset; kills stale answers
     decisionSeq: 0, // bumped on every decision save; a re-read that lands after a bump is dropped
+    search: '', // the search box's text; narrows the list pane only, never the selection
   };
 
   var rootEl = null;
@@ -460,7 +461,35 @@
     } else if (filter === 'decided') {
       rows = rows.filter(hasDecision);
     }
-    return erpFilterRows(rows);
+    return erpFilterRows(rows).filter(passesSearch);
+  }
+
+  // The search text, trimmed and lower-cased for matching; a blank
+  // search matches every row.
+  function searchQuery() {
+    return typeof state.search === 'string' ? state.search.trim().toLowerCase() : '';
+  }
+
+  // The search box narrows the list to rows whose item, site or item
+  // description contains the text, case-insensitively. A row missing
+  // a field, or carrying one that is not a string, matches on the
+  // fields it does carry; a row that is not an object never matches
+  // a non-blank search.
+  function passesSearch(row) {
+    var query = searchQuery();
+    if (!query) {
+      return true;
+    }
+    if (!row || typeof row !== 'object') {
+      return false;
+    }
+    var fields = [row.item_code, row.site_code, itemDescription(row)];
+    for (var i = 0; i < fields.length; i++) {
+      if (typeof fields[i] === 'string' && fields[i].toLowerCase().indexOf(query) !== -1) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // The ERP source of a row's item-site, from the newest applied
@@ -710,6 +739,7 @@
       '</div>' +
       '<div class="q-split">' +
         '<section class="q-list" aria-label="' + esc(meta.title) + ' rows">' +
+          renderSearch() +
           (state.listFull[state.kind] ? listCutHtml() : '') +
           '<div class="q-list-body' +
           (visibleRows().length === 0 ? ' is-empty' : '') +
@@ -984,6 +1014,21 @@
     return html;
   }
 
+  // The search box at the head of the list pane: the planner's text lives in
+  // module state, so a full render restores it (and, through the
+  // focus capture, the caret). Typing itself re-slices only the
+  // list body — see onSearchInput.
+  function renderSearch() {
+    return (
+      '<div class="q-search">' +
+        '<input id="q-search" class="q-search-input" data-testid="queue-search" ' +
+        'type="search" aria-label="Search rows" ' +
+        'placeholder="Search item, site or description" ' +
+        'value="' + esc(state.search) + '" autocomplete="off" spellcheck="false">' +
+      '</div>'
+    );
+  }
+
   // The ERP filter of the tab bar (issue #1003): a select with
   // "All ERPs" first and then one option per source, in the answer's
   // order — rendered only when the newest applied answer's sources
@@ -1096,6 +1141,29 @@
         text: meta.emptyText,
         testid: 'queue-empty',
       });
+    }
+    var query = typeof state.search === 'string' ? state.search.trim() : '';
+    if (query) {
+      // The search is what emptied the list only when a row would
+      // show under the kind, decision and ERP filters alone.
+      var baseVisible = false;
+      for (var q = 0; q < rows.length; q++) {
+        if (
+          (state.filter !== 'open' || isUndecided(rows[q])) &&
+          (state.filter !== 'decided' || hasDecision(rows[q])) &&
+          passesErpFilter(rows[q])
+        ) {
+          baseVisible = true;
+          break;
+        }
+      }
+      if (baseVisible) {
+        return window.Shared.emptyStateHtml({
+          title: 'No matching rows',
+          text: 'No rows match "' + query + '". Clear the search to see every row.',
+          testid: 'queue-empty',
+        });
+      }
     }
     var fromChosenErp = false;
     for (var i = 0; i < rows.length; i++) {
@@ -2109,6 +2177,10 @@
     if (!target) {
       return;
     }
+    if (target.id === 'q-search') {
+      onSearchInput(target);
+      return;
+    }
     // The panels' draft fields: the target is offered to the attached
     // panels in the view's panel order; the first that answers true
     // has taken it.
@@ -2130,6 +2202,93 @@
         alert.parentNode.removeChild(alert);
       }
     }
+  }
+
+  // Typing in the search box re-slices the list from the rows
+  // already loaded — no request goes out — and rebuilds only the
+  // list body, so the input keeps its focus and caret and the
+  // selection and detail pane are untouched, even when the selected
+  // row drops out of the list.
+  function onSearchInput(target) {
+    if (!state.ready) {
+      return;
+    }
+    state.search = typeof target.value === 'string' ? target.value : '';
+    recomputeList();
+    var list = rootEl ? rootEl.querySelector('.q-list-body') : null;
+    if (!list) {
+      render();
+      return;
+    }
+    list.innerHTML = renderListBody();
+    if (visibleRows().length === 0) {
+      list.classList.add('is-empty');
+    } else {
+      list.classList.remove('is-empty');
+    }
+  }
+
+  // Put the focus on a drawn row, walked by attribute so a hostile
+  // item or site code can never break a selector.
+  function focusRow(item, site) {
+    if (!rootEl) {
+      return;
+    }
+    var nodes = rootEl.querySelectorAll('.q-row');
+    for (var i = 0; i < nodes.length; i++) {
+      if (
+        nodes[i].getAttribute('data-item') === item &&
+        nodes[i].getAttribute('data-site') === site
+      ) {
+        nodes[i].focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
+
+  // Up and Down step to the previous or next row of the list as
+  // drawn — the rows the search and filters leave in force — and
+  // open it as a click would, keeping it in sight. Only a focus on
+  // a list row steps: anywhere else, including the search box, the
+  // keys keep their native behaviour. At either end there is no
+  // next row, so the selection stays put.
+  function onRootKeydown(event) {
+    if (!event || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || !state.ready) {
+      return;
+    }
+    var target = event.target;
+    if (!target || typeof target.closest !== 'function' || !rootEl.contains(target)) {
+      return;
+    }
+    var rowEl = target.closest('.q-row');
+    if (!rowEl || !rootEl.contains(rowEl)) {
+      return;
+    }
+    var item = rowEl.getAttribute('data-item');
+    var site = rowEl.getAttribute('data-site');
+    var rows = visibleRows();
+    var index = -1;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].item_code === item && rows[i].site_code === site) {
+        index = i;
+        break;
+      }
+    }
+    if (index === -1) {
+      return;
+    }
+    var nextIndex = event.key === 'ArrowDown' ? index + 1 : index - 1;
+    if (nextIndex < 0 || nextIndex >= rows.length) {
+      return;
+    }
+    var next = rows[nextIndex];
+    if (typeof next.item_code !== 'string' || typeof next.site_code !== 'string') {
+      return;
+    }
+    event.preventDefault();
+    selectRow(next.item_code, next.site_code);
+    focusRow(next.item_code, next.site_code);
+    showRowInList(next.item_code, next.site_code);
   }
 
   // The ERP filter's select (issue #1003): a change re-slices the
@@ -2200,6 +2359,7 @@
     state.erpSourcesList = [];
     state.erpFilter = 'all';
     state.erpSourcesSeq += 1;
+    state.search = '';
     onScreenList = null;
     onScreenRow = null;
     if (rootEl) {
@@ -2214,6 +2374,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
+    rootEl.addEventListener('keydown', onRootKeydown);
     rootEl.addEventListener('change', onRootChange);
     attachPanels();
 

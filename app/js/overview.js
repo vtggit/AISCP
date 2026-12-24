@@ -311,6 +311,32 @@
     return Math.min(100, Math.max(0, pct));
   }
 
+  // The tile note's share, from the rounded pct the progress bar
+  // keeps: a rounded 0 with money already in the ERP reads as less
+  // than 1%, and a rounded 100 with money still outstanding reads as
+  // more than 99% — a true 0% or 100% reads as its pct.
+  function appliedShareText(acceptedMoney, appliedMoney, outstandingMoney, pct) {
+    if (
+      pct === 0 &&
+      isMoney(acceptedMoney) &&
+      acceptedMoney > 0 &&
+      isMoney(appliedMoney) &&
+      appliedMoney > 0
+    ) {
+      return 'Less than 1% of accepted money has reached the ERP';
+    }
+    if (
+      pct === 100 &&
+      isMoney(acceptedMoney) &&
+      acceptedMoney > 0 &&
+      ((isMoney(outstandingMoney) && outstandingMoney > 0) ||
+        (isMoney(appliedMoney) && appliedMoney < acceptedMoney))
+    ) {
+      return 'More than 99% of accepted money has reached the ERP';
+    }
+    return pct + '% of accepted money has reached the ERP';
+  }
+
   function isUndecided(row) {
     return !!row && typeof row === 'object' && row.decision == null;
   }
@@ -759,7 +785,7 @@
             '<span class="ov-progress-fill"></span>' +
           '</span>' +
           '<span class="ov-tile-note">' +
-            pct + '% of accepted money has reached the ERP' +
+            appliedShareText(accepted.money, applied.money, outstanding.money, pct) +
           '</span>' +
         '</div>' +
         '<div class="card ov-tile">' +

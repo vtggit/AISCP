@@ -45,11 +45,11 @@
 //     "Reorder points still as pushed in the ERP: 3 of 4 read back
 //     (75%)"; the remedy block reads "Proposed remedy taken in 3
 //     of 4 accepted decisions (75%)", "Expedite 2 of 2 · Transfer
-//     0 of 1 · Raise order 1 of 1" and "1 accepted before
-//     proposals were kept"; the action block reads "Proposed
+//     0 of 1 · Raise order 1 of 1" and "1 accepted
+//     without a proposal"; the action block reads "Proposed
 //     action taken in 3 of 5 accepted decisions (60%)", "Stop
 //     replenishing 1 of 2 · Reduce 1 of 2 · Dispose 1 of 1" and
-//     "2 accepted before proposals were kept"; in each card the
+//     "2 accepted without a proposal"; in each card the
 //     head, the blurb, the figures row, its blocks and the Open
 //     button stand in that order, the acceptance block before the
 //     pushes block; one read of each of the four paths went out;
@@ -176,10 +176,10 @@ const PUSHES_LINE = 'Reorder points still as pushed in the ERP: 3 of 4 read back
 const PUSHES_NO_SYNC_LINE = 'Reorder points pushed: 2; none read back by a sync yet';
 const REMEDY_LINE = 'Proposed remedy taken in 3 of 4 accepted decisions (75%)';
 const REMEDY_KINDS = 'Expedite 2 of 2 \u00b7 Transfer 0 of 1 \u00b7 Raise order 1 of 1';
-const REMEDY_NOTE = '1 accepted before proposals were kept';
+const REMEDY_NOTE = '1 accepted without a proposal';
 const ACTION_LINE = 'Proposed action taken in 3 of 5 accepted decisions (60%)';
 const ACTION_KINDS = 'Stop replenishing 1 of 2 \u00b7 Reduce 1 of 2 \u00b7 Dispose 1 of 1';
-const ACTION_NOTE = '2 accepted before proposals were kept';
+const ACTION_NOTE = '2 accepted without a proposal';
 
 // The card's parts with every block standing, in the order the
 // criterion names.

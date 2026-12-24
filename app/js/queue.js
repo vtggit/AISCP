@@ -742,15 +742,24 @@
   // The control holding the keyboard focus inside the view, by the
   // name that survives a rebuild: its id, or the data attributes that
   // name it (data-kind, data-filter, data-action, or a row's
-  // data-item and data-site), or the ERP filter's select. Null when
-  // the focus is on the document or on an un-named control.
+  // data-item and data-site), or the ERP filter's select. A control
+  // with an id also keeps its caret, selectionStart and selectionEnd,
+  // when the browser reports them as numbers. Null when the focus is
+  // on the document or on an un-named control.
   function captureFocus() {
     var active = document.activeElement;
     if (!active || !rootEl || !rootEl.contains(active) || !active.hasAttribute) {
       return null;
     }
     if (active.id) {
-      return { id: active.id };
+      var focus = { id: active.id };
+      if (typeof active.selectionStart === 'number') {
+        focus.selectionStart = active.selectionStart;
+      }
+      if (typeof active.selectionEnd === 'number') {
+        focus.selectionEnd = active.selectionEnd;
+      }
+      return focus;
     }
     if (active.hasAttribute('data-kind')) {
       return {
@@ -813,6 +822,104 @@
       node = findNamedControl(focus);
     }
     if (node && !node.disabled) {
+      node.focus({ preventScroll: true });
+      if (
+        (typeof focus.selectionStart === 'number' ||
+          typeof focus.selectionEnd === 'number') &&
+        typeof node.setSelectionRange === 'function'
+      ) {
+        var length =
+          typeof node.value === 'string' ? node.value.length : Infinity;
+        var start =
+          typeof focus.selectionStart === 'number'
+            ? Math.min(Math.max(0, focus.selectionStart), length)
+            : typeof focus.selectionEnd === 'number'
+              ? Math.min(Math.max(0, focus.selectionEnd), length)
+              : 0;
+        var end =
+          typeof focus.selectionEnd === 'number'
+            ? Math.min(Math.max(start, focus.selectionEnd), length)
+            : start;
+        try {
+          node.setSelectionRange(start, end);
+        } catch (selectionError) {
+          // A control that reports a caret but refuses a range keeps
+          // the focus the rebuild just placed.
+        }
+      }
+    }
+  }
+
+  // Focus a control by id, when the rebuilt view holds it and it is
+  // enabled. preventScroll leaves the pane scrolls the rebuild placed.
+  function focusControlById(id) {
+    if (!id || !rootEl) {
+      return;
+    }
+    var node = document.getElementById(id);
+    if (node && rootEl.contains(node) && !node.disabled) {
+      node.focus({ preventScroll: true });
+    }
+  }
+
+  // Scroll just far enough for the form to stand whole in the detail
+  // pane: block 'nearest' leaves the pane where it is when the form
+  // already fits.
+  function scrollFormIntoView(formSelector) {
+    if (!rootEl) {
+      return;
+    }
+    var form = rootEl.querySelector(formSelector);
+    if (form && typeof form.scrollIntoView === 'function') {
+      form.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  // Focus the duration option the snooze form is showing as chosen.
+  function focusChosenSnoozeDuration() {
+    if (!rootEl) {
+      return;
+    }
+    var options = rootEl.querySelectorAll('.q-snooze-options [data-days]');
+    for (var i = 0; i < options.length; i++) {
+      if (options[i].getAttribute('data-days') === String(state.snoozeDays)) {
+        if (!options[i].disabled) {
+          options[i].focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
+  }
+
+  // Put the focus on the decided row, for the next Tab to lead on to
+  // the next row — only when nothing on the page has the focus and
+  // the queue is the screen shown, so a planner who has moved on
+  // keeps their focus.
+  function focusDecidedRow(item, site) {
+    if (!rootEl || !queueActive() || document.activeElement !== document.body) {
+      return;
+    }
+    var nodes = rootEl.querySelectorAll('.q-row');
+    for (var i = 0; i < nodes.length; i++) {
+      if (
+        nodes[i].getAttribute('data-item') === item &&
+        nodes[i].getAttribute('data-site') === site
+      ) {
+        nodes[i].focus({ preventScroll: true });
+        return;
+      }
+    }
+  }
+
+  // Put the focus back on the button that sent a refused decision —
+  // only when nothing on the page has the focus and the queue is the
+  // screen shown, for the same reason as focusDecidedRow.
+  function focusDecisionSender(id) {
+    if (!id || !rootEl || !queueActive() || document.activeElement !== document.body) {
+      return;
+    }
+    var node = document.getElementById(id);
+    if (node && rootEl.contains(node) && !node.disabled) {
       node.focus({ preventScroll: true });
     }
   }
@@ -1505,10 +1612,11 @@
     return meta.actions[0].value;
   }
 
-  // Choose the selected row: the URL's row when it exists (switching the
-  // filter to All when the current filter would hide it), else the
-  // current selection when it is still valid, else the first row of the
-  // current filter (or of every row when the filter is empty).
+  // Choose the selected row: the URL's row when it exists (switching
+  // the decision filter to All and the ERP filter to All ERPs when
+  // either would hide it, and centring the row in the drawn list),
+  // else the current selection when it is still valid, else the first
+  // row of the current filter (or of every row when the filter is empty).
   function resolveSelection() {
     state.actionDraft = defaultActionDraft();
     if (state.pending) {
@@ -1516,15 +1624,27 @@
       state.pending = null;
       if (target) {
         state.selected = { item: target.item_code, site: target.site_code };
-        var visible = visibleRows().some(function (row) {
-          return row === target;
-        });
-        if (state.filter !== 'all' && !visible) {
+        if (
+          state.filter !== 'all' &&
+          !visibleRows().some(function (row) {
+            return row === target;
+          })
+        ) {
           state.filter = 'all';
+          recomputeList();
+        }
+        if (
+          state.erpFilter !== 'all' &&
+          !visibleRows().some(function (row) {
+            return row === target;
+          })
+        ) {
+          state.erpFilter = 'all';
           recomputeList();
         }
         loadPanels(target.item_code, target.site_code);
         render();
+        showRowInList(target.item_code, target.site_code);
         return;
       }
     }
@@ -1535,6 +1655,29 @@
       return;
     }
     selectFirstVisible();
+  }
+
+  // Centre the drawn row in the list pane, walked by attribute so a
+  // hostile item or site code can never break a selector; a row the
+  // drawn list does not hold stands nowhere.
+  function showRowInList(item, site) {
+    if (!rootEl || typeof window.Shared.showRow !== 'function') {
+      return;
+    }
+    var list = rootEl.querySelector('.q-list-body');
+    if (!list) {
+      return;
+    }
+    var nodes = rootEl.querySelectorAll('.q-row');
+    for (var i = 0; i < nodes.length; i++) {
+      if (
+        nodes[i].getAttribute('data-item') === item &&
+        nodes[i].getAttribute('data-site') === site
+      ) {
+        window.Shared.showRow(list, nodes[i]);
+        return;
+      }
+    }
   }
 
   function selectFirstVisible() {
@@ -1726,7 +1869,7 @@
     render();
   }
 
-  function openMode(mode) {
+  function openMode(mode, returnId) {
     state.mode = mode;
     state.postError = null;
     state.reasonError = false;
@@ -1734,6 +1877,15 @@
       state.reasonDraft = '';
     }
     render();
+    if (mode === 'dismiss') {
+      focusControlById('q-reason');
+      scrollFormIntoView('.q-dismiss');
+    } else if (mode === 'snooze') {
+      focusChosenSnoozeDuration();
+      scrollFormIntoView('.q-snooze');
+    } else if (returnId) {
+      focusControlById(returnId);
+    }
   }
 
   function postDecision(decision, extra) {
@@ -1741,6 +1893,14 @@
     if (!row || state.busy) {
       return;
     }
+    var senderId =
+      decision === 'accepted'
+        ? 'q-accept'
+        : decision === 'dismissed'
+          ? 'q-dismiss-confirm'
+          : decision === 'snoozed'
+            ? 'q-snooze-confirm'
+            : null;
     var meta = kindMeta(state.kind);
     var body = {
       item_code: row.item_code,
@@ -1781,6 +1941,7 @@
         ) {
           loadPanels(row.item_code, row.site_code);
         }
+        focusDecidedRow(row.item_code, row.site_code);
       },
       function (error) {
         state.busy = false;
@@ -1790,6 +1951,7 @@
           ? error.message
           : 'The decision could not be saved. Please try again.';
         render();
+        focusDecisionSender(senderId);
       }
     );
   }
@@ -1813,6 +1975,7 @@
     if (!reason) {
       state.reasonError = true;
       render();
+      focusControlById('q-reason');
       return;
     }
     postDecision('dismissed', { reason: reason });
@@ -1912,13 +2075,13 @@
         confirmDismiss();
         break;
       case 'q-dismiss-cancel':
-        openMode('none');
+        openMode('none', 'q-dismiss');
         break;
       case 'q-snooze-confirm':
         confirmSnooze();
         break;
       case 'q-snooze-cancel':
-        openMode('none');
+        openMode('none', 'q-snooze');
         break;
       case 'q-retry':
         startLoad();

@@ -176,7 +176,7 @@
       note.setAttribute('data-testid', 'ov-stockout-proposals-note');
       note.textContent =
         countLabel(answer.without_proposal) +
-        ' accepted before proposals were kept';
+        ' accepted without a proposal';
       block.appendChild(note);
     }
 
@@ -273,7 +273,7 @@
       note.setAttribute('data-testid', 'ov-excess-proposals-note');
       note.textContent =
         countLabel(answer.without_proposal) +
-        ' accepted before proposals were kept';
+        ' accepted without a proposal';
       block.appendChild(note);
     }
 

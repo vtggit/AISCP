@@ -384,12 +384,12 @@ test('issue2175 freeform', async ({ page }) => {
   await expect(kxScroll).toHaveJSProperty('scrollTop', 100);
 
   // A control that is disabled in one redraw gets the focus back in
-  // the next one; the height waits with the focus.
+  // the next one; the box keeps its place meanwhile.
   await kxSolo.evaluate((el) => el.focus({ preventScroll: true }));
   await page.evaluate(() => window.__keeperRedraw(true));
   await expect(kxSolo).toBeDisabled();
   await expect(kxSolo).not.toBeFocused();
-  await expect(kxScroll).toHaveJSProperty('scrollTop', 0);
+  await expect(kxScroll).toHaveJSProperty('scrollTop', 100);
   await page.evaluate(() => window.__keeperRedraw(false));
   await expect(kxSolo).toBeFocused();
   await expect(kxScroll).toHaveJSProperty('scrollTop', 100);

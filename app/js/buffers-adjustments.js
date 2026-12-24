@@ -62,15 +62,18 @@
 // order, reusing the adjustments' list classes: the pair, the
 // window "<start_on> – <end_on>", "×<factor>", "forecast
 // <forecast_daily>/day against <adu_base>/day" (one decimal
-// each) and, when existing_factor is not null, "now
-// ×<existing_factor>". For an admin each line ends with a
-// "Use" button ([data-testid="buffers-adjust-use"]) that types
-// the proposal into the add form's draft — item and site,
-// start and end dates, the factor as String(factor) and the note
-// "Proposed from the forecast: <forecast_daily>/day against
-// <adu_base>/day" — and clears a previous add error, without
-// sending anything; the admin saves with "Add adjustment" as
-// before. The button is disabled while an add or a delete is out.
+// each; a numeric uncorrected_daily adds "(corrected from
+// <uncorrected_daily>)" after the forecast figure) and, when
+// existing_factor is not null, "now ×<existing_factor>". For an
+// admin each line ends with a "Use" button
+// ([data-testid="buffers-adjust-use"]) that types the proposal
+// into the add form's draft — item and site, start and end dates,
+// the factor as String(factor) and the note "Proposed from the
+// forecast: <forecast_daily>/day against <adu_base>/day" (with
+// the same corrected-from figure, when the proposal carries
+// one) — and clears a previous add error, without sending
+// anything; the admin saves with "Add adjustment" as before. The
+// button is disabled while an add or a delete is out.
 // After the proposals block (or where the block would sit
 // without it), and before the add form, a record line
 // ([data-testid="buffers-adjust-record"]) — GET
@@ -325,16 +328,21 @@
       start_on: proposal.start_on,
       end_on: proposal.end_on,
       factor: String(proposal.factor),
-      note:
-        PROPOSALS_LEAD +
-        ': ' +
-        proposal.forecast_daily.toFixed(1) +
-        '/day against ' +
-        proposal.adu_base.toFixed(1) +
-        '/day',
+      note: PROPOSALS_LEAD + ': ' + forecastFigures(proposal),
     };
     state.adjustError = null;
     render();
+  }
+
+  // The proposal's forecast figures, one decimal each: the
+  // forecast daily figure, "(corrected from <uncorrected_daily>)"
+  // when that figure is a number, and the base daily figure.
+  function forecastFigures(proposal) {
+    var figures = proposal.forecast_daily.toFixed(1) + '/day';
+    if (isFiniteNumber(proposal.uncorrected_daily)) {
+      figures += ' (corrected from ' + proposal.uncorrected_daily.toFixed(1) + ')';
+    }
+    return figures + ' against ' + proposal.adu_base.toFixed(1) + '/day';
   }
 
   /* ------------------------------ state reads -------------------------- */
@@ -714,6 +722,15 @@
     return (
       '<li class="bf-adjust-line" data-testid="buffers-adjust-proposal" data-index="' +
       String(index) +
+      '" data-row="' +
+      esc(
+        'proposal ' +
+          (proposal.item_code === null || proposal.item_code === undefined ? '' : String(proposal.item_code)) +
+          ' ' +
+          (proposal.site_code === null || proposal.site_code === undefined ? '' : String(proposal.site_code)) +
+          ' ' +
+          (proposal.start_on === null || proposal.start_on === undefined ? '' : String(proposal.start_on))
+      ) +
       '">' +
       '<span class="bf-pair">' +
       esc(pairText(proposal.item_code, proposal.site_code)) +
@@ -725,13 +742,7 @@
       esc(TIMES + factorText(proposal.factor)) +
       '</span>' +
       '<span class="bf-adjust-note">' +
-      esc(
-        'forecast ' +
-          proposal.forecast_daily.toFixed(1) +
-          '/day against ' +
-          proposal.adu_base.toFixed(1) +
-          '/day'
-      ) +
+      esc('forecast ' + forecastFigures(proposal)) +
       '</span>' +
       existingFactorSpanHtml(proposal.existing_factor) +
       (isAdmin() ? proposalUseButtonHtml(index) : '') +
@@ -819,9 +830,11 @@
       var record = recordLineHtml();
       if (rows.length === 0) {
         inner =
-          '<p class="bf-section-empty" data-testid="buffers-adjustments-empty">' +
+          '<ul class="bf-adjust-list" data-testid="buffers-adjust-stored">' +
+          '<li class="bf-section-empty" data-testid="buffers-adjustments-empty" data-row="no adjustment">' +
           esc(ADJUSTMENTS_EMPTY) +
-          '</p>' +
+          '</li>' +
+          '</ul>' +
           proposals +
           record +
           (isAdmin() ? adjustFormHtml() : '');
@@ -835,7 +848,7 @@
           lines.push(adjustmentLineHtml(row));
         }
         inner =
-          '<ul class="bf-adjust-list">' +
+          '<ul class="bf-adjust-list" data-testid="buffers-adjust-stored">' +
           lines.join('') +
           '</ul>' +
           proposals +
@@ -856,7 +869,9 @@
     var windowText = windowDate(row.start_on) + ' ' + EN_DASH + ' ' + windowDate(row.end_on);
     var note = nonEmptyString(row.note);
     return (
-      '<li class="bf-adjust-line">' +
+      '<li class="bf-adjust-line" data-row="' +
+      esc('adjustment ' + String(row.id)) +
+      '">' +
       '<span class="bf-pair">' +
       esc(scope) +
       '</span>' +

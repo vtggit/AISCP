@@ -225,7 +225,14 @@
     }
     var leadTime = isFiniteNumber(dlt) ? String(Math.round(dlt)) + ' d' : EM_DASH;
     return (
-      '<tr class="bf-row">' +
+      '<tr class="bf-row" data-row="' +
+      esc(
+        'candidate ' +
+          (row.item_code === null || row.item_code === undefined ? '' : String(row.item_code)) +
+          ' ' +
+          (row.site_code === null || row.site_code === undefined ? '' : String(row.site_code))
+      ) +
+      '">' +
       '<td class="bf-cell-item">' +
       '<span class="bf-pair">' +
       esc(pairText(row.item_code, row.site_code)) +

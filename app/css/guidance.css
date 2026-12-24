@@ -488,11 +488,22 @@
   flex-shrink: 0;
 }
 
+/* The button and the panel stand at the edge of the scrolling body,
+   which would cut off a focus ring drawn outside them. */
+.g-glossary-toggle:focus-visible,
+.g-glossary-body:focus-visible {
+  outline-offset: -3px;
+}
+
+/* At most two fifths of the window, so that what stands beneath an
+   open panel stays in view; the panel scrolls in itself. */
 .g-glossary-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  max-height: 40vh;
+  overflow-y: auto;
   padding: var(--space-4);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-card);

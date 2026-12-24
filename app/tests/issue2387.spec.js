@@ -96,6 +96,31 @@ const REQUIRED_TERMS = [
   'Standing grant',
 ];
 
+// Words that the planner screens show beside those.
+const SHOWN_TERMS = [
+  'Average',
+  'Bias',
+  'Bucket',
+  'Damped trend',
+  'DDMRP',
+  'Fill rate',
+  'Irregular demand',
+  'MAE',
+  'P90 lead time',
+  'Safety stock',
+  'Seasonal',
+  'Simple smoothing',
+];
+
+// The element's top line stands inside the frame of the view's
+// scrolling body, so it is seen without scrolling.
+async function expectInSight(page, locator) {
+  const frame = await page.locator('.g-body').boundingBox();
+  const box = await locator.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(frame.y - 1);
+  expect(box.y + Math.min(box.height, 24)).toBeLessThanOrEqual(frame.y + frame.height + 1);
+}
+
 // Every /api/* call the app makes, mocked in one handler, registered
 // before bootAs's own auth routes, so those answer first. ctrl.mode
 // is 'published', 'error' or 'nopub'; ctrl.holdGuidance holds the
@@ -205,7 +230,7 @@ test('issue2387 freeform', async ({ page }) => {
 
   const entries = await glossaryEntries(page);
   const names = entries.map((entry) => entry.name);
-  for (const required of REQUIRED_TERMS) {
+  for (const required of [...REQUIRED_TERMS, ...SHOWN_TERMS]) {
     expect(names, 'required term ' + required).toContain(required);
   }
   expect(names).toEqual(
@@ -216,24 +241,37 @@ test('issue2387 freeform', async ({ page }) => {
     expect(entry.definition.length, 'definition for ' + entry.name).toBeGreaterThan(30);
     expect(entry.definition.endsWith('.'), 'definition for ' + entry.name).toBe(true);
   }
+  // Plain words, not formulas or the names of statistics.
+  for (const entry of entries) {
+    expect(entry.definition, 'plain words for ' + entry.name).not.toMatch(
+      /[\u221a\u00d7\u00f7\u00b2=]|Syntetos|\bADI\b|\bCV\b/,
+    );
+  }
+  for (const pattern of ['smooth (often', 'erratic (often', 'intermittent (now and then', 'lumpy (now and then']) {
+    expect(byTerm['Demand pattern']).toContain(pattern);
+  }
+  expect(byTerm['EOQ']).toContain('cost of placing orders and holding the stock is lowest');
   // The product's own numbers, not generic filler.
   expect(byTerm['ABC class']).toContain('80%');
-  expect(byTerm['ABC class']).toContain('95%');
+  expect(byTerm['ABC class']).toContain('15%');
+  expect(byTerm['ABC class']).toContain('a recommendation has no class');
   expect(byTerm['ADU']).toContain('90');
-  expect(byTerm['Demand pattern']).toContain('1.32');
-  expect(byTerm['Demand pattern']).toContain('0.49');
-  expect(byTerm['EOQ']).toContain('50');
+  expect(byTerm['Demand pattern']).toContain('70%');
+  expect(byTerm['EOQ']).toContain('$50');
   expect(byTerm['EOQ']).toContain('25%');
   expect(byTerm['EOQ']).toContain('365');
-  expect(byTerm['Forecast methods']).toContain('mean');
-  expect(byTerm['Forecast methods']).toContain('Seasonal');
-  expect(byTerm['Forecast methods']).toContain('SBA');
-  expect(byTerm['Forecast methods']).toContain('12');
+  for (const method of ['Average', 'Simple smoothing', 'Damped trend', 'Seasonal', 'Irregular demand']) {
+    expect(byTerm['Forecast methods']).toContain(method);
+    expect(byTerm[method], method).toContain('forecast method');
+  }
+  // The backtest scores 6 buckets, each from the 24 before it.
+  expect(byTerm['Seasonal']).toContain('30 buckets');
   expect(byTerm['Service level']).toContain('95%');
   expect(byTerm['Service level']).toContain('98%');
   expect(byTerm['Reorder point']).toContain('safety stock');
+  expect(byTerm['Reorder point']).toContain('on hand plus on order');
   expect(byTerm['Net flow'].toLowerCase()).toContain('on hand');
-  expect(byTerm['Standing grant']).toContain('order-plan');
+  expect(byTerm['Standing grant']).toContain('on hold');
   expect(byTerm['TOR']).toContain('Top of red');
   expect(byTerm['TOG']).toContain('Top of green');
   expect(byTerm['TOY']).toContain('Top of yellow');
@@ -242,6 +280,16 @@ test('issue2387 freeform', async ({ page }) => {
   await findInput.fill('alpha');
   await expect(items).toHaveCount(1);
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  // The match stands in sight beneath the open panel, which keeps
+  // its own place while the planner types on.
+  await expectInSight(page, items.first());
+  await glossaryBody.evaluate((element) => {
+    element.scrollTop = 160;
+  });
+  await findInput.fill('alpha r');
+  await expect(items).toHaveCount(1);
+  expect(await glossaryBody.evaluate((element) => element.scrollTop)).toBe(160);
+  await findInput.fill('alpha');
   await expect(terms).toHaveCount(entryCount);
   await expect(terms.last()).toBeVisible();
 
@@ -302,6 +350,8 @@ test('issue2387 freeform', async ({ page }) => {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(terms.last()).toBeVisible();
   expect(await glossaryEntries(page)).toEqual(entries);
+  // The line of the failed load stands in sight beneath the panel.
+  await expectInSight(page, page.locator('[data-testid="guidance-error"]'));
 
   // Retrying back to a published answer keeps the panel open.
   ctrl.mode = 'published';
@@ -325,6 +375,12 @@ test('issue2387 freeform', async ({ page }) => {
   ctrl.mode = 'published';
   await refresh.click();
   await expect(items).toHaveCount(2);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+  // --- the next person starts with the panel closed -------------------
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.click('#signout-button');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
   expect(pageErrors).toEqual([]);

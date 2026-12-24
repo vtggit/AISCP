@@ -116,7 +116,10 @@
 // text neither filters nor marks its terms, and its open or closed
 // state lives in module state, so a find keystroke or a Refresh
 // re-render leaves the terms and the panel's state as they were.
-// Only the toggle changes the state.
+// Only the toggle changes the state, and a sign-out closes it. An
+// open panel takes at most two fifths of the window and scrolls in
+// itself, so the matches of a search and the line of a failed load
+// stay in view beneath it; it keeps its place across a redraw.
 //
 // With publication null the screen reads "No guidance has been
 // published to AIERP yet." and shows no source line, no find input
@@ -176,67 +179,127 @@
     {
       term: 'ABC class',
       definition:
-        'An item-site\u2019s rank by annual value (365 \u00d7 daily demand \u00d7 unit cost), cut at cumulative shares of 80% and 95%: A before 80%, B before 95%, and C after 95%, with no positive annual value leaving it unclassified.'
+        'A, B or C by annual value, which is a year of demand times the unit cost. The item-sites that make up the first 80% of the total value are A, the next 15% are B and the rest are C; one without demand, a cost or a recommendation has no class.'
     },
     {
       term: 'ADU',
       definition:
-        'Average daily usage: an item-site\u2019s demand over the DDMRP window, by default the last 90 days, divided by the number of days in that window. Buffer zones are sized from ADU, scaled by any stored adjustment factor.'
+        'Average daily usage: the demand of the last 90 days divided by 90, unless a setting gives another number of days. The levels of a buffer are worked out from it.'
+    },
+    {
+      term: 'Average',
+      definition:
+        'A forecast method: the average of the last 12 buckets, the same for every bucket ahead.'
+    },
+    {
+      term: 'Bias',
+      definition:
+        'How far the forecasts were off in total, as a share of the actual demand. Above zero they were too high, below zero too low.'
+    },
+    {
+      term: 'Bucket',
+      definition:
+        'A period of 30 days. The demand history and the forecasts are counted in buckets.'
+    },
+    {
+      term: 'Damped trend',
+      definition:
+        'A forecast method: it follows the recent rise or fall in demand, which levels off in the buckets further ahead.'
+    },
+    {
+      term: 'DDMRP',
+      definition:
+        'Demand-driven material requirements planning: planning with stock buffers. A buffered item-site is ordered when its net flow falls to the top of yellow, not from a forecast.'
     },
     {
       term: 'Demand pattern',
       definition:
-        'How an item-site\u2019s demand behaves in 30-day buckets, classified with the Syntetos-Boylan thresholds ADI 1.32 and CV\u00b2 0.49 into smooth, erratic, intermittent, lumpy or no demand.'
+        'How demand comes: smooth (often, in steady amounts), erratic (often, in uneven amounts), intermittent (now and then, in steady amounts) or lumpy (now and then, in uneven amounts). Often means in more than three of four buckets, and uneven means that the amounts spread by 70% of their average or more.'
     },
     {
       term: 'DLT',
       definition:
-        'Decoupled lead time: the lead time in days behind a DDMRP buffer \u2014 the item\u2019s pooled observed lead time when there is one, otherwise its master lead time.'
+        'Decoupled lead time: the days a buffer is sized to cover. It is the average lead time of the item\u2019s receipts in the last two years or, when there are none, the lead time set in the ERP.'
     },
     {
       term: 'EOQ',
       definition:
-        'Economic order quantity: \u221a(2 \u00d7 365 \u00d7 daily demand \u00d7 order cost \u00f7 (holding rate \u00d7 unit cost)), using the defaults of $50 per order and a 25% holding rate, then clamped to cover between 7 and 365 days of demand and to 30 days of demand when there is no positive unit cost.'
+        'Economic order quantity: the order size at which the yearly cost of placing orders and holding the stock is lowest. It counts $50 for an order and 25% of the unit cost for a year of holding, unless set otherwise, and stays between 7 and 365 days of demand.'
+    },
+    {
+      term: 'Fill rate',
+      definition:
+        'The share of demand that is served straight from stock. A setting can make the service levels mean this share.'
     },
     {
       term: 'Forecast methods',
       definition:
-        'The five ways AISCP turns 30-day history buckets into a 12-bucket forecast: Average (mean, the last 12 buckets), Simple smoothing (SES), Damped trend, Seasonal (12-bucket seasons, needing 24 or more buckets) and Irregular demand (SBA, for intermittent and lumpy patterns). With 12 or more buckets the best-scoring method wins a backtest over the last 6 buckets; with fewer, Average is used.'
+        'Average, Simple smoothing, Damped trend, Seasonal and Irregular demand, each explained here under its own name. Of those that suit its demand pattern, an item-site gets the one with the smallest error over its last 6 buckets; with fewer than 12 buckets of history it gets Average.'
+    },
+    {
+      term: 'Irregular demand',
+      definition:
+        'A forecast method for intermittent and lumpy demand: the usual amount spread over the usual time between two demands.'
+    },
+    {
+      term: 'MAE',
+      definition:
+        'Mean absolute error: by how many units, on average, the forecast missed a bucket\u2019s demand over the last 6 buckets. The baseline beside it is the error that Average would have had.'
     },
     {
       term: 'Net flow',
       definition:
-        'A buffered item-site\u2019s position: stock on hand plus open supply minus qualified demand. At or below the top of yellow it signals an order for the top of green minus net flow.'
+        'Stock on hand plus open supply minus qualified demand, which is the sales orders due by now and the unusually large ones within the lead time. At or below the top of yellow, the buffer asks for an order up to the top of green.'
+    },
+    {
+      term: 'P90 lead time',
+      definition:
+        'The days within which nine out of ten of a supplier\u2019s receipts arrived.'
     },
     {
       term: 'Reorder point',
       definition:
-        'The stock level that triggers a replenishment order: daily demand \u00d7 lead time in days, plus safety stock set by the service level.'
+        'The stock level, on hand plus on order, below which a new order is due: the demand expected during the lead time plus safety stock. The screens also call it ROP or RPO.'
+    },
+    {
+      term: 'Safety stock',
+      definition:
+        'The stock held on top of the expected demand, for when demand is higher or a supplier later than usual. The service level sets how much.'
+    },
+    {
+      term: 'Seasonal',
+      definition:
+        'A forecast method: it repeats the shape of the past years, each of 12 buckets. An item-site needs 30 buckets of history before it can get this method.'
     },
     {
       term: 'Service level',
       definition:
-        'The target protection behind a reorder point\u2019s safety stock, by default 95% \u2014 the chance of not running out during a cycle. With per-class levels turned on it is 98% for class A, 95% for class B and 90% for class C.'
+        'The chance that the stock lasts until a new order arrives, which safety stock is set to reach. The defaults are 95% or, with a level per class switched on, 98% for class A, 95% for B and 90% for C.'
+    },
+    {
+      term: 'Simple smoothing',
+      definition:
+        'A forecast method: an average in which the recent buckets count more than the older ones.'
     },
     {
       term: 'Standing grant',
       definition:
-        'A saved permission letting AISCP release due order-plan or transfer lines to the ERP without a person confirming each run, within per-document and per-day value limits and a set limit on how old the feed data may be.'
+        'An admin\u2019s permission to send the due orders of the order plan, or the due transfers, to the ERP without a person confirming each run. It sets a highest value per order and per day and a highest age of the data, and what it sends lands on hold in the ERP.'
     },
     {
       term: 'TOG',
       definition:
-        'Top of green: the whole-unit ceiling of the red, yellow and green zones, the highest buffer level \u2014 an order signal suggests ordering up to this level.'
+        'Top of green: the highest level of a buffer, in whole units. An order fills the net flow up to this level.'
     },
     {
       term: 'TOR',
       definition:
-        'Top of red: the whole-unit ceiling of the red (safety-stock) zone, the lowest buffer threshold.'
+        'Top of red: the lowest level of a buffer, in whole units. Below it the stock may run out before the next order arrives.'
     },
     {
       term: 'TOY',
       definition:
-        'Top of yellow: the whole-unit ceiling of the red and yellow zones, the order point for a buffer \u2014 at or below it, an order is signalled.'
+        'Top of yellow: the middle level of a buffer, in whole units. When the net flow is at or below it, the buffer asks for an order.'
     }
   ];
 
@@ -730,7 +793,9 @@
       esc(GLOSSARY_TOGGLE) +
       '</button>' +
       '<div class="g-glossary-body" id="guidance-glossary-body" ' +
-      'data-testid="guidance-glossary-body"' +
+      'data-testid="guidance-glossary-body" tabindex="0" role="region" aria-label="' +
+      esc(GLOSSARY_TOGGLE) +
+      '"' +
       (glossaryOpen ? '' : ' hidden') +
       '>' +
       body +
@@ -1142,6 +1207,7 @@
     state.loading = false;
     state.error = null;
     state.find = ''; // sign-out clears the find text
+    glossaryOpen = false; // and closes the terms
     render();
   }
 
@@ -1162,7 +1228,7 @@
     }
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('input', onRootInput);
-    redraw = window.Shared.placeKeeper(rootEl, '.g-body');
+    redraw = window.Shared.placeKeeper(rootEl, '.g-body', ['.g-glossary-body']);
     attachPanels();
     render();
 

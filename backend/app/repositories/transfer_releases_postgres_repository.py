@@ -21,7 +21,7 @@ keeping the lock's connection open and passing it back to
 
 import json
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 
 import psycopg2
 import psycopg2.errors
@@ -374,3 +374,47 @@ class TransferReleasePostgresRepository:
                 (limit,),
             )
             return [_row_to_dict(r) for r in cur.fetchall()]
+
+    def orders_by_origin(self, as_of) -> dict[str, str]:
+        """The origin tags of ``as_of`` that a transfer in the ERP holds.
+
+        The tags that start with ``AIERP transfer <as_of> `` — the
+        plain tag and each counted one.  The newest row of each tag
+        speaks for it: a tag is held, mapping to its transfer's
+        reference number, when that newest row has outcome
+        ``created`` or ``exists``, carries a reference number and
+        its ``erp_status`` is not ``Missing`` — a released,
+        completed or canceled transfer still holds its tag, because
+        the ERP still has it under it.  A newest row without a
+        reference number (``pending``, ``aborted`` or ``error``) or
+        stored ``Missing`` leaves the tag free.
+        """
+        if isinstance(as_of, datetime):
+            day = as_of.date().isoformat()
+        elif isinstance(as_of, date):
+            day = as_of.isoformat()
+        else:
+            day = str(as_of)
+        prefix = f"AIERP transfer {day} "
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT origin, reference_nbr, outcome, erp_status "
+                "FROM transfer_releases WHERE starts_with(origin, %s) "
+                "ORDER BY created_at DESC, id DESC",
+                (prefix,),
+            )
+            rows = cur.fetchall()
+        taken: dict[str, str] = {}
+        seen: set[str] = set()
+        for row in rows:
+            origin = row["origin"]
+            if origin in seen:
+                continue
+            seen.add(origin)
+            if (
+                row["outcome"] in ("created", "exists")
+                and row["reference_nbr"]
+                and row["erp_status"] != MISSING_ERP_STATUS
+            ):
+                taken[origin] = row["reference_nbr"]
+        return taken

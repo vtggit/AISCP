@@ -124,6 +124,8 @@ ITEM_Z = "ITEM-881-Z"
 SITE_FROM = "154"
 SITE_TO = "159"
 ORIGIN = f"AIERP transfer {AS_OF.isoformat()} site {SITE_FROM} to {SITE_TO}"
+ORIGIN_2 = f"AIERP transfer {AS_OF.isoformat()} (2) site {SITE_FROM} to {SITE_TO}"
+ORIGIN_3 = f"AIERP transfer {AS_OF.isoformat()} (3) site {SITE_FROM} to {SITE_TO}"
 NO_LONGER_SUGGESTED_REASON = "no longer suggested"
 ADMIN_DETAIL = "Role 'admin' is required to perform this action."
 WRITES_OFF_DETAIL = "Acumatica writes are disabled"
@@ -132,6 +134,10 @@ LOCK_DETAIL = "Another transfer release is already in progress"
 EXISTING_REFERENCE = "TR-881-EXIST"
 STALE_ERROR = (
     f"the existing transfer order for origin {ORIGIN} "
+    "no longer matches the planned lines; re-confirm is required"
+)
+STALE_ERROR_2 = (
+    f"the existing transfer order for origin {ORIGIN_2} "
     "no longer matches the planned lines; re-confirm is required"
 )
 
@@ -156,9 +162,11 @@ def _lines(a_quantity: int, b_quantity: int = QTY_B) -> list[dict]:
     ]
 
 
-def _group(outcome, reference_nbr, from_code, to_code, error, lines) -> dict:
+def _group(
+    outcome, reference_nbr, from_code, to_code, error, lines, origin=ORIGIN
+) -> dict:
     return {
-        "origin": ORIGIN,
+        "origin": origin,
         "from_site": SITE_FROM,
         "to_site": SITE_TO,
         "lines": lines,
@@ -193,6 +201,20 @@ EXPECTED_PREVIEW_UNCONFIGURED = _body(
     [_group(None, None, None, None, None, _lines(QTY_A))],
     [],
 )
+EXPECTED_PREVIEW_3 = _body(
+    [
+        _group(
+            "would_create",
+            None,
+            "WHOLESALE",
+            "DISTRIBUTION",
+            None,
+            _lines(QTY_A),
+            origin=ORIGIN_3,
+        )
+    ],
+    [],
+)
 EXPECTED_CONFIRM_CREATED = _body(
     [_group("created", "TR-881-001", "WHOLESALE", "DISTRIBUTION", None, _lines(QTY_A))],
     [],
@@ -206,12 +228,23 @@ EXPECTED_CONFIRM_EXISTS = _body(
             "DISTRIBUTION",
             None,
             _lines(QTY_A),
+            origin=ORIGIN_2,
         )
     ],
     [],
 )
 EXPECTED_CONFIRM_STALE = _body(
-    [_group("exists", None, "WHOLESALE", "DISTRIBUTION", STALE_ERROR, _lines(125))],
+    [
+        _group(
+            "exists",
+            None,
+            "WHOLESALE",
+            "DISTRIBUTION",
+            STALE_ERROR_2,
+            _lines(125),
+            origin=ORIGIN_2,
+        )
+    ],
     [],
 )
 
@@ -639,10 +672,16 @@ def test_issue881_freeform(monkeypatch, client) -> None:
     rows = _transfer_release_rows()
     assert len(rows) == 2
     exists_row = rows[1]
+    assert exists_row["origin"] == ORIGIN_2
     assert exists_row["outcome"] == "exists"
     assert exists_row["reference_nbr"] == EXISTING_REFERENCE
     assert exists_row["error"] is None
     assert exists_row["lines"] == _lines(QTY_A)
+    # The second confirm's row as an attempt whose answer was lost:
+    # aborted, without a number, so its tag is free again.
+    transfer_releases_repo.TransferReleasePostgresRepository().update_outcome(
+        exists_row["id"], outcome="aborted", reference_nbr=None
+    )
 
     # --- Stale lines: the current plan no longer matches the stored
     # snapshot of the origin — still 200 (never a 409 for changed or
@@ -657,13 +696,14 @@ def test_issue881_freeform(monkeypatch, client) -> None:
     stale_group = stale_confirm.json()["groups"][0]
     assert stale_group["reference_nbr"] is None
     assert stale_group["reference_nbr"] != EXISTING_REFERENCE
-    assert stale_group["error"] == STALE_ERROR
+    assert stale_group["error"] == STALE_ERROR_2
     rows = _transfer_release_rows()
     assert len(rows) == 3
     stale_row = rows[2]
+    assert stale_row["origin"] == ORIGIN_2
     assert stale_row["outcome"] == "exists"
     assert stale_row["reference_nbr"] is None
-    assert stale_row["error"] == STALE_ERROR
+    assert stale_row["error"] == STALE_ERROR_2
     assert stale_row["lines"] == _lines(125)
 
     # --- A second concurrent confirm waits on the transaction-level
@@ -767,7 +807,7 @@ def test_issue881_freeform(monkeypatch, client) -> None:
         URL, json={"transfers": [_entry(ITEM_A), _entry(ITEM_B)]}
     )
     assert viewer_preview.status_code == 200, viewer_preview.text
-    assert viewer_preview.json() == EXPECTED_PREVIEW
+    assert viewer_preview.json() == EXPECTED_PREVIEW_3
     viewer_confirm = viewer.post(
         URL, json={"transfers": [_entry(ITEM_A), _entry(ITEM_B)], "confirm": True}
     )

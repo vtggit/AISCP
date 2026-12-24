@@ -1198,12 +1198,15 @@ def confirm_transfer_release(
     suggestions and origin tag use) and the plan is
     ``transfer_release_plan(entries, as_of=...)``; with
     ``suggestions`` — the read of the shape
-    ``build_transfer_suggestions`` answers — no as-of is resolved and
+    ``read_transfer_suggestions`` answers — no as-of is resolved and
     the plan is ``transfer_release_plan(entries,
     suggestions=...)``.  A plan with no groups is answered as it is,
     with no configuration check and no call of any kind.  Otherwise,
     before any row: incomplete Acumatica configuration 503,
-    switched-off writes 409.  Then one ``pending``
+    switched-off writes 409, and the taken tags of the plan's day
+    read again — a planned tag held by then refuses 409 naming
+    the holding transfers, no row written and nothing sent.
+    Then one ``pending``
     ``transfer_releases`` row per group — ``actor`` its ``actor``,
     ``actor_name`` its ``actor_name`` — and the client's transfer
     create once with every group, each row updated to the group's
@@ -1251,6 +1254,22 @@ def confirm_transfer_release(
             raise HTTPException(
                 status_code=409, detail="Acumatica writes are disabled"
             ) from None
+        taken = _transfer_release_repo.orders_by_origin(plan["as_of"])
+        interlopers: list[str] = []
+        for group in plan["groups"]:
+            reference_nbr = taken.get(group["origin"])
+            if reference_nbr is not None and reference_nbr not in interlopers:
+                interlopers.append(reference_nbr)
+        if interlopers:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Nothing was released: another release came first "
+                    "and created "
+                    + ", ".join(interlopers)
+                    + ". Preview the plan again."
+                ),
+            )
         release_ids = [
             _transfer_release_repo.insert_pending(
                 origin=group["origin"],
@@ -1375,7 +1394,9 @@ def release_transfer_suggestions(
     lock — a second confirm waits, 409 when it cannot take it — then
     resolves the as-of snapshot, builds the plan and, before any
     row: incomplete Acumatica configuration 503, switched-off writes
-    409.  Otherwise one ``pending`` ``transfer_releases`` row per
+    409, and a planned tag held by the time it is read again 409
+    naming the holding transfers, no row written and nothing sent.
+    Otherwise one ``pending`` ``transfer_releases`` row per
     group is written (the caller's username and display name as the
     actor), and the client's transfer create is called once with
     every group — the orders are created ON HOLD, moving the stock

@@ -563,9 +563,9 @@
       '<table class="rl-grants-table" data-testid="releases-grants-table">' +
       '<thead><tr>' +
       '<th scope="col">Process</th>' +
-      '<th scope="col">Per order</th>' +
-      '<th scope="col">Per day</th>' +
-      '<th scope="col">Data age</th>' +
+      '<th scope="col" class="rl-grant-money">Per order</th>' +
+      '<th scope="col" class="rl-grant-money">Per day</th>' +
+      '<th scope="col" class="rl-grant-data-age">Data age</th>' +
       '<th scope="col">Created</th>' +
       '<th scope="col">State</th>' +
       revokeHead +
@@ -602,7 +602,7 @@
       '<td class="rl-grant-process">' + esc(processLabel(grant.process)) + '</td>' +
       '<td class="rl-grant-money">' + esc(dollarsAndCents(grant.max_document_value)) + '</td>' +
       '<td class="rl-grant-money">' + esc(dollarsAndCents(grant.max_daily_value)) + '</td>' +
-      '<td class="rl-grant-money">' + esc(dataAgeText(grant.max_data_age_hours)) + '</td>' +
+      '<td class="rl-grant-data-age">' + esc(dataAgeText(grant.max_data_age_hours)) + '</td>' +
       '<td class="rl-grant-created">' + grantCreatedHtml(grant.created_at, grant.created_by) + '</td>' +
       '<td class="rl-grant-state">' + esc(stateText) + '</td>' +
       grantRevokeCellHtml(grant, inForce) +
@@ -733,8 +733,8 @@
       '<th scope="col">Started</th>' +
       '<th scope="col">Process</th>' +
       '<th scope="col">Outcome</th>' +
-      '<th scope="col">Sent</th>' +
-      '<th scope="col">Held back</th>' +
+      '<th scope="col" class="rl-grant-sent">Sent</th>' +
+      '<th scope="col" class="rl-grant-money">Held back</th>' +
       '<th scope="col">Reason</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +
@@ -749,7 +749,7 @@
       '<td class="rl-grant-started">' + esc(utcStamp(run.started_at)) + '</td>' +
       '<td class="rl-grant-process">' + esc(processLabel(run.process)) + '</td>' +
       '<td>' + outcomeBadgeHtml(run) + '</td>' +
-      '<td class="rl-grant-money">' + esc(sentText(run)) + '</td>' +
+      '<td class="rl-grant-sent">' + esc(sentText(run)) + '</td>' +
       '<td class="rl-grant-money">' + esc(heldBackText(run.left_out)) + '</td>' +
       '<td class="rl-grant-reason">' + esc(runReasonText(run)) + '</td>' +
       '</tr>'

@@ -44,6 +44,36 @@ input {
   outline-color: var(--color-accent-pale);
 }
 
+/* The skip link stands above the shell, out of the viewport until
+   it holds the focus, when it slides into the top-left corner.
+   Fixed, so the shell's scrolling at narrow widths cannot carry
+   it away; still in the tab order while hidden. */
+.skip-link {
+  position: fixed;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-accent);
+  color: var(--color-surface);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-control);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(-100% - var(--space-4)));
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
 /* ------------------------------------------------------------------ */
 /* Sign-in screen                                                      */
 /* ------------------------------------------------------------------ */

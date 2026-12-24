@@ -81,11 +81,12 @@ def find_unanswered_orders() -> int:
     Orders a stored row already names are left aside.  Every other
     order is stored on the attempt under its tag that sent its very
     lines — ``release_unchanged`` against the order's status and
-    lines — else on the oldest attempt under its tag without an
-    order yet, because the lines may have changed in the ERP; each
-    order goes to exactly one attempt and each attempt takes at
-    most one order.  The attempts without an order are marked as
-    looked up.  The answer is how many orders were stored.
+    lines — and only then is each order left stored on the oldest
+    attempt under its tag without an order yet, because the lines
+    may have changed in the ERP; each order goes to exactly one
+    attempt and each attempt takes at most one order.  The attempts
+    without an order are marked as looked up.  The answer is how
+    many orders were stored.
     """
     from app.feed.acumatica_client import AcumaticaClient
     from app.repositories.plan_releases_postgres_repository import (
@@ -106,32 +107,40 @@ def find_unanswered_orders() -> int:
     assigned_ids: set[int] = set()
     used_nbrs: set[str] = set()
     for origin in origins:
-        for order in found_by_origin.get(origin, []):
-            order_nbr = order.get("order_nbr")
-            if not order_nbr or order_nbr in stored or order_nbr in used_nbrs:
-                continue
-            candidates = [
-                attempt
-                for attempt in attempts
-                if attempt.get("origin") == origin and attempt["id"] not in assigned_ids
-            ]
-            if not candidates:
-                continue
-            chosen = next(
-                (
-                    attempt
-                    for attempt in candidates
-                    if release_unchanged(
-                        attempt.get("lines"),
-                        order.get("status"),
-                        order.get("lines"),
-                    )
-                ),
-                candidates[0],
-            )
-            assignments.append((chosen["id"], order))
-            assigned_ids.add(chosen["id"])
-            used_nbrs.add(order_nbr)
+        orders = [
+            order
+            for order in found_by_origin.get(origin, [])
+            if order.get("order_nbr") and order.get("order_nbr") not in stored
+        ]
+        # First every order whose very lines an attempt sent takes that
+        # attempt; only then does each order left take the oldest one left.
+        for very_lines in (True, False):
+            for order in orders:
+                order_nbr = order["order_nbr"]
+                if order_nbr in used_nbrs:
+                    continue
+                chosen = next(
+                    (
+                        attempt
+                        for attempt in attempts
+                        if attempt.get("origin") == origin
+                        and attempt["id"] not in assigned_ids
+                        and (
+                            not very_lines
+                            or release_unchanged(
+                                attempt.get("lines"),
+                                order.get("status"),
+                                order.get("lines"),
+                            )
+                        )
+                    ),
+                    None,
+                )
+                if chosen is None:
+                    continue
+                assignments.append((chosen["id"], order))
+                assigned_ids.add(chosen["id"])
+                used_nbrs.add(order_nbr)
     looked_up_ids = [
         attempt["id"] for attempt in attempts if attempt["id"] not in assigned_ids
     ]

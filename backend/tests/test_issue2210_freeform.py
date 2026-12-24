@@ -529,7 +529,7 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
         for i in range(60)
     ]
     result = acumatica.find_purchase_orders(long_tags)
-    assert result == {tag: [] for tag in long_tags}
+    assert not any(result.values())
     assert len(po_requests()) > 1
     for request in po_requests():
         assert len(request.url.query) <= 2048
@@ -542,7 +542,7 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
     assert description_terms(po_requests()) == {tag: 1 for tag in long_tags}
     # One oversized tag is sent alone; over 2,048 it fails as a read.
     requests_log.clear()
-    assert acumatica.find_purchase_orders(["H" * 1900]) == {"H" * 1900: []}
+    assert not any(acumatica.find_purchase_orders(["H" * 1900]).values())
     assert len(po_requests()) == 1
     with pytest.raises(AcumaticaError):
         acumatica.find_purchase_orders(["H" * 2100])
@@ -594,11 +594,8 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
     assert [row["outcome"] for row in before] == ["aborted", "aborted"]
     assert all(row["order_nbr"] is None for row in before)
     assert all("401" in (row["error"] or "") for row in before)
-    response = client.get(RELEASES_URL)
-    assert response.status_code == 200, response.text
-    assert [order["order_nbr"] for order in response.json()["orders"]] == [
-        orders[0]["order_nbr"]
-    ]
+    # The look-up alone first, so the row holds what the look-up stores.
+    assert find_unanswered_orders() == 1
     after = db_rows()
     first_before, second_before = before
     first_after, second_after = after
@@ -620,6 +617,11 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
     }
     assert first_after["updated_at"] == first_before["updated_at"]
     assert second_after == second_before
+    response = client.get(RELEASES_URL)
+    assert response.status_code == 200, response.text
+    assert [order["order_nbr"] for order in response.json()["orders"]] == [
+        orders[0]["order_nbr"]
+    ]
 
     # --- The ERP is away. ---------------------------------------------
     reset_server()
@@ -802,6 +804,13 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
     seed_attempt(tag_t, "I-2210-T2", 20)
     make_order(tag_t, [erp_line("I-2210-T2", "WHOLESALE", 20)], order_nbr="PO2210-T01")
     make_order(tag_t, [erp_line("I-2210-T1", "WHOLESALE", 10)], order_nbr="PO2210-T02")
+    # The first order has other lines, the second the first attempt's very
+    # lines: the very lines are matched first, then the oldest attempt left.
+    tag_v = "AIERP order plan 2026-12-01 site 154 vendor 4859"
+    seed_attempt(tag_v, "I-2210-V1", 10)
+    seed_attempt(tag_v, "I-2210-V2", 20)
+    make_order(tag_v, [erp_line("I-2210-V2", "WHOLESALE", 99)], order_nbr="PO2210-V01")
+    make_order(tag_v, [erp_line("I-2210-V1", "WHOLESALE", 10)], order_nbr="PO2210-V02")
     # A further attempt beside an order that is stored already.
     tag_st = "AIERP order plan 2026-12-01 site 154 vendor 4854"
     seed_stored(tag_st, "PO2210-ST01", "I-2210-ST1", 10)
@@ -854,6 +863,8 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
         "PO2210-C01",
         "PO2210-T02",
         "PO2210-T01",
+        "PO2210-V02",
+        "PO2210-V01",
         None,
         "PO2210-D02",
         "PO2210-P01",
@@ -869,12 +880,14 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
     requests_log.clear()
     result = refresh_plan_release_readbacks()
     faults["sloppy_description"] = False
-    assert result["checked"] == 9
+    assert result["checked"] == 11
     assert all(len(request.url.query) <= 2048 for request in po_requests())
     asked = description_terms(po_requests())
     assert asked == {attempt["origin"]: 1 for attempt in attempts}
     after = db_rows()
     assert len(after) == len(before)
+    # The orders whose lines were changed in the ERP, with their quantity.
+    changed_qty = {"PO2210-C01": 99, "PO2210-V01": 99}
     for before_row, after_row, attempt, expected_nbr in zip(
         [row for row in before if row["order_nbr"] is None],
         [
@@ -903,7 +916,7 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
                 parsed_line(
                     attempt["item"],
                     "WHOLESALE",
-                    attempt["qty"] if expected_nbr != "PO2210-C01" else 99,
+                    changed_qty.get(expected_nbr, attempt["qty"]),
                 )
             ]
     # Stored rows are untouched.
@@ -915,6 +928,7 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
             )
 
     # --- A batch of more than ten minutes. -----------------------------
+    reset_server()
     clear_releases()
     pending_id = repo.insert_pending(
         month=MONTH,
@@ -937,7 +951,7 @@ def test_issue2210_freeform(monkeypatch, client, admin_token) -> None:
             "UPDATE plan_releases SET updated_at = now() - INTERVAL '11 minutes' WHERE id = %s",
             (pending_id,),
         )
-    assert repo.mark_looked_up([pending_id]) == 1
+    assert find_unanswered_orders() == 0
     assert db_rows()[0]["erp_checked_at"] is not None
     assert repo.update_outcome(pending_id, outcome="created", order_nbr="PO2210-OLD")
     row = db_rows()[0]

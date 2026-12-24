@@ -2,7 +2,8 @@
 
 ``refresh_plan_release_readbacks()`` answers what the released
 purchase orders carry in Acumatica now: it is not a route, a
-maintenance entry point.  It reads every ``plan_releases`` row whose
+maintenance entry point.  It reads every Acumatica ``plan_releases``
+row (``source_system`` ``'acumatica'``) whose
 outcome is ``created`` or ``exists``, whose ``order_nbr`` is
 non-null, and whose ``erp_status`` is null or neither ``Completed``,
 ``Closed`` nor ``Canceled``, and calls
@@ -33,7 +34,7 @@ knows which of its read rows came back the way they went out.
 
 ``find_unanswered_orders()`` recovers orders whose release answer
 was lost: it asks ``AcumaticaClient.find_purchase_orders`` for the
-tags of every unanswered attempt — no ``order_nbr``, outcome
+tags of every unanswered Acumatica attempt — no ``order_nbr``, outcome
 ``pending``, ``error`` or ``aborted``, and not yet looked up — and
 stores each order it finds on an attempt, answering how many orders
 it found.  An order a stored row already names is left aside; any

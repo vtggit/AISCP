@@ -158,8 +158,13 @@ _ZERO_COUNTS = {
 
 
 def _load_release_rows() -> list[dict]:
-    """Every stored plan_releases row, newest first (the audit order)."""
-    return PlanReleasePostgresRepository().list_newest()
+    """Acumatica's stored plan_releases rows, newest first.
+
+    The filter runs in SQL, before ``latest_released_rows`` collapses
+    rows by order number: an Odoo row of the same number never reaches
+    the collapse, so Acumatica is never asked about an Odoo order.
+    """
+    return PlanReleasePostgresRepository().list_newest(source_system="acumatica")
 
 
 def _supplier_names_by_vendor(suppliers: list) -> dict:

@@ -26,8 +26,8 @@
 //     /api/stockout/proposals request, that request with no query
 //     string, and the block's lines — "Proposed remedy taken in 3 of
 //     5 accepted decisions (60%)", "Expedite 1 of 2 · Transfer 1 of
-//     2 · Raise order 1 of 1" and "2 accepted before proposals were
-//     kept" — exactly one block on the page, inside the Stockout
+//     2 · Raise order 1 of 1" and "2 accepted without a
+//     proposal" — exactly one block on the page, inside the Stockout
 //     risk card, its previous element sibling the card's
 //     .ov-card-figures and its next the card's .ov-open button; the
 //     Reorder points and Excess cards hold none, and the card still
@@ -40,12 +40,12 @@
 //     calls window.Overview.invalidate(), then switches to #/queue
 //     and back) raises the count by exactly 1; the lines read
 //     "Proposed remedy taken in 4 of 6 accepted decisions (67%)",
-//     "Expedite 3 of 4 · Raise order 1 of 2" and "1 accepted before
-//     proposals were kept" — the kinds line does not contain
+//     "Expedite 3 of 4 · Raise order 1 of 2" and "1 accepted
+//     without a proposal" — the kinds line does not contain
 //     "Transfer".
 //   * Nothing measured yet: with the ZERO answer the line reads
 //     "No proposed remedies measured yet.", there is no kinds line
-//     and the note reads "2 accepted before proposals were kept";
+//     and the note reads "2 accepted without a proposal";
 //     with the NONE answer the line reads the same, and there is no
 //     kinds line and no note.
 //   * A failed read: with the status 500, and again with the status
@@ -601,7 +601,7 @@ test('issue1323 freeform', async ({ page }) => {
   await expect(blockKinds).toHaveText(
     'Expedite 1 of 2 \u00b7 Transfer 1 of 2 \u00b7 Raise order 1 of 1',
   );
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
 
   // Exactly one block on the page, inside the Stockout risk card,
   // its previous element sibling the card's .ov-card-figures and its
@@ -669,7 +669,7 @@ test('issue1323 freeform', async ({ page }) => {
   );
   await expect(blockKinds).toHaveText('Expedite 3 of 4 \u00b7 Raise order 1 of 2');
   expect(await blockKinds.textContent()).not.toContain('Transfer');
-  await expect(blockNote).toHaveText('1 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('1 accepted without a proposal');
   await assertSettled();
 
   // --- Case 4: nothing measured yet — the ZERO answer -----------------
@@ -679,7 +679,7 @@ test('issue1323 freeform', async ({ page }) => {
   await expect.poll(() => ctrl.proposalsGets).toBe(getsBeforeZero + 1);
   await expect(blockLine).toHaveText('No proposed remedies measured yet.');
   await expect(blockKinds).toHaveCount(0);
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
   await assertSettled();
 
   // --- Case 5: nothing at all — the NONE answer -----------------------
@@ -801,7 +801,7 @@ test('issue1323 freeform', async ({ page }) => {
   await expect(blockKinds).toHaveText(
     'Expedite 1 of 2 \u00b7 Transfer 1 of 2 \u00b7 Raise order 1 of 1',
   );
-  await expect(blockNote).toHaveText('2 accepted before proposals were kept');
+  await expect(blockNote).toHaveText('2 accepted without a proposal');
   await assertSettled();
 
   // The admin-only controls are absent while the page still renders:

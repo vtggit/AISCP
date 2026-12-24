@@ -906,6 +906,9 @@ code is the authority for details.
   when it has no confirmation day (#2201).
 - A delivery now counts as on time when it arrives by the promised date on its Odoo order line, falling
   back to the planned date on older Odoo versions or when no promised date is set (#2202).
+- The Work queue's Dead & excess list now shows "Applied · Stop replenishing" with a note that the ERP
+  no longer buys the item for the site when an accepted stop has been carried out, and a new decision
+  starts as not applied (#2218).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

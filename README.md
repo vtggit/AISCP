@@ -135,6 +135,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - An accepted decision is shown as applied once the ERP data reflects it, and a summary
   totals accepted, applied and outstanding decisions with their money
   (`backend/app/api/decision_summary.py`).
+- In the Work queue, an accepted excess row with `decision_applied` exactly `true` shows "Applied · " and
+  its action in the applied look in the list and Decision head, and its detail shows "The ERP no longer buys
+  this item for this site. The stock that is left keeps it on this list." below the Decision head; a new
+  decision resets `decision_applied` to false, while reorder points and stockout risks keep their own
+  applied rules and ignore `decision_applied` (`app/js/queue.js`, `app/css/queue.css`).
 - `GET /api/drift/decisions/acceptance` gives any authenticated user the acceptance view over every
   item-site's current decision: accepted and dismissed counts with their money at stake, snoozed count,
   accepted share by count and money, and raise/lower direction counts
@@ -670,7 +675,9 @@ views are:
   same list or row is still shown, and restores the focused control, when it can be found,
   without scrolling if it is still enabled. An empty list says why it is empty: no rows,
   no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
-  decisions yet.
+  decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
+  'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
+  for the site; deciding the row again starts it as not applied.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
   lumpy item-sites.

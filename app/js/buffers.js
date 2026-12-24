@@ -14,7 +14,14 @@
 // The summary chips ([data-testid="buffers-filter"]) read "All",
 // "Order signals <n>" and "On-hand alerts <n>"; the alert count is the
 // plan summary's stocked_out plus critical plus low. Choosing a chip
-// filters the table client-side, with no new request.
+// filters the table client-side, with no new request. An address
+// naming an item-site (#/buffers?item=…&site=…) marks its row with
+// is-asked and aria-current="true" and centres it in the scroll
+// region once the table is drawn, giving way to "All" when a chip
+// hides it; when the item-site is neither in the table nor among
+// the unsized buffers, the line between the toolbar and the table
+// says so. A later redraw, including a Refresh, keeps the region's
+// place as it does today.
 //
 // The table ([data-testid="buffers-table"]) keeps its full height
 // in the scroll region below the toolbar, in a region of its own
@@ -200,10 +207,16 @@
       confirmRemove: null, // { key } the open remove confirm
       removeError: null, // the last failed remove's message
       designateError: null, // the last failed designation's message
+      asked: null, // { item, site } from the address when opened, or null
     };
   }
 
   var state = freshState();
+
+  // Whether the next table drawn should centre the address's row in
+  // .bf-scroll: set when the view is opened with an item-site,
+  // spent once the table draws it.
+  var centerAsked = false;
 
   // The request-sequence guards: only the newest fetch of each kind
   // renders; anything still out the door after a newer fetch (or after
@@ -284,6 +297,14 @@
     var item = nonEmptyString(itemCode) || EM_DASH;
     var site = nonEmptyString(siteCode) || EM_DASH;
     return item + ' / ' + site;
+  }
+
+  // Whether the row is the address's item-site, by both codes as
+  // non-empty strings.
+  function isAskedRow(row) {
+    return !!state.asked && !!row && typeof row === 'object' &&
+      nonEmptyString(row.item_code) === state.asked.item &&
+      nonEmptyString(row.site_code) === state.asked.site;
   }
 
   function zoneLabel(zone) {
@@ -523,6 +544,21 @@
         return; // a newer load is out: this answer is stale
       }
       state.loading = false;
+      if (!planFailed && !zonesFailed && state.asked) {
+        // A chip that hides the address's row gives way to "All".
+        var inPlan = planRows().some(function (row) {
+          return isAskedRow(row);
+        });
+        if (inPlan && state.filter !== 'all') {
+          var shown = visibleRows();
+          var anyShown = shown.some(function (row) {
+            return isAskedRow(row);
+          });
+          if (!anyShown) {
+            state.filter = 'all';
+          }
+        }
+      }
       if (planFailed || zonesFailed) {
         // The line carries the plan's failure when the plan read
         // failed and the zones' otherwise.
@@ -977,6 +1013,15 @@
     if (newTableRegionEl) {
       newTableRegionEl.scrollLeft = place.left;
     }
+    if (centerAsked && newScrollEl) {
+      var askedRowEl = newScrollEl.querySelector('.bf-table-region tr.is-asked');
+      if (askedRowEl) {
+        window.Shared.showRow(newScrollEl, askedRowEl);
+        centerAsked = false;
+      } else if (!state.loading && !state.error && state.plan && state.zones) {
+        centerAsked = false;
+      }
+    }
     restoreFocus(focus);
   }
 
@@ -984,6 +1029,7 @@
     return (
       '<div class="bf">' +
       barHtml() +
+      askedNoteHtml() +
       (hasQualifiedNote() ? noteHtml() : '') +
       '<div class="bf-scroll">' +
       tableRegionHtml() +
@@ -993,6 +1039,23 @@
       '</div>' +
       '</div>'
     );
+  }
+
+  // The line between the toolbar and the table when the address's
+  // item-site is neither in the plan table nor among the unsized
+  // buffers. An address without one, or one the plan or the zones
+  // do hold, shows nothing.
+  function askedNoteHtml() {
+    if (!state.asked || state.loading || state.error || !state.plan || !state.zones) {
+      return '';
+    }
+    var rows = planRows().concat(unsizedRows());
+    for (var i = 0; i < rows.length; i++) {
+      if (isAskedRow(rows[i])) {
+        return '';
+      }
+    }
+    return window.Shared.askedNoteHtml(state.asked);
   }
 
   function barHtml() {
@@ -1222,7 +1285,9 @@
         ? 'Order ' + wholeNumber(row.suggested_order_units)
         : EM_DASH;
     return (
-      '<tr class="bf-row">' +
+      '<tr class="bf-row' + (isAskedRow(row) ? ' is-asked' : '') + '"' +
+      (isAskedRow(row) ? ' aria-current="true"' : '') +
+      '>' +
       '<td class="bf-cell-item">' +
       '<span class="bf-pair">' +
       esc(pairText(row.item_code, row.site_code)) +
@@ -1474,6 +1539,8 @@
       // completed): no request, the skeleton stays put.
       return;
     }
+    state.asked = window.Shared.askedItemSite();
+    centerAsked = !!state.asked;
     loadAll();
   }
 
@@ -1484,6 +1551,7 @@
     state = freshState();
     resetPanels();
     render();
+    centerAsked = false;
     // Sign-out forgets the place: the next session opens at the top.
     place.top = 0;
     place.left = 0;

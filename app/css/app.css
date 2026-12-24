@@ -3607,3 +3607,22 @@ input {
   color: var(--color-accent-ink);
   overflow-wrap: anywhere;
 }
+
+/* A row marked from the address: the accent-soft fill behind its
+   cells, with the 3px accent bar at its left edge, as a chosen
+   row of a list has it. */
+tr.is-asked td {
+  background: var(--color-accent-soft);
+}
+
+tr.is-asked td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* The line for an item-site the address names but the list does
+   not hold. */
+.asked-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}

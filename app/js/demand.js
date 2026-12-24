@@ -53,6 +53,12 @@
 //     reloaded detail, also once another row is chosen — the detail
 //     answer's count of overridden buckets is written back into the
 //     row, and the list is not read again;
+//     an address naming an item-site (#/demand?item=…&site=…)
+//     chooses that row in place of the first when the list arrives,
+//     or when the view is opened with the list already there,
+//     centres it in the list, and gives way to "All" when a chip
+//     hides it; when the list does not hold it, the line above the
+//     list says so and the choice stays as it is;
 //   * a detail pane (right, --detail-width): the item-site heading,
 //     its demand class and as-of date, an SVG chart
 //     (svg[data-testid="demand-chart"]) with one rect per history
@@ -273,6 +279,8 @@
     detailLoading: false,
     detailError: null,
     scrollToTop: false, // the next render shows the list from its top
+    asked: null, // { item, site } from the address, or null
+    centerAsked: false, // the next render centres the chosen asked row
     admin: null, // [rule: OVR-10] null while the view's /me is in flight
     pendingFocus: null, // where the focus returns once the reloaded detail shows
   };
@@ -477,6 +485,23 @@
     return null;
   }
 
+  // The loaded row for the address's item-site, or null when the
+  // list does not hold it.
+  function askedRow() {
+    if (!state.asked) {
+      return null;
+    }
+    for (var i = 0; i < state.rows.length; i++) {
+      if (
+        sameCode(state.rows[i].item_code, state.asked.item) &&
+        sameCode(state.rows[i].site_code, state.asked.site)
+      ) {
+        return state.rows[i];
+      }
+    }
+    return null;
+  }
+
   function isBucket(bucket) {
     return (
       !!bucket &&
@@ -564,6 +589,19 @@
     var body = rootEl.querySelector('.d-list-body');
     if (body) {
       body.scrollTop = nextScrollTop;
+    }
+    if (state.centerAsked && body && state.selected) {
+      var rows = body.querySelectorAll('.d-row');
+      for (var r = 0; r < rows.length; r++) {
+        if (
+          sameCode(rows[r].getAttribute('data-item'), state.selected.item) &&
+          sameCode(rows[r].getAttribute('data-site'), state.selected.site)
+        ) {
+          window.Shared.showRow(body, rows[r]);
+          state.centerAsked = false;
+          break;
+        }
+      }
     }
     restoreFocus(focusKey);
     restorePendingFocus();
@@ -804,6 +842,7 @@
       realisedSummaryHtml() +
       '<div class="d-split">' +
         '<section class="d-list" aria-label="Forecast rows">' +
+          askedNoteHtml() +
           renderListCut() +
           '<div class="d-list-body">' + renderHead() + renderRows() + '</div>' +
         '</section>' +
@@ -812,6 +851,17 @@
         '</aside>' +
       '</div>'
     );
+  }
+
+  // The line for the address's item-site when the loaded list does
+  // not hold it: above the list, and only while the address names
+  // one. A list that holds it, or an address without one, shows
+  // nothing.
+  function askedNoteHtml() {
+    if (!state.asked || !state.rows.length || askedRow()) {
+      return '';
+    }
+    return window.Shared.askedNoteHtml(state.asked);
   }
 
   // The list read is limited to 1,000 entries: when the answer
@@ -1376,8 +1426,37 @@
         state.loading = false;
         state.ready = true;
         if (state.rows.length) {
-          // The first row is chosen when the view opens.
-          selectRow(state.rows[0].item_code, state.rows[0].site_code);
+          var row = askedRow();
+          if (row) {
+            // The address's item-site is chosen in place of the
+            // first row, so only its detail is read; a chip that
+            // hides it gives way to "All".
+            if (
+              state.filter !== 'all' &&
+              !visibleRows().some(function (candidate) {
+                return (
+                  sameCode(candidate.item_code, row.item_code) &&
+                  sameCode(candidate.site_code, row.site_code)
+                );
+              })
+            ) {
+              state.filter = 'all';
+            }
+            state.centerAsked = true;
+            if (
+              state.selected &&
+              sameCode(state.selected.item, row.item_code) &&
+              sameCode(state.selected.site, row.site_code)
+            ) {
+              render();
+            } else {
+              selectRow(row.item_code, row.site_code);
+            }
+          } else {
+            // The first row is chosen when the view opens, and the
+            // choice stays when the address names another one.
+            selectRow(state.rows[0].item_code, state.rows[0].site_code);
+          }
         } else {
           state.selected = null;
           state.detail = null;
@@ -1797,9 +1876,50 @@
     if (!appEl || appEl.hidden || !demandActive()) {
       return;
     }
-    if (state.ready || state.loading) {
+    var asked = window.Shared.askedItemSite();
+    if (state.loading) {
+      // The arrival reads the address itself.
+      state.asked = asked;
       return;
     }
+    if (state.ready) {
+      if (!asked) {
+        if (state.asked) {
+          state.asked = null;
+          render();
+        }
+        return;
+      }
+      state.asked = asked;
+      var row = askedRow();
+      if (!row) {
+        render();
+        return;
+      }
+      if (
+        state.filter !== 'all' &&
+        !visibleRows().some(function (candidate) {
+          return (
+            sameCode(candidate.item_code, row.item_code) &&
+            sameCode(candidate.site_code, row.site_code)
+          );
+        })
+      ) {
+        state.filter = 'all';
+      }
+      state.centerAsked = true;
+      if (
+        state.selected &&
+        sameCode(state.selected.item, row.item_code) &&
+        sameCode(state.selected.site, row.site_code)
+      ) {
+        render();
+      } else {
+        selectRow(row.item_code, row.site_code);
+      }
+      return;
+    }
+    state.asked = asked;
     startLoad();
   }
 
@@ -1823,6 +1943,8 @@
     state.detailLoading = false;
     state.detailError = null;
     state.scrollToTop = false;
+    state.asked = null;
+    state.centerAsked = false;
     state.admin = null;
     state.pendingFocus = null;
     resetPanels();

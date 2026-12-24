@@ -493,7 +493,7 @@ test('issue800 freeform', async ({ page }) => {
   await expect(rows.nth(0).locator('[data-testid="exceptions-open"]')).toHaveText('Open');
   await expect(rows.nth(0).locator('[data-testid="exceptions-open"]')).toHaveAttribute(
     'href',
-    '#/buffers',
+    '#/buffers?item=ITEM-A&site=WHOLESALE',
   );
 
   // A hostile view renders no link at all.
@@ -505,7 +505,7 @@ test('issue800 freeform', async ({ page }) => {
   await expect(rows.nth(2).locator('[data-testid="exceptions-open"]')).toHaveCount(0);
   await expect(rows.nth(0).locator('[data-testid="exceptions-open"]')).toHaveAttribute(
     'href',
-    '#/buffers',
+    '#/buffers?item=ITEM-A&site=WHOLESALE',
   );
   const jsHrefs = await page
     .locator('#exceptions-root a')

@@ -13,6 +13,14 @@
 // answer arrives the selected chip filter is preserved and
 // re-applied to the new lines.
 //
+// An address naming an item-site (#/expedite?item=…&site=…) marks
+// every line of it with is-asked and aria-current="true", centres
+// its first line in the table region when the table is drawn, and
+// gives way to "All" when a chip hides them; when the answer holds
+// lines but none of them, the line above the table says so. The
+// table region keeps its place down and across across re-renders,
+// except that a pressed chip shows its lines from the top.
+//
 // The table ([data-testid="expedite-table"]) scrolls within its own
 // region: Order (order_nbr " / " line_nbr, or order_nbr alone for
 // a line whose order_type is exactly "purchase"), Item (item_description,
@@ -230,7 +238,20 @@
     draftStatus: '', // the draft's status line; '' when the panel opens
     risk: null, // the newest valid supplier-risk answer
     riskLoading: false, // a risk fetch is out
+    asked: null, // { item, site } from the address when opened, or null
+    scrollToTop: false, // a pressed chip: the next render opens at the top
   };
+
+  // The table region's place, kept across rebuilds: the scroll down
+  // and across, read from the old region before a rebuild and put
+  // back on the new one, except while a skeleton stands in for the
+  // table.
+  var place = { top: 0, left: 0 };
+  var skeletonOnScreen = false;
+  // Whether the next table drawn should centre the address's first
+  // line: set when the view is opened with an item-site, spent once
+  // the table draws it.
+  var centerAsked = false;
 
   // The request-sequence guard: only the newest fetch's answer renders.
   var seq = 0;
@@ -382,6 +403,28 @@
     return out;
   }
 
+  // Whether the line is the address's item-site, by both codes as
+  // non-empty strings.
+  function isAskedLine(line) {
+    return !!state.asked && !!line && typeof line === 'object' &&
+      nonEmptyString(line.item_code) === state.asked.item &&
+      nonEmptyString(line.site_code) === state.asked.site;
+  }
+
+  // Whether the answer holds any line for the address's item-site.
+  function askedInAnswer() {
+    if (!state.asked) {
+      return false;
+    }
+    var lines = linesOf(state.data);
+    for (var i = 0; i < lines.length; i++) {
+      if (isAskedLine(lines[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // A well-formed answer: an object (never an array or a bare value)
   // with a lines array. Anything else is a failed load.
   function answerValid(payload) {
@@ -417,6 +460,22 @@
           };
         } else {
           state.data = payload;
+          if (state.asked) {
+            // A chip that hides the address's lines gives way to
+            // "All"; when the answer holds none of them there is
+            // nothing to centre.
+            if (!askedInAnswer()) {
+              centerAsked = false;
+            } else if (state.filter !== 'all') {
+              var shown = visibleLines();
+              var anyAsked = shown.some(function (entry) {
+                return isAskedLine(entry.line);
+              });
+              if (!anyAsked) {
+                state.filter = 'all';
+              }
+            }
+          }
         }
         render();
       },
@@ -511,7 +570,31 @@
       active.closest &&
       active.closest('[data-testid="expedite-draft"]')
     );
+    if (!skeletonOnScreen) {
+      var oldRegion = rootEl.querySelector('.ex-table-region');
+      if (oldRegion) {
+        place.top = oldRegion.scrollTop;
+        place.left = oldRegion.scrollLeft;
+      }
+    }
+    if (state.scrollToTop) {
+      place.top = 0;
+      state.scrollToTop = false;
+    }
     rootEl.innerHTML = shellHtml();
+    skeletonOnScreen = rootEl.querySelector('.ex-skel-wrap') !== null;
+    var newRegion = rootEl.querySelector('.ex-table-region');
+    if (newRegion) {
+      newRegion.scrollTop = place.top;
+      newRegion.scrollLeft = place.left;
+      if (centerAsked) {
+        var firstAsked = newRegion.querySelector('tr.is-asked');
+        if (firstAsked) {
+          window.Shared.showRow(newRegion, firstAsked);
+          centerAsked = false;
+        }
+      }
+    }
     if (focusBackOnCopy) {
       var copy = rootEl.querySelector('[data-testid="expedite-draft-copy"]');
       if (copy) {
@@ -543,7 +626,7 @@
             ? emptyStateHtml()
             : emptyHtml(chipLabel(state.filter));
       } else {
-        body = tableHtml(visible);
+        body = askedNoteHtml() + tableHtml(visible);
       }
     }
     return (
@@ -556,6 +639,19 @@
       '</div>' +
       '</div>'
     );
+  }
+
+  // The line directly above the table when the answer holds
+  // lines but none for the address's item-site. An answer with
+  // no lines, or one that holds the item-site, shows nothing.
+  function askedNoteHtml() {
+    if (!state.asked || state.loading || state.error || !state.data) {
+      return '';
+    }
+    if (linesOf(state.data).length === 0 || askedInAnswer()) {
+      return '';
+    }
+    return window.Shared.askedNoteHtml(state.asked);
   }
 
   function barHtml() {
@@ -873,7 +969,9 @@
       }
     }
     return (
-      '<tr class="ex-row" data-row-id="' + id + '" data-testid="expedite-row">' +
+      '<tr class="ex-row' + (isAskedLine(line) ? ' is-asked' : '') + '" ' +
+      (isAskedLine(line) ? 'aria-current="true" ' : '') +
+      'data-row-id="' + id + '" data-testid="expedite-row">' +
       '<td class="ex-cell-order">' + esc(orderCellText(line)) + '</td>' +
       '<td class="ex-cell-item">' + itemHtml(line) + '</td>' +
       '<td class="ex-cell-site">' + esc(nonEmptyString(line.site_code) || EM_DASH) + '</td>' +
@@ -975,6 +1073,8 @@
       // A chip choice is a new view of the answer's lines: the open
       // draft closes with it.
       setDraft(null);
+      state.scrollToTop = true;
+      centerAsked = false;
       render();
       return;
     }
@@ -1136,6 +1236,8 @@
       // completed): no request, the skeleton stays put.
       return;
     }
+    state.asked = window.Shared.askedItemSite();
+    centerAsked = !!state.asked;
     load();
   }
 
@@ -1148,6 +1250,11 @@
     state.loading = false;
     state.error = null;
     state.filter = 'all'; // the "All" default is a first-load one
+    state.asked = null;
+    state.scrollToTop = false;
+    centerAsked = false;
+    place = { top: 0, left: 0 };
+    skeletonOnScreen = false;
     setDraft(null);
     render();
   }

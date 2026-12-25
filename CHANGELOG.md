@@ -114,6 +114,9 @@ code is the authority for details.
 - The Odoo client can now preview and create draft purchase orders for many site and supplier
   combinations in one batch, with one result per entry showing whether it was created, already existed,
   or failed. Nothing in the app calls the batch yet (#2199).
+- The Work queue now has a search box that narrows the list as you type to rows whose item, site or
+  description matches, alongside the filters already in force, and the up and down arrow keys step
+  through the list rows when one is focused (#2381).
 
 **Parameter write-back**
 - Accepted reorder points pushed into the ERP that owns the item-site (Acumatica
@@ -442,6 +445,9 @@ code is the authority for details.
   showing the orders as last read with their read dates instead of presenting them as live (#2179).
 - The Odoo client can now read back released purchase orders by origin and number, reporting status,
   hold, dates and lines, including orders merged under another origin (#2203).
+- Stored releases now record whether Acumatica or Odoo holds their order, and Acumatica readback and
+  reconciliation only touch Acumatica's releases, even when both ERPs use the same order number
+  (#2374).
 
 **Supplier risk**
 - A risk rating per supplier (`GET /api/supplier-risk`): Medium for late deliveries or variable
@@ -455,6 +461,8 @@ code is the authority for details.
   (#1056).
 - A Request column on the Expedite screen opens a draft of the expedite request for a line, with
   copy and close controls, and sends nothing (#1307).
+- The Suppliers screen now shows beneath each On time figure how many receipts were left out of it and
+  why — promised on or before the order day, or with no usable promised date (#2383).
 
 **Second sources**
 - For each sole-source item (`GET /api/second-sources`): the other suppliers with terms for
@@ -513,6 +521,13 @@ code is the authority for details.
   the server's message with a Retry that sends the request again (#2100).
 - The Buffers screen now spells out TOR, TOY and TOG as Top of red, Top of yellow and Top of green when
   the pointer rests on them (#2293).
+- A "Skip to main content" link now appears on the first Tab on every screen, showing only while it
+  holds the keyboard focus and moving focus to the screen's title without changing the address (#2376).
+- The Guidance screen now has a collapsible "Terms and abbreviations" panel above the rules, closed by
+  default, that explains the terms and abbreviations used on the planner screens and stays visible and
+  in its open or closed state across searches and refreshes (#2387).
+- Problem lines on the Demand and S&OP screens now end with a short next-step sentence pointing to what
+  to check or do next, in quieter text than the warning itself (#2389).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the
@@ -927,6 +942,28 @@ code is the authority for details.
   and a linked row is centred in the list with filters that would hide it reset (#2223).
 - A buffer candidate's reason now rounds its lead time half up to whole days, matching the Buffers
   screen's Lead time column, while the row's lead time itself stays unrounded (#2292).
+- Expedite and Buffers now keep their scroll position and keyboard focus when they redraw, starting at
+  the top for a newly chosen chip or a new session, and a proposed adjustment factor now shows when its
+  forecast was corrected from an earlier figure (#2240).
+- The Demand list and the Settings "Intermittent and lumpy items" table now head the column "Demand
+  pattern" instead of "Class", and the Demand filter chips are labelled "Demand pattern filter"
+  (#2295).
+- Suppliers, Releases, S&OP and the Order plan now keep your focus, caret and scroll position when they
+  redraw, starting a newly chosen window, filter, supplier or row at its top (#2238).
+- The Demand screen now names forecast methods in plain words — Average, Simple smoothing, Damped
+  trend, Seasonal and Irregular demand — instead of their internal codes, wrapping long names onto a
+  second line and showing an em dash when no method is given (#2379).
+- On the Releases screen, columns of bare figures — money, quantities and counts — now stand at the
+  right with their headings above them, while word, date, delay and Data age columns stay at the left
+  (#2385).
+- Order plan lines now explain each quantity in plain words, naming what set it, each fitting step that
+  changed it with the quantity after each step, and the result, with large numbers carrying thousands
+  separators (#2393).
+- Table heads on the planner screens now use the same size, weight, colour, capitals and letter spacing
+  as the screen design, except where that would make a table scroll sideways at a 1024px viewport, and
+  row labels inside tables keep their existing look (#2395).
+- The Exceptions inbox now shows unacknowledged answered rows as "Answered" — with the snooze date when
+  snoozed — and lists unanswered rows before answered rows (#2297).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and
@@ -1055,6 +1092,8 @@ code is the authority for details.
 - Redraws now restore focus to the same control among look-alike parts, keep scroll places while
   controls are disabled or placeholders show and when lists temporarily shorten, and put a number
   field's caret at the end of its number (#2346).
+- A released order now stops counting as on its way only when its own ERP's feed carries it, so an
+  order number shared by Acumatica and Odoo no longer hides either order (#2391).
 
 ### Security
 - `opentelemetry-api` is pinned to 1.45.2, which fixes CVE-2026-126360 (#1180).

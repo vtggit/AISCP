@@ -103,17 +103,27 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   load, in the background while the current lists, tab, filter chip and selection stay; a re-read never
   starts while a load, a decision save, or a decision form is open, and a failed re-read leaves the lists on
   screen (`app/js/queue.js`).
-- The Work queue's list shows an empty state when no row is visible, saying why it is empty, and links to
+- The Work queue's list shows an empty state when no row is visible, saying why it is empty, including
+  "No matching rows" when the search matches none of the rows the chip and ERP filter leave, and links to
   the Decision log when it says "Nothing to decide" (`app/js/queue.js`, `app/js/shared.js`).
+- The Work queue's search box, in the tab bar after the chips, narrows the list as typed to rows whose
+  item, site or item description contains the text (trimmed, case-insensitive) together with the chip and
+  ERP filter in force, with no request and without moving the selection or detail pane; its text persists
+  across tab switches and ERP filter changes and is cleared on sign-out. On a focused list row, Up and
+  Down step to the previous or next visible row as a click would and keep it in sight, while in the search
+  box, or with a modifier key, they keep their native behaviour (`app/js/queue.js`, `app/css/queue.css`).
 - Deciding a row in the Work queue keeps the keyboard with the decision: opening Dismiss focuses the reason
   field and Snooze focuses the chosen duration, scrolling the form into view; Cancel returns focus to the
   opening button, a blank dismissal returns focus to the reason field, and a stored decision moves focus to
   the decided row (or a refusal back to the sending button) when nothing else has focus and the Work queue
   is shown, with the caret kept on redraw for a control with an id. A linked row is centred in the list,
-  resetting an ERP filter that would hide it to All ERPs, and the Overview's applied-money note reads
+  clearing a search that hides it and resetting an ERP filter that would hide it to All ERPs, and the
+  Overview's applied-money note reads
   "Less than 1% of accepted money has reached the ERP" when a rounded 0% has money in the ERP and
   "More than 99% of accepted money has reached the ERP" when a rounded 100% has money still outstanding.
   The progress bar's `aria-valuetext` gives the same share words (`app/js/queue.js`, `app/js/overview.js`).
+- The Work queue's downloads return focus to the starting button once the download ends, whether it succeeds
+  or fails, unless focus has moved to another control in the meantime (`app/js/queue.js`).
 - Each stockout decision stores the remedy the stockout list proposed for its row when the
   decision was recorded, when one was proposed, and `GET /api/stockout/proposals` counts the
   current accepted decisions' stored proposals and chosen actions by remedy kind
@@ -199,7 +209,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   or "No correction proposed." (`app/js/demand.js`).
 - The Demand screen shows how the proposed corrections would have done, in a line under the
   demand signals line: the periods with a proposal, the error as forecast and if corrected, and the
-  difference in points. The line appears once a corrected period has completed
+  difference in points. When following them would have made the forecast worse, the line ends with
+  "Do not follow them for now; keep the forecast as it is." in quiet ink. The line appears once a
+  corrected period has completed
   (`app/js/demand-realised.js`).
 - On a screen 900 pixels wide or less, the shell scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
@@ -208,7 +220,8 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   instead of being cut; between 901 and 1365 px the Method column is hidden, head and cells, and
   the detail pane names the method of the chosen row; period dates stand in spans that never break
   (`app/css/demand.css`, `app/js/demand.js`).
-- Between 901 and 1040 px the Demand list hides the Class column, head and cells, which the detail
+- Between 901 and 1040 px the Demand list hides the Demand pattern column, head and cells, which
+  the detail
   pane names, so the list and detail stay side by side without sideways scrolling
   (`app/css/demand.css`).
 - The Demand view's detail pane keeps its scroll position across every rebuild that shows the
@@ -298,7 +311,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   month off when no value figure moved more than a set change since the last sign-off (the
   `sop.signoff_proposal_max_change` setting, 5% by default). The S&OP screen's status card
   shows the proposal, or which value figure moved most since the last sign-off
-  (`app/js/sop.js`).
+  (`app/js/sop.js`). When the month is not proposed and the person can sign off, the line ends
+  with one short next-step sentence in quiet ink, fitted to the reason given and naming only
+  what the screen shows at that moment.
 - `GET /api/sop/signoffs/proposals` reports the stored sign-off proposal of the latest sign-off of each
   signed month, counting the months as proposed, not proposed, or without a proposal
   (`backend/app/api/sop.py`).
@@ -376,7 +391,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   from a buffer's average daily usage by the `ddmrp.adjustment_proposal_threshold` share,
   read-only (`GET /api/ddmrp/adjustments/proposals`, `backend/app/api/ddmrp.py`). A period whose forecast AIERP proposes to correct counts with the proposed quantity. The Buffers
   screen shows them in the Planned adjustments section, and an admin can use one to fill the
-  add form without sending a request (`app/js/buffers-adjustments.js`).
+  add form without sending a request (`app/js/buffers-adjustments.js`). When `uncorrected_daily` is a number, the line
+  and the note a Use types show the forecast as corrected from that figure, rounded to one decimal, and when it is null
+  or missing they read as before.
 - While an adjustment's add or delete is out, the Planned adjustments add form's six fields,
   its Add adjustment button, each stored line's Delete button, and each proposal's Use button
   are disabled, and a Use that still arrives types nothing in
@@ -458,6 +475,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/api/exceptions.py`, `backend/app/forecast/accuracy.py`).
 - The Exceptions screen asks for the proposal in its list fetches and shows the answer under
   the row's detail when the proposal has a reason.
+- An unacknowledged row that shows the answer reads "Answered" in Status, followed by
+  `· snoozed until <date>` when snoozed, and the table lists rows without an answer first and
+  answered rows after them, each group in the answer's order after filtering.
 - Each accepted acknowledgement or snooze appends one row to an append-only event history
   with the proposal the list answered for the row at that moment, and
   `GET /api/exceptions/proposals` counts the stored events by kind, snooze and proposal
@@ -515,6 +535,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`app/js/suppliers.js`, `app/js/suppliers-minimums.js`).
 - The Suppliers screen shows all five sections in one scrolling column, with the window select
   pinned at the top and the performance table scrolling inside its region.
+- On the Suppliers screen, when an On time figure leaves receipts out, a note beneath it says how
+  many were left out and why — promised on or before the order day, or with no usable promised date
+  as the residual after that count — with no note when every receipt counts, the figure reads "No
+  promised dates", or the counts do not add up, leaving the figure and its column width unchanged
+  (`app/js/suppliers.js`).
 
 ### Several ERPs
 
@@ -698,7 +723,12 @@ views are:
   including a text field's caret, or a row, without scrolling.
 - **Work queue**: the reorder-point, excess and stockout lists with a detail pane to record
   a decision, each row's ERP and an ERP filter when there is more than one ERP, CSV
-  downloads, and the Odoo draft purchase order action. The rows show whole codes and
+  downloads, and the Odoo draft purchase order action. A search box narrows the list as typed
+  to rows whose item, site or description contains the text, together with the filters in
+  force, without re-reading the lists or changing the selection, and the search text persists
+  across tab and ERP filter changes; Up and Down on a focused row step to the previous or
+  next row and open it, keeping it in sight, and keep their native behaviour in the search
+  box. The rows show whole codes and
   figures, and the history names the decider. A queue whose lists are more than
   five minutes old re-reads them when it is shown again, unless a load, save, or decision
   form is active. A re-read that lands after a decision save or while a decision form is
@@ -708,15 +738,21 @@ views are:
   Dismiss or Snooze focuses the reason field or chosen duration and scrolls the form into
   view, Cancel returns focus to the opening button, a stored decision moves focus to the
   decided row and a refused one back to the sending button when nothing else has focus,
-  and a linked row is centred in the list, resetting the ERP filter to All ERPs when it
-  would hide it. An empty list says why it is empty: no rows,
-  no rows from the chosen ERP, nothing to decide (with a link to the Decision log), or no
-  decisions yet. An accepted excess decision with `decision_applied` exactly `true` reads
+  and a linked row is centred in the list, clearing a search and
+  resetting the ERP filter to All ERPs when either would hide it. An empty list says why it is
+  empty: no rows,
+  no rows from the chosen ERP, no matching rows, nothing to decide
+  (with a link to the Decision log), or no decisions yet. An accepted excess decision with
+  `decision_applied` exactly `true` reads
   'Applied · ' and its action, with a note in its detail that the ERP no longer buys the item
   for the site; deciding the row again starts it as not applied.
+  When a download ends, successfully or with a failure, focus returns to its starting button
+  unless another control has focus.
 - **Demand**: the forecast list, history and forecast chart, method and accuracy, the proposed
   correction, overrides, demand signals, and the empirical reorder point of intermittent and
-  lumpy item-sites.
+  lumpy item-sites. Forecast methods are named in plain words — Average, Simple smoothing,
+  Damped trend, Seasonal and Irregular demand — with an em dash when no method is set, and
+  an unknown method shown as given.
 - **Scenario**: the what-if levers, per-class service levels and saved scenarios.
 - **Aggregate**: the monthly projection by site, spend against budget, deferral candidates,
   and the release of planned orders to the ERP.
@@ -728,7 +764,9 @@ views are:
 - **Order plan**: what to order, from whom and by when, with supplier risk badges, supplier
   minimums and below-minimum badges, suggested top-ups, with an admin's chosen top-ups
   included in the release, a release per supplier, transfer suggestions and their release,
-  and a CSV download.
+  and a CSV download. The Why column and CSV give a plain-words explanation of a purchase
+  line's quantity when one can be built from its arithmetic — what set it, each fitting
+  step that changed it and the final quantity, with thousands separators.
 - **Releases**: where each order released to the ERP stands, and the released transfer
   orders.
 - **Suppliers**: delivery performance, the risk rating with the items each supplier alone
@@ -751,6 +789,8 @@ views are:
   with Retry. A failed load in the suggested buffers, planned adjustments, or buffer
   performance section shows the server's message, when there is one, with Retry. With nothing
   designated it shows the shared empty state alone, with no link.
+  A proposal with a numeric uncorrected forecast shows it as corrected from that figure, in its
+  line and in the note its Use button types.
 - **Decision log**: every recorded decision across the three lists, newest first.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of

@@ -343,25 +343,49 @@
     return isFinite(parsed) ? parsed : null;
   }
 
+  // A daily rate for reading: two decimals at most, one figure
+  // below 0.1, and "about" before a rounded one, so 8.2109... reads
+  // "about 8.21" and 0.0027... "about 0.003".
+  function dailyRateText(value) {
+    var rounded =
+      Math.abs(value) < 0.1
+        ? Number(value.toPrecision(1))
+        : Math.round(value * 100) / 100;
+    return (rounded === value ? '' : 'about ') + groupedNumberText(rounded);
+  }
+
+  // One fitting step: the words with the supplier's figure, and the
+  // quantity after the step when that is another number.
+  function fittingStepText(words, figure, after) {
+    return (
+      words + ' ' + groupedNumberText(figure) +
+      (after === figure ? '.' : ': ' + groupedNumberText(after) + '.')
+    );
+  }
+
   // The plain-words explanation of one order-plan line's quantity,
   // or null when the line's arithmetic is not the plan's own
   // "raw <n> (<label>) …: <quantity>" form. The first sentence
   // names what set the quantity and the number it set, from the
   // arithmetic's label — a shortfall below the reorder point (the
-  // reorder point and the position from the line), the economic
-  // order quantity, the assumed 30 days of demand, a DDMRP buffer
+  // reorder point and what is on hand and on order, from the line),
+  // the economic order quantity (with the 7-day or 365-day limit
+  // when that set it), the assumed 30 days of demand, a DDMRP buffer
   // signal (top of green minus net flow, rounded up), an order-up-to
   // level, or the recommended quantity. Each fitting step that
   // changes the quantity follows in the order the steps run —
-  // minimum, then pack size, then maximum — replayed from the
+  // minimum, then lots, then maximum — replayed from the
   // line's terms, with the quantity after the step; a step that
-  // keeps the quantity is left out. The last sentence states the
-  // result. Every number carries thousands separators from 1,000
+  // keeps the quantity is left out. After a step the last sentence
+  // states the result; without one the first sentence has said it.
+  // Every number carries thousands separators from 1,000
   // upward. A replay that does not land on the line's final
   // quantity is not trusted, and neither is a derivation whose
   // numbers do not set the raw quantity — a reorder point minus
   // a position, 30 days at a daily demand, or a top of green
-  // minus a net flow, signed or not — nor a label that names no
+  // minus a net flow, signed or not, but for what the line's own
+  // rounding explains: the net flow is written with one decimal,
+  // and a position below zero without its fraction — nor a label that names no
   // origin, nor a set of intermediate steps in the arithmetic
   // that is not exactly the replay's steps — same steps, same
   // parameters, same order: all answer null, so the caller shows
@@ -391,7 +415,11 @@
       var topOfGreen = signal ? arithmeticNumber(signal[1]) : null;
       var netFlow = signal ? arithmeticNumber(signal[2]) : null;
       if (topOfGreen !== null && netFlow !== null) {
-        if (Math.ceil(topOfGreen - netFlow - 1e-9) !== raw) {
+        var need = topOfGreen - netFlow;
+        if (
+          raw < Math.ceil(need - 0.05 - 1e-9) ||
+          raw > Math.ceil(need + 0.05 + 1e-9)
+        ) {
           return null;
         }
         origin =
@@ -401,7 +429,7 @@
           groupedNumberText(topOfGreen) +
           ' minus net flow ' +
           groupedNumberText(netFlow) +
-          ', rounded up.';
+          (need === raw ? '.' : ', rounded up.');
       } else {
         origin =
           'The DDMRP buffer signal set the quantity to ' +
@@ -412,7 +440,8 @@
       var reorderPoint = global.Shared.asNumber(line.reorder_point_units);
       var position = global.Shared.asNumber(line.position_units);
       if (isFinite(reorderPoint) && isFinite(position)) {
-        if (Math.ceil(reorderPoint - position - 1e-9) !== raw) {
+        var shortBy = Math.ceil(reorderPoint - position - 1e-9);
+        if (shortBy !== raw && !(position <= 0 && shortBy + 1 === raw)) {
           return null;
         }
         origin =
@@ -420,18 +449,23 @@
           groupedNumberText(raw) +
           ': reorder point ' +
           groupedNumberText(reorderPoint) +
-          ' minus position ' +
+          ' minus ' +
           groupedNumberText(position) +
-          '.';
+          ' on hand and on order' +
+          (shortBy === raw ? '.' : ', rounded up.');
       } else {
         origin =
           'The shortfall below the reorder point set the quantity to ' +
           groupedNumberText(raw) +
           '.';
       }
-    } else if (label === 'EOQ') {
+    } else if (/^EOQ(,|$)/.test(label)) {
+      // "EOQ", or "EOQ, held at the 365-day maximum" when a limit
+      // set the quantity.
       origin =
-        'The economic order quantity (EOQ) set the quantity to ' +
+        'The economic order quantity (EOQ)' +
+        (label === 'EOQ' ? '' : label.slice('EOQ'.length) + ',') +
+        ' set the quantity to ' +
         groupedNumberText(raw) +
         '.';
     } else if (label === 'assumed 30 days') {
@@ -445,7 +479,7 @@
           'set the quantity to ' +
           groupedNumberText(raw) +
           ': 30 days at ' +
-          groupedNumberText(dailyDemand) +
+          dailyRateText(dailyDemand) +
           ' per day.';
       } else {
         origin =
@@ -481,11 +515,7 @@
         if (raised !== current) {
           expectedSegments.push(['minimum', minimum]);
           steps.push(
-            'Raised to the minimum of ' +
-              groupedNumberText(minimum) +
-              ': ' +
-              groupedNumberText(raised) +
-              '.'
+            fittingStepText('Raised to the supplier minimum of', minimum, raised)
           );
           current = raised;
         }
@@ -493,15 +523,12 @@
       var lot = global.Shared.asNumber(terms.lot_size);
       if (isFinite(lot) && lot > 0) {
         expectedSegments.push(['lot', lot]);
-        var rounded = Math.ceil(current / lot - 1e-9) * lot;
+        // Without the float noise of a broken lot (330 lots of 1.1).
+        var rounded = Number(
+          (Math.ceil(current / lot - 1e-9) * lot).toFixed(6)
+        );
         if (rounded !== current) {
-          steps.push(
-            'Rounded up to a pack size of ' +
-              groupedNumberText(lot) +
-              ': ' +
-              groupedNumberText(rounded) +
-              '.'
-          );
+          steps.push(fittingStepText('Rounded up to lots of', lot, rounded));
           current = rounded;
         }
       }
@@ -511,11 +538,7 @@
         if (capped !== current) {
           expectedSegments.push(['maximum', maximum]);
           steps.push(
-            'Capped at the maximum of ' +
-              groupedNumberText(maximum) +
-              ': ' +
-              groupedNumberText(capped) +
-              '.'
+            fittingStepText('Capped at the supplier maximum of', maximum, capped)
           );
           current = capped;
         }
@@ -523,6 +546,9 @@
     }
     if (Math.trunc(current) !== finalQuantity) {
       return null;
+    }
+    if (current !== finalQuantity) {
+      steps.push('Cut to whole units.');
     }
     // The intermediate steps the arithmetic itself names, between
     // the raw quantity and the result, must be exactly the steps
@@ -564,9 +590,13 @@
         return null;
       }
     }
+    if (steps.length === 0) {
+      return origin;
+    }
     return (
       origin +
-      (steps.length > 0 ? ' ' + steps.join(' ') : '') +
+      ' ' +
+      steps.join(' ') +
       ' Final quantity: ' +
       groupedNumberText(finalQuantity) +
       '.'

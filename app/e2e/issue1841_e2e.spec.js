@@ -193,11 +193,17 @@ test('issue1841 e2e', async ({ page, request }) => {
         'block ' + i + ' row ' + j + ' must spell the quantity of the line'
       ).toBe(expectedQuantity);
 
-      // Seventh cell: the line's arithmetic.
+      // Seventh cell: why the line has its quantity, in words, with
+      // the quantity itself.
+      const why = await cells.nth(6).textContent();
       expect(
-        await cells.nth(6).textContent(),
-        'block ' + i + ' row ' + j + ' must carry the arithmetic of the line'
-      ).toContain('Final quantity: ' + expectedQuantity + '.');
+        why,
+        'block ' + i + ' row ' + j + ' must name the quantity of the line'
+      ).toContain(expectedQuantity);
+      expect(
+        why,
+        'block ' + i + ' row ' + j + ' must say why in words'
+      ).not.toMatch(/^raw /);
     }
   }
 

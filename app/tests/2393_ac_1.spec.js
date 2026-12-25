@@ -291,10 +291,10 @@ test('2393_ac_1_data_source', async ({ page }) => {
   // pack-size step, before the maximum caps it.
   await expect(whyText(0)).toHaveText(
     'The shortfall below the reorder point set the quantity to 1,500: ' +
-      'reorder point 2,500 minus position 1,000. ' +
-      'Raised to the minimum of 2,000: 2,000. ' +
-      'Rounded up to a pack size of 300: 2,100. ' +
-      'Capped at the maximum of 2,050: 2,050. ' +
+      'reorder point 2,500 minus 1,000 on hand and on order. ' +
+      'Raised to the supplier minimum of 2,000. ' +
+      'Rounded up to lots of 300: 2,100. ' +
+      'Capped at the supplier maximum of 2,050. ' +
       'Final quantity: 2,050.',
   );
 
@@ -304,17 +304,16 @@ test('2393_ac_1_data_source', async ({ page }) => {
   // separators, so every comma here is added by the explanation.
   await expect(whyText(1)).toHaveText(
     'The economic order quantity (EOQ) set the quantity to 1,234. ' +
-      'Raised to the minimum of 1,400: 1,400. ' +
-      'Rounded up to a pack size of 250: 1,500. ' +
-      'Capped at the maximum of 1,450: 1,450. ' +
+      'Raised to the supplier minimum of 1,400. ' +
+      'Rounded up to lots of 250: 1,500. ' +
+      'Capped at the supplier maximum of 1,450. ' +
       'Final quantity: 1,450.',
   );
 
   // No positive unit cost: the assumed 30 days of demand.
   await expect(whyText(2)).toHaveText(
     'With no positive unit cost, the assumed 30 days of demand ' +
-      'set the quantity to 1,200: 30 days at 40 per day. ' +
-      'Final quantity: 1,200.',
+      'set the quantity to 1,200: 30 days at 40 per day.',
   );
 
   // The DDMRP buffer signal; the pack-size step keeps 4,000, so
@@ -322,20 +321,19 @@ test('2393_ac_1_data_source', async ({ page }) => {
   await expect(whyText(3)).toHaveText(
     'The DDMRP buffer signal set the quantity to 3,766: ' +
       'top of green 5,000 minus net flow 1,234.6, rounded up. ' +
-      'Raised to the minimum of 4,000: 4,000. ' +
+      'Raised to the supplier minimum of 4,000. ' +
       'Final quantity: 4,000.',
   );
 
-  // No fitting step changes the quantity: origin and result only.
+  // No fitting step changes the quantity: its number is the result
+  // and stands once.
   await expect(whyText(4)).toHaveText(
-    'The economic order quantity (EOQ) set the quantity to 800. ' +
-      'Final quantity: 800.',
+    'The economic order quantity (EOQ) set the quantity to 800.',
   );
 
   // The order-up-to level.
   await expect(whyText(5)).toHaveText(
-    'The order-up-to level (S) set the quantity to 900. ' +
-      'Final quantity: 900.',
+    'The order-up-to level (S) set the quantity to 900.',
   );
 
   // Arithmetic that is not the plan's own form shows as carried.
@@ -436,6 +434,55 @@ test('2393_ac_1_data_source', async ({ page }) => {
         position_units: 1000,
         terms: null,
       }),
+      // A limit that set the quantity is named with the EOQ.
+      eoqHeldAtMaximum: explain({
+        arithmetic: 'raw 419 (EOQ, held at the 365-day maximum): 419',
+        terms: null,
+      }),
+      // A rate with a long fraction reads with two decimals at most.
+      longRate: explain({
+        arithmetic: 'raw 247 (assumed 30 days) → rounded to lot 50: 250',
+        daily_demand: 8.210958904109589,
+        terms: { min_order_qty: null, lot_size: 50, max_order_qty: null },
+      }),
+      smallRate: explain({
+        arithmetic: 'raw 1 (assumed 30 days): 1',
+        daily_demand: 0.0027397260273972603,
+        terms: null,
+      }),
+      // The server writes the net flow 746.96 as 747: the need is
+      // 2,514.04, so 2,515 is right although 3,261 minus 747 is not.
+      netFlowRounded: explain({
+        arithmetic:
+          'raw 2515 (buffer signal: top of green 3,261 minus net flow 747, rounded up): 2515',
+        terms: null,
+      }),
+      netFlowTooFar: explain({
+        arithmetic:
+          'raw 2516 (buffer signal: top of green 3,261 minus net flow 747, rounded up): 2516',
+        terms: null,
+      }),
+      netFlowExact: explain({
+        arithmetic:
+          'raw 407 (buffer signal: top of green 937 minus net flow 530, rounded up): 407',
+        terms: null,
+      }),
+      // A position of -14.7 is carried as -14.
+      brokenPosition: explain({
+        arithmetic: 'raw 71 (shortfall below reorder point): 71',
+        reorder_point_units: 56,
+        position_units: -14,
+        terms: null,
+      }),
+      // 330 lots of 1.1 are 363 units: no float noise, no step.
+      brokenLotKeepsQuantity: explain({
+        arithmetic: 'raw 363 (EOQ) → rounded to lot 1.1: 363',
+        terms: { min_order_qty: null, lot_size: 1.1, max_order_qty: null },
+      }),
+      brokenLotCut: explain({
+        arithmetic: 'raw 206 (EOQ) → rounded to lot 2.5: 207',
+        terms: { min_order_qty: null, lot_size: 2.5, max_order_qty: null },
+      }),
       assumedDerivationMismatch: explain({
         arithmetic: 'raw 999 (assumed 30 days): 999',
         daily_demand: 40,
@@ -450,43 +497,65 @@ test('2393_ac_1_data_source', async ({ page }) => {
     badArithmetic: null,
     inconsistent: null,
     ungroupedEoqMillion:
-      'The economic order quantity (EOQ) set the quantity to 1,234,567. ' +
-      'Final quantity: 1,234,567.',
+      'The economic order quantity (EOQ) set the quantity to 1,234,567.',
     ungroupedShortfall:
       'The shortfall below the reorder point set the quantity to 1,500: ' +
-      'reorder point 2,500 minus position 1,000. ' +
-      'Raised to the minimum of 2,000: 2,000. ' +
+      'reorder point 2,500 minus 1,000 on hand and on order. ' +
+      'Raised to the supplier minimum of 2,000. ' +
       'Final quantity: 2,000.',
     ungroupedAssumed:
       'With no positive unit cost, the assumed 30 days of demand ' +
-      'set the quantity to 1,200: 30 days at 40 per day. ' +
-      'Final quantity: 1,200.',
+      'set the quantity to 1,200: 30 days at 40 per day.',
     ungroupedBuffer:
       'The DDMRP buffer signal set the quantity to 3,766: ' +
-      'top of green 5,000 minus net flow 1,234.6, rounded up. ' +
-      'Final quantity: 3,766.',
+      'top of green 5,000 minus net flow 1,234.6, rounded up.',
     ungroupedPackIntermediate:
       'The economic order quantity (EOQ) set the quantity to 9,999. ' +
-      'Raised to the minimum of 10,500: 10,500. ' +
-      'Rounded up to a pack size of 2,000: 12,000. ' +
-      'Capped at the maximum of 11,500: 11,500. ' +
+      'Raised to the supplier minimum of 10,500. ' +
+      'Rounded up to lots of 2,000: 12,000. ' +
+      'Capped at the supplier maximum of 11,500. ' +
       'Final quantity: 11,500.',
     belowThousand:
-      'The economic order quantity (EOQ) set the quantity to 999. ' +
-      'Final quantity: 999.',
+      'The economic order quantity (EOQ) set the quantity to 999.',
     lotStepKeepsQuantity:
-      'The economic order quantity (EOQ) set the quantity to 800. ' +
-      'Final quantity: 800.',
+      'The economic order quantity (EOQ) set the quantity to 800.',
     intermediateParameterMismatch: null,
     intermediateMissingStep: null,
     intermediateExtraStep: null,
     intermediateOutOfOrder: null,
     negativeNetFlow:
       'The DDMRP buffer signal set the quantity to 7,235: ' +
-      'top of green 6,000 minus net flow -1,234.6, rounded up. ' +
-      'Final quantity: 7,235.',
+      'top of green 6,000 minus net flow -1,234.6, rounded up.',
     bufferDerivationMismatch: null,
     shortfallDerivationMismatch: null,
+    eoqHeldAtMaximum:
+      'The economic order quantity (EOQ), held at the 365-day maximum, ' +
+      'set the quantity to 419.',
+    longRate:
+      'With no positive unit cost, the assumed 30 days of demand ' +
+      'set the quantity to 247: 30 days at about 8.21 per day. ' +
+      'Rounded up to lots of 50: 250. ' +
+      'Final quantity: 250.',
+    smallRate:
+      'With no positive unit cost, the assumed 30 days of demand ' +
+      'set the quantity to 1: 30 days at about 0.003 per day.',
+    netFlowRounded:
+      'The DDMRP buffer signal set the quantity to 2,515: ' +
+      'top of green 3,261 minus net flow 747, rounded up.',
+    netFlowTooFar: null,
+    netFlowExact:
+      'The DDMRP buffer signal set the quantity to 407: ' +
+      'top of green 937 minus net flow 530.',
+    brokenPosition:
+      'The shortfall below the reorder point set the quantity to 71: ' +
+      'reorder point 56 minus -14 on hand and on order, rounded up.',
+    brokenLotKeepsQuantity:
+      'The economic order quantity (EOQ) set the quantity to 363.',
+    brokenLotCut:
+      'The economic order quantity (EOQ) set the quantity to 206. ' +
+      'Rounded up to lots of 2.5: 207.5. ' +
+      'Cut to whole units. ' +
+      'Final quantity: 207.',
     assumedDerivationMismatch: null,
   });
 
@@ -500,14 +569,14 @@ test('2393_ac_1_data_source', async ({ page }) => {
   const csvRaw = fs.readFileSync(await download.path(), 'utf8');
   expect(csvRaw).toContain(
     'The shortfall below the reorder point set the quantity to 1,500: ' +
-      'reorder point 2,500 minus position 1,000.',
+      'reorder point 2,500 minus 1,000 on hand and on order.',
   );
   // The EOQ line's CSV text is grouped from its ungrouped arithmetic,
   // with its pack-size intermediate, as on screen.
   expect(csvRaw).toContain(
     'The economic order quantity (EOQ) set the quantity to 1,234.',
   );
-  expect(csvRaw).toContain('Rounded up to a pack size of 250: 1,500.');
+  expect(csvRaw).toContain('Rounded up to lots of 250: 1,500.');
   expect(csvRaw).not.toContain('raw 1,500');
   expect(csvRaw).toContain('Final quantity: 2,050.');
 

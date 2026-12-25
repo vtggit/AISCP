@@ -438,6 +438,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Each buffer row's zone tops line spells out TOR, TOY and TOG on hover as "Top of red", "Top of yellow"
   and "Top of green" in dotted-underlined abbreviations with the help cursor, keeping the numbers
   outside and the line's text unchanged (`app/js/buffers.js`, `app/css/buffers.css`).
+- The Buffers table's Net flow, Order, On hand and Priority heads and cells align right, while
+  the Item and Site, Zones and Zone heads and cells stay at the left; a badge in a figure cell
+  takes a common width, centred, so the on-hand figures end at the same place in every row
+  (`app/js/buffers.js`, `app/css/buffers.css`).
 
 ### Exceptions
 
@@ -799,7 +803,9 @@ views are:
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
   performance; the Add buffer and planned adjustment forms keep their typed values across
-  rebuilds. The zone tops line spells out TOR, TOY and TOG on hover. A redraw keeps the scroll
+  rebuilds. The Net flow, Order, On hand and Priority figure columns align right, and the
+  on-hand figures line up across rows. The zone tops line spells out TOR, TOY and TOG on hover.
+  A redraw keeps the scroll
   positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
   resetting the place. A failed main-list load shows the server's message, when there is one,

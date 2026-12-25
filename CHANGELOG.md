@@ -983,6 +983,8 @@ code is the authority for details.
   with text columns staying at the left (#2318).
 - Numeric heads and figure cells on the S&OP screen now align right, while row labels, word rows and
   named text columns stay at the left (#2322).
+- The Buffers table now right-aligns the Net flow, Order, On hand and Priority figures, with the
+  on-hand figures lining up across rows regardless of their status badges (#2324).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -3,7 +3,11 @@
 // Wires the shell together: hash-based navigation (#/overview, #/queue,
 // #/demand, #/scenario, #/log, #/settings) that switches views without a
 // page load and survives a reload,
-// the sign-in form, and sign-out. The view shown by the URL hash is the
+// the sign-in form, and sign-out. The shell installs Auth.renewSession
+// as Api's renewal handler and Auth.tokenLeftMs as its token clock,
+// beside the unauthorized handler, so a non-background call whose
+// stored token has under 30,000 milliseconds left renews ahead of its
+// first send. The view shown by the URL hash is the
 // single source of truth, so a reload keeps the current view.
 (function (global) {
   'use strict';
@@ -427,6 +431,11 @@
     // the sign-in flow.
     global.Api.setRenewalHandler(function () {
       return global.Auth.renewSession();
+    });
+    // The token clock Api checks before a first send: how long the
+    // stored token has left, or null when no lifetime is known.
+    global.Api.setTokenClock(function () {
+      return global.Auth.tokenLeftMs();
     });
     global.Api.setUnauthorizedHandler(function (reason) {
       global.Auth.startSignIn(reason);

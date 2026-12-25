@@ -17,7 +17,7 @@
 //     empty find input and an index naming the seven cards in
 //     page order; clicking "ERP code mappings" brings that card's
 //     top to the view's top and focuses its title;
-//   * " LEAD " leaves the two System rows whose descriptions hold
+//   * "  LEAD " leaves the two System rows whose descriptions hold
 //     it and no Personal card, hides every panel's card whose text
 //     lacks it, and the index names exactly the cards that show;
 //   * "service", typed key by key, keeps the focus and the text in
@@ -219,9 +219,9 @@ test('issue2301 freeform', async ({ page }) => {
   });
   expect(topOffset).toBeLessThan(1);
 
-  // --- " LEAD ": description only, System card only ----------------
-  await findInput.fill(' LEAD ');
-  await expect(findInput).toHaveValue(' LEAD ');
+  // --- "  LEAD ": description only, System card only ---------------
+  await findInput.fill('  LEAD ');
+  await expect(findInput).toHaveValue('  LEAD ');
   await expect(systemRows).toHaveCount(2);
   await expect(settingsRows).toHaveCount(2);
   expect(await systemRows.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-key')))).toEqual(

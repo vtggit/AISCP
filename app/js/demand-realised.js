@@ -217,11 +217,11 @@
   var REALISED_DETAIL_NONE = 'No forecast period has completed for this item-site yet.';
   var REALISED_NO_DEMAND = 'No demand in the compared periods, so the error has no percentage.';
   // The next step the corrections line ends with when following the
-  // corrections would have made the forecast worse: the list and
-  // the detail pane are the parts of the screen that let a reader
-  // check one proposed correction at a time.
+  // corrections would have made the forecast worse. It names no part
+  // of the screen: the line counts past periods, and there may be no
+  // proposed correction to look at now.
   var CORRECTIONS_WORSE_ADVICE =
-    'Check proposed corrections row by row in the detail pane before relying on them.';
+    'Do not follow them for now; keep the forecast as it is.';
   // Shared.loadErrorText writes each failed line: "Couldn't load
   // <what>" plus the read's failure when there is one — each read
   // names the thing it loads.

@@ -5,18 +5,18 @@
 // On the Demand screen (#/demand) the proposed corrections line
 // ([data-testid="demand-realised-corrections"]) ends, when following
 // the corrections would have made the forecast worse
-// (value_added < 0), with a quiet next-step sentence pointing at
-// the detail pane's proposed corrections, row by row. On the S&OP
+// (value_added < 0), with a quiet next-step sentence. On the S&OP
 // screen (#/sop) the status card's proposal line
 // ([data-testid="sop-signoff-proposal"]) ends, when the month is
-// not proposed for sign-off, with one next-step sentence: for a
-// moved figure it names that figure and month and the review below,
-// for the no-common-figure fallback it names only the current
-// review figures — and, for a person who can sign off (an admin,
-// while the button is on screen), that button's own label for the
-// current month. A better, unchanged or proposed result reads
-// exactly as before, and neither advice sentence is a warning: no
-// alert role and no risk or accent colour on the advice itself.
+// not proposed for sign-off and the person can sign off (an admin),
+// with one next-step sentence: for a moved figure it points to that
+// change under "Since the last sign-off", which has a row of that
+// name and a column of that month, and without that section it
+// names no place; for the no-common-figure fallback it names only
+// the review figures. A better, unchanged or proposed result and
+// the line of a person who cannot sign off read exactly as before,
+// and neither advice sentence is a warning: no alert role and no
+// risk or accent colour on the advice itself.
 //
 // Every /api/* call is mocked with page.route, registered before
 // bootAs's auth routes, and sign-in goes through bootAs in
@@ -289,7 +289,7 @@ test('issue2389 freeform', async ({ page }) => {
   await expect(line).toHaveText(
     'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, ' +
       '35.0% if corrected, 25.0 points worse. ' +
-      'Check proposed corrections row by row in the detail pane before relying on them.',
+      'Do not follow them for now; keep the forecast as it is.',
   );
   expect(await line.getAttribute('role')).toBe(null);
   let spans = await lineSpans(fresh, 'demand-realised-corrections');
@@ -299,12 +299,6 @@ test('issue2389 freeform', async ({ page }) => {
   expect(spans[1][1]).toBe(INK_3_RGB);
   expect(spans[1][1]).not.toBe(RISK_RGB);
   expect(spans[1][1]).not.toBe(ACCENT_RGB);
-  // The advice points at the detail pane, which really shows a
-  // proposed correction for the chosen row.
-  await expect(fresh.locator('[data-testid="demand-correction"] h3')).toHaveText(
-    'Proposed correction',
-  );
-  await expect(fresh.locator('[data-testid="demand-row"]')).toHaveCount(1);
   await fresh.close();
 
   // --- Demand: better and unchanged read exactly as before ---------
@@ -325,6 +319,9 @@ test('issue2389 freeform', async ({ page }) => {
   await fresh.close();
 
   // --- S&OP: a moved figure, for an admin ---------------------------
+  const movedLine =
+    'Not proposed: Open supply value for 2026-12 moved 9.1% since the 2026-10 sign-off ' +
+    '(the limit is 5.0%).';
   const movedProposal = {
     proposed: false,
     max_change: 0.05,
@@ -333,14 +330,20 @@ test('issue2389 freeform', async ({ page }) => {
     largest_month: '2026-12',
     since_month: '2026-10',
   };
+  const sinceSignoff = {
+    signed_month: '2026-10',
+    signed_by: 'Pat Admin',
+    signed_at: '2026-10-05T09:00:00+00:00',
+    months: [
+      { month: '2026-11', supply_value_delta: 0 },
+      { month: '2026-12', supply_value_delta: 398000 },
+    ],
+  };
   fresh = await openSopPage(context,
-    Object.assign(sopBase(), { signoff_proposal: movedProposal }), 'admin', pageErrors);
+    Object.assign(sopBase({ sinceSignoff }), { signoff_proposal: movedProposal }), 'admin', pageErrors);
   await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveText('Sign off 2026-11');
   await expect(fresh.locator('[data-testid="sop-signoff-proposal"]')).toHaveText(
-    'Not proposed: Open supply value for 2026-12 moved 9.1% since the 2026-10 sign-off ' +
-      '(the limit is 5.0%). ' +
-      'Check the Open supply value figure for 2026-12 in the review below, ' +
-      'then use "Sign off 2026-11" only if it still looks right.',
+    movedLine + ' Check that change under \u201cSince the last sign-off\u201d before you sign off.',
   );
   expect(await fresh.locator('[data-testid="sop-signoff-proposal"]').getAttribute('role')).toBe(
     null,
@@ -351,61 +354,36 @@ test('issue2389 freeform', async ({ page }) => {
   expect(spans[0][1]).toBe(INK_3_RGB);
   expect(spans[0][1]).not.toBe(RISK_RGB);
   expect(spans[0][1]).not.toBe(ACCENT_RGB);
-  // The review table the advice names is on the page.
-  await expect(fresh.locator('[data-testid="sop-table"]')).toHaveCount(1);
-  // With the sign-off panel open, the "Sign off 2026-11" button
-  // itself is off the page, so the advice drops the sign-off
-  // action and leaves only the figure check.
+  // The place the sentence names is there, with the figure and the
+  // month the line names: the review table has no row of that name.
+  const since = fresh.locator('[data-testid="sop-since"]');
+  await expect(since.locator('h2')).toHaveText('Since the last sign-off');
+  await expect(since.locator('th', { hasText: 'Open supply value' })).toHaveCount(1);
+  await expect(since.locator('th', { hasText: '2026-12' })).toHaveCount(1);
+  await expect(
+    fresh.locator('[data-testid="sop-table"] th', { hasText: 'Open supply value' }),
+  ).toHaveCount(0);
+  // The sentence stands while the sign-off panel is open.
   await fresh.click('[data-testid="sop-signoff-open"]');
   await expect(fresh.locator('[data-testid="sop-signoff-panel"]')).toBeVisible();
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveCount(0);
-  await expect.poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).toBe(
-    'Check the Open supply value figure for 2026-12 in the review below.',
+  await expect(fresh.locator('[data-testid="sop-signoff-proposal"]')).toHaveText(
+    movedLine + ' Check that change under \u201cSince the last sign-off\u201d before you sign off.',
   );
-  expect((await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).not.toContain('Sign off');
   await fresh.close();
 
-  // --- S&OP: a moved figure, for a non-admin — no sign-off action ---
+  // --- S&OP: a moved figure without the section: no place is named --
   fresh = await openSopPage(context,
-    Object.assign(sopBase(), { signoff_proposal: movedProposal }), 'user', pageErrors);
-  await expect.poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).toBe(
-    'Check the Open supply value figure for 2026-12 in the review below.',
-  );
-  expect((await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).not.toContain('Sign off');
-  spans = await lineSpans(fresh, 'sop-signoff-proposal');
-  expect(spans).toHaveLength(1);
-  expectOneSentence(spans[0][0]);
-  expect(spans[0][1]).toBe(INK_3_RGB);
-  expect(spans[0][1]).not.toBe(RISK_RGB);
-  expect(spans[0][1]).not.toBe(ACCENT_RGB);
-  expect(await fresh.locator('[data-testid="sop-signoff-proposal"]').getAttribute('role')).toBe(
-    null,
-  );
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveCount(0);
-  await fresh.close();
-
-  // --- S&OP: a moved figure after the month was already signed ------
-  fresh = await openSopPage(context,
-    Object.assign(
-      sopBase({
-        latestSignoff: {
-          actor_name: 'Pat Admin',
-          created_at: '2026-10-05T09:00:00+00:00',
-          note: null,
-        },
-      }),
-      { signoff_proposal: movedProposal },
-    ), 'admin', pageErrors);
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveText(
-    'Sign off 2026-11 again',
-  );
-  await expect.poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).toBe(
-    'Check the Open supply value figure for 2026-12 in the review below, ' +
-      'then use "Sign off 2026-11 again" only if it still looks right.',
+    Object.assign(sopBase({ sinceSignoff: null }), { signoff_proposal: movedProposal }), 'admin', pageErrors);
+  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toBeVisible();
+  await expect(fresh.locator('[data-testid="sop-since"]')).toHaveCount(0);
+  await expect(fresh.locator('[data-testid="sop-signoff-proposal"]')).toHaveText(
+    movedLine + ' Check that change before you sign off.',
   );
   await fresh.close();
 
-  // --- S&OP: no common figure, for an admin, with no comparison -----
+  // --- S&OP: no common figure, for an admin -------------------------
+  const nothingLine =
+    'Not proposed: no value figure of the 2026-10 sign-off can be compared with this review.';
   const nothingProposal = {
     proposed: false,
     max_change: 0.05,
@@ -414,54 +392,34 @@ test('issue2389 freeform', async ({ page }) => {
     largest_month: null,
     since_month: '2026-10',
   };
+  const sinceNothing = Object.assign({}, sinceSignoff, { months: [] });
   fresh = await openSopPage(context,
-    Object.assign(sopBase({ sinceSignoff: null }), { signoff_proposal: nothingProposal }), 'admin', pageErrors);
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveText('Sign off 2026-11');
-  await expect(fresh.locator('[data-testid="sop-since"]')).toHaveCount(0);
-  await expect
-    .poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0])
-    .toBe(
-      'Check the current review figures below, ' +
-        'then use "Sign off 2026-11" only if they still look right.',
-    );
-  const nothingText = (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0];
-  expectOneSentence(nothingText);
-  const nothingLower = nothingText.toLowerCase();
-  for (const word of ['since', 'compared', 'comparison', 'history', 'scenario', 'sign-offs']) {
-    expect(nothingLower).not.toContain(word);
-  }
-  expect(nothingText).toContain('current review figures');
-  await expect(fresh.locator('[data-testid="sop-table"]')).toHaveCount(1);
-  // With the sign-off panel open, the "Sign off 2026-11" button
-  // itself is off the page, so the advice drops the sign-off
-  // action and leaves only the current review figures check.
-  await fresh.click('[data-testid="sop-signoff-open"]');
-  await expect(fresh.locator('[data-testid="sop-signoff-panel"]')).toBeVisible();
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveCount(0);
-  await expect.poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).toBe(
-    'Check the current review figures below.',
+    Object.assign(sopBase({ sinceSignoff: sinceNothing }), { signoff_proposal: nothingProposal }), 'admin', pageErrors);
+  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toBeVisible();
+  await expect(fresh.locator('[data-testid="sop-signoff-proposal"]')).toHaveText(
+    nothingLine + ' Check the review figures below yourself before you sign off.',
   );
-  expect((await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).not.toContain('Sign off');
-  await fresh.close();
-
-  // --- S&OP: no common figure, for a non-admin ----------------------
-  fresh = await openSopPage(context,
-    Object.assign(sopBase({ sinceSignoff: null }), { signoff_proposal: nothingProposal }), 'user', pageErrors);
-  await expect.poll(async () => (await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).toBe(
-    'Check the current review figures below.',
-  );
-  expect((await lineSpans(fresh, 'sop-signoff-proposal'))[0][0]).not.toContain('Sign off');
   spans = await lineSpans(fresh, 'sop-signoff-proposal');
   expect(spans).toHaveLength(1);
   expectOneSentence(spans[0][0]);
   expect(spans[0][1]).toBe(INK_3_RGB);
-  expect(spans[0][1]).not.toBe(RISK_RGB);
-  expect(spans[0][1]).not.toBe(ACCENT_RGB);
-  expect(await fresh.locator('[data-testid="sop-signoff-proposal"]').getAttribute('role')).toBe(
-    null,
-  );
-  await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveCount(0);
+  await expect(fresh.locator('[data-testid="sop-table"]')).toHaveCount(1);
   await fresh.close();
+
+  // --- S&OP: who cannot sign off reads the line as before -----------
+  for (const [proposal, since_, text] of [
+    [movedProposal, sinceSignoff, movedLine],
+    [nothingProposal, sinceNothing, nothingLine],
+  ]) {
+    fresh = await openSopPage(context,
+      Object.assign(sopBase({ sinceSignoff: since_ }), { signoff_proposal: proposal }), 'user', pageErrors);
+    // The role read has answered: an admin's button would stand here.
+    await fresh.waitForTimeout(300);
+    await expect(fresh.locator('[data-testid="sop-signoff-open"]')).toHaveCount(0);
+    await expect(fresh.locator('[data-testid="sop-signoff-proposal"]')).toHaveText(text);
+    expect(await lineSpans(fresh, 'sop-signoff-proposal')).toHaveLength(0);
+    await fresh.close();
+  }
 
   // --- S&OP: proposed reads exactly as before -----------------------
   fresh = await openSopPage(context,

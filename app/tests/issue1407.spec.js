@@ -335,9 +335,9 @@ const STRING_PROPOSED_PROPOSAL = Object.assign({}, PROPOSED_PROPOSAL, {
 const PROPOSED_TEXT =
   'Proposed: sign off 2026-11. Since the 2026-10 sign-off, no value figure moved more than 2.0% (the limit is 5.0%).';
 const NOT_PROPOSED_TEXT =
-  'Not proposed: Open supply value for 2026-12 moved 9.1% since the 2026-10 sign-off (the limit is 5.0%). Check the Open supply value figure for 2026-12 in the review below, then use "Sign off 2026-11" only if it still looks right.';
+  'Not proposed: Open supply value for 2026-12 moved 9.1% since the 2026-10 sign-off (the limit is 5.0%). Check that change under \u201cSince the last sign-off\u201d before you sign off.';
 const NOTHING_TEXT =
-  'Not proposed: no value figure of the 2026-10 sign-off can be compared with this review. Check the current review figures below, then use "Sign off 2026-11" only if they still look right.';
+  'Not proposed: no value figure of the 2026-10 sign-off can be compared with this review. Check the review figures below yourself before you sign off.';
 
 // The /api paths this screen's run sends: the sign-in and shell
 // reads, the Overview's reads (the default view loads on sign-in)

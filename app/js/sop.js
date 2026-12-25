@@ -38,12 +38,11 @@
 // limit is <max_change>%)." — the label is the since card's for the
 // field — and otherwise it reads "Not proposed: no value figure of
 // the <since_month> sign-off can be compared with this review."
-// A not-proposed line ends with one next-step sentence in the
-// quiet advice class, not a warning: it names the moved figure and
-// month, or the current review figures when nothing can be
-// compared, and — only while the sign-off button itself is on
-// screen, for an admin with the panel closed — that button's own
-// label for the review month.
+// For a person who can sign off, a not-proposed line ends with one
+// next-step sentence in the quiet advice class, not a warning: after
+// a moved figure it points to that change under "Since the last
+// sign-off", while that section is on the screen, and when nothing
+// can be compared it asks for a look at the review figures.
 // Every percentage is the value times 100 to one decimal and every
 // value is escaped.
 //
@@ -854,33 +853,22 @@
   // role; a proposed line reads as before.
   // Every percentage is the value times 100 to one decimal and every
   // value is escaped.
-  // The sign-off button's label for a loaded review: the month of
-  // the answer, "again" once the month carries a sign-off. The
-  // proposal line's next-step sentence names this action only while
-  // the button itself is on screen.
-  function signoffActionLabel(data) {
-    var month = displayValue(data && data.review_month) || EM_DASH;
-    var signed =
-      data && data.latest_signoff && typeof data.latest_signoff === 'object';
-    return 'Sign off ' + month + (signed ? ' again' : '');
-  }
 
-  // The not-proposed line's next step: the moved figure and month
-  // when one moved, else the current review figures — the review
-  // table below the card is on screen in both branches, while a
-  // comparison, history or scenario section is not always there.
-  // Only while the sign-off button itself is on screen (an admin,
-  // with the panel closed) does it also name that button's label.
-  function notProposedAdvice(data, fieldLabel, largestMonth, moved) {
-    var advice = moved
-      ? 'Check the ' + fieldLabel + ' figure for ' + largestMonth + ' in the review below'
-      : 'Check the current review figures below';
-    if (isAdmin === true && !state.signoffAsk) {
-      advice +=
-        ', then use "' + signoffActionLabel(data) + '" only if ' +
-        (moved ? 'it still looks right' : 'they still look right');
+  // The not-proposed line's next step, for a person who can sign
+  // off; everyone else's line has none. The moved figure and its
+  // month stand under "Since the last sign-off" by the names the line
+  // uses, while the review table has other rows (Committed, Planned),
+  // so the sentence points there, and only while that section shows.
+  function notProposedAdvice(data, moved) {
+    if (isAdmin !== true) {
+      return '';
     }
-    return advice + '.';
+    if (!moved) {
+      return 'Check the review figures below yourself before you sign off.';
+    }
+    return sinceHtml(data) === ''
+      ? 'Check that change before you sign off.'
+      : 'Check that change under \u201c' + SINCE_HEADING + '\u201d before you sign off.';
   }
 
   function signoffProposalHtml(data) {
@@ -930,12 +918,14 @@
         'Not proposed: no value figure of the ' + sinceMonth +
         ' sign-off can be compared with this review.';
     }
+    var advice = notProposedAdvice(data, moved);
     return (
       '<p class="sop-signoff-proposal" data-testid="sop-signoff-proposal">' +
       esc(notProposedText) +
-      ' <span class="sop-signoff-proposal-advice">' +
-      esc(notProposedAdvice(data, fieldLabel, largestMonth, moved)) +
-      '</span></p>'
+      (advice === ''
+        ? ''
+        : ' <span class="sop-signoff-proposal-advice">' + esc(advice) + '</span>') +
+      '</p>'
     );
   }
 
@@ -1298,9 +1288,11 @@
     if (isAdmin !== true || state.signoffAsk) {
       return '';
     }
+    var month = displayValue(data.review_month) || EM_DASH;
+    var signed = data.latest_signoff && typeof data.latest_signoff === 'object';
     return (
       '<button type="button" class="btn btn-secondary sop-signoff-open" data-testid="sop-signoff-open">' +
-      esc(signoffActionLabel(data)) +
+      esc('Sign off ' + month + (signed ? ' again' : '')) +
       '</button>'
     );
   }

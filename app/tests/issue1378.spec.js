@@ -142,7 +142,7 @@ const LINE_BETTER =
 const LINE_TEXT_BETTER =
   'Proposed corrections: 1,200 periods with a proposal, 25.0% error as forecast, 10.0% if corrected, 15.0 points better.';
 const LINE_TEXT_WORSE =
-  'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, 35.0% if corrected, 25.0 points worse. Check proposed corrections row by row in the detail pane before relying on them.';
+  'Proposed corrections: 1,200 periods with a proposal, 10.0% error as forecast, 35.0% if corrected, 25.0 points worse. Do not follow them for now; keep the forecast as it is.';
 const LINE_TEXT_FLAT =
   'Proposed corrections: 1,200 periods with a proposal, 20.0% error as forecast, 20.0% if corrected, no change.';
 const LINE_TEXT_FAILED =

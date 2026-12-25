@@ -48,6 +48,25 @@
 // caret survive a redraw and a changed find returns the table to
 // its top. A return to #/log keeps the find; sign-out clears it.
 //
+// The Download CSV button: in the bar after the find box, at the
+// bar's right end, shown with the bar when the loaded log holds
+// rows and enabled for every signed-in user. It is disabled when
+// the find leaves no row. A click builds "decision-log.csv" from
+// the rows the table shows, in their order, with no request: the
+// header "List,Item,Site,Decision,Money,Outcome,Decided by,
+// Decided at", then one row per shown decision — the list name,
+// item code and site code, the Decision text as the column shows
+// it (an empty cell where it shows an em dash), the money as a
+// plain number (an empty cell without money), the Outcome word,
+// the decider's name as the Decided column shows it, and
+// decided_at as the API gives it. A text cell starting with "=",
+// "+", "-", "@", a tab or a CR gets a leading single quote; a
+// cell holding a comma, a double quote, a CR or an LF is wrapped
+// in double quotes with inner double quotes doubled. Every row,
+// the header included, ends with CRLF. The file goes out through
+// a text/csv Blob and an object URL, a temporary <a download>
+// that is removed afterwards and the URL revoked.
+//
 // The list cut line (issue #1600): the server lists at most 1,000
 // decisions per list, so when one or more of the three answers is an
 // array of exactly 1,000 entries — counted on the answers as
@@ -118,6 +137,8 @@
   var esc = window.Shared.esc;
 
   var isMoney = window.Shared.isFiniteNumber;
+
+  var asNumber = window.Shared.asNumber;
 
   // Whole dollars with thousands separators: 18720 -> "$18,720".
   // null/undefined (the only "without money" values) renders as an em dash.
@@ -279,7 +300,7 @@
     );
   }
 
-  function findHtml() {
+  function findHtml(visibleRows) {
     return (
       '<div class="log-bar">' +
         '<div class="log-find">' +
@@ -288,6 +309,10 @@
           'data-testid="log-find" placeholder="Item, site, decision or name" ' +
           'value="' + esc(state.find) + '" autocomplete="off" spellcheck="false">' +
         '</div>' +
+        '<button type="button" class="btn btn-secondary log-download" ' +
+        'data-testid="log-download"' +
+        (!visibleRows || !visibleRows.length ? ' disabled' : '') +
+        '>Download CSV</button>' +
       '</div>'
     );
   }
@@ -328,6 +353,118 @@
       }
       return false;
     });
+  }
+
+  /* --------------------------------- CSV --------------------------------- */
+
+  var CSV_HEADER = 'List,Item,Site,Decision,Money,Outcome,Decided by,Decided at';
+
+  // The CSV text cell: an empty cell for null and undefined, the
+  // string otherwise; a hostile non-string (a number, a boolean)
+  // carries its plain string form.
+  function csvText(value) {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    return typeof value === 'string' ? value : String(value);
+  }
+
+  // The CSV number cell: an empty cell for null and for anything
+  // that is not a usable number, a plain number (no dollar sign or
+  // thousands separators) otherwise.
+  function csvNumber(value) {
+    var number = asNumber(value);
+    return isNaN(number) ? '' : String(number);
+  }
+
+  // The spreadsheet formula guard: a text field that starts with
+  // "=", "+", "-", "@", a tab or a CR would run as a formula when
+  // the file is opened in a spreadsheet; a leading single quote
+  // keeps it text.
+  function csvGuard(text) {
+    var first = text.charAt(0);
+    if (
+      first === '=' ||
+      first === '+' ||
+      first === '-' ||
+      first === '@' ||
+      first === '\t' ||
+      first === '\r'
+    ) {
+      return "'" + text;
+    }
+    return text;
+  }
+
+  // One CSV field: a field containing a comma, a double quote, a CR
+  // or an LF is wrapped in double quotes, inner double quotes
+  // doubled; an empty field stays an empty cell.
+  function csvField(text) {
+    if (/[",\r\n]/.test(text)) {
+      return '"' + text.replace(/"/g, '""') + '"';
+    }
+    return text;
+  }
+
+  // A text column's cell: the formula guard, then the quoting.
+  function csvTextField(value) {
+    var text = csvText(value);
+    if (text !== '') {
+      text = csvGuard(text);
+    }
+    return csvField(text);
+  }
+
+  // The Decision column's CSV cell: the text as the column shows
+  // it, an empty cell where the column shows an em dash.
+  function decisionCsvText(entry) {
+    var text = decisionText(entry);
+    return text === EM_DASH ? '' : text;
+  }
+
+  // The log's CSV document: the header row, then one row per row
+  // the table shows, in that order, every row, the header
+  // included, ending with CRLF.
+  function logCsvText(rows) {
+    var lines = [CSV_HEADER];
+    for (var i = 0; i < rows.length; i++) {
+      var meta = rows[i].meta || {};
+      var entry = rows[i].entry || {};
+      var badge = statusBadge(entry);
+      lines.push(
+        [
+          csvTextField(meta.list),
+          csvTextField(entry.item_code),
+          csvTextField(entry.site_code),
+          csvTextField(decisionCsvText(entry)),
+          csvNumber(entry[meta.moneyField]),
+          csvTextField(badge ? badge.text : ''),
+          csvTextField(decidedByName(entry)),
+          csvTextField(entry.decided_at),
+        ].join(',')
+      );
+    }
+    return lines.join('\r\n') + '\r\n';
+  }
+
+  // The "Download CSV" action: the file is built from the rows the
+  // table shows — no request — and saved through a Blob and an
+  // object URL with a temporary <a download>, the anchor removed
+  // and the URL revoked afterwards.
+  function downloadLogCsv() {
+    var visible = filteredRows();
+    if (!visible.length) {
+      return;
+    }
+    var blob = new Blob([logCsvText(visible)], { type: 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'decision-log.csv';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }
 
   function skeletonRows(count) {
@@ -384,7 +521,7 @@
     var visible = filteredRows();
     rootEl.innerHTML =
       '<article class="card log-card" data-panel="log" aria-label="Decision log">' +
-        findHtml() +
+        findHtml(visible) +
         (state.cutLists.length ? cutLineHtml() : '') +
         '<div class="log-scroll">' +
           (visible.length
@@ -487,6 +624,12 @@
       var button = event.target && event.target.closest ? event.target.closest('button') : null;
       if (button && button.id === 'log-retry') {
         startLoad();
+      } else if (
+        button &&
+        button.getAttribute &&
+        button.getAttribute('data-testid') === 'log-download'
+      ) {
+        downloadLogCsv();
       }
     });
     rootEl.addEventListener('input', function (event) {

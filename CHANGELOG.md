@@ -962,6 +962,8 @@ code is the authority for details.
 - Table heads on the planner screens now use the same size, weight, colour, capitals and letter spacing
   as the screen design, except where that would make a table scroll sideways at a 1024px viewport, and
   row labels inside tables keep their existing look (#2395).
+- The Exceptions inbox now shows unacknowledged answered rows as "Answered" — with the snooze date when
+  snoozed — and lists unanswered rows before answered rows (#2297).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

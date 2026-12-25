@@ -956,6 +956,9 @@ code is the authority for details.
 - On the Releases screen, columns of bare figures — money, quantities and counts — now stand at the
   right with their headings above them, while word, date, delay and Data age columns stay at the left
   (#2385).
+- Order plan lines now explain each quantity in plain words, naming what set it, each fitting step that
+  changed it with the quantity after each step, and the result, with large numbers carrying thousands
+  separators (#2393).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

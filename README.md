@@ -761,7 +761,9 @@ views are:
 - **Order plan**: what to order, from whom and by when, with supplier risk badges, supplier
   minimums and below-minimum badges, suggested top-ups, with an admin's chosen top-ups
   included in the release, a release per supplier, transfer suggestions and their release,
-  and a CSV download.
+  and a CSV download. The Why column and CSV give a plain-words explanation of a purchase
+  line's quantity when one can be built from its arithmetic — what set it, each fitting
+  step that changed it and the final quantity, with thousands separators.
 - **Releases**: where each order released to the ERP stands, and the released transfer
   orders.
 - **Suppliers**: delivery performance, the risk rating with the items each supplier alone

@@ -343,7 +343,7 @@ test('issue292 freeform', async ({ page }) => {
     'Item and site',
     'Decision',
     'Money',
-    'Status',
+    'Outcome',
     'Decided',
   ]);
 

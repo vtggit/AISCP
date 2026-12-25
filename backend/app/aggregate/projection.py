@@ -42,7 +42,12 @@ reading as ``'acumatica'``, so an order number held by both ERPs
 hands over only to its own feed — a released order the feed still
 carries is never counted from the release, and its feed line counts
 it unless
-the line is stale.  Each line of an
+the line is stale.  When in-flight rows share one ERP — the row's
+``source_system`` through ``_hand_over_source``, a null one reading
+as ``'acumatica'`` — one ``origin`` and one ``order_nbr``, only the
+last row in the read, the oldest as the read is newest first,
+contributes; a row whose ``origin`` or ``order_nbr`` is not a string
+counts on its own.  Each line of an
 in-flight row (``item_code``, ``quantity``, ``unit_cost``, at the
 row's ``site_code``) is on-order supply for
 that item-site: it arrives on the first day of the row's ``month``
@@ -486,7 +491,13 @@ def _in_flight_supply_lines(
     on the first day of the row's ``month`` — ``start``, the
     projection's start date, when that day is earlier — valued at
     ``quantity x unit_cost``; from there the line behaves exactly
-    like an open purchase line.  A row whose item-site is not
+    like an open purchase line.  When in-flight rows share one ERP
+    (the row's ``source_system`` through ``_hand_over_source``, a
+    null one reading as ``'acumatica'``), one ``origin`` and one
+    ``order_nbr``, only the last row in ``release_rows`` — the
+    oldest, as the read is newest first — contributes; the others
+    contribute nothing, and a row whose ``origin`` or ``order_nbr``
+    is not a string counts on its own.  A row whose item-site is not
     recommendable is ignored by the setup's groups and review state,
     and a row with a malformed month, a non-string site code or a
     non-list snapshot contributes nothing — nothing here can raise on
@@ -494,7 +505,15 @@ def _in_flight_supply_lines(
     """
     supply: list[dict] = []
     feed_keys = _normalize_feed_order_numbers(feed_order_numbers)
-    for row in release_rows:
+    rows = list(release_rows)
+    # The in-flight rows, picked after the outcome, status, number
+    # and feed checks and before any other: among rows
+    # sharing one ERP, origin and order number, only the last in
+    # ``release_rows`` counts; a row whose origin or order number is
+    # not a string counts on its own.
+    selected: set[int] = set()
+    last_index_by_key: dict[tuple[str, str, str], int] = {}
+    for index, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
         if row.get("outcome") not in _IN_FLIGHT_OUTCOMES:
@@ -508,6 +527,17 @@ def _in_flight_supply_lines(
             isinstance(order_nbr, str)
             and (_hand_over_source(row.get("source_system")), order_nbr) in feed_keys
         ):
+            continue
+        origin = row.get("origin")
+        if isinstance(origin, str) and isinstance(order_nbr, str):
+            last_index_by_key[
+                (_hand_over_source(row.get("source_system")), origin, order_nbr)
+            ] = index
+        else:
+            selected.add(index)
+    selected.update(last_index_by_key.values())
+    for index, row in enumerate(rows):
+        if index not in selected:
             continue
         site_code = row.get("site_code")
         if not isinstance(site_code, str):

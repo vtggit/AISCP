@@ -823,7 +823,7 @@ The sidebar says when the feed last synced, and the header the date the data run
 Sign-in uses an OpenID Connect provider such as Keycloak, with the authorization-code flow
 and PKCE (`app/js/auth.js`). In development mode the screen asks for a development token
 instead. When a user-started call is refused with 401, the page first tries to renew the
-sign-in with the refresh token and, if that succeeds, retries the call once. A production
+sign-in with the refresh token and, if that succeeds, retries the call once. The page keeps the stored token's expiry from `expires_in` in memory and, before a non-background call is first sent, renews the sign-in when under 30,000 milliseconds remain. A production
 sign-in stores the address before leaving for the identity provider and restores it, query
 and all, only after the callback's state and code exchange succeed, reloads keep the whole
 address, and sign-out cuts it back to the screen so the next sign-in starts on the Overview.

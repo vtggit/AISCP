@@ -974,6 +974,8 @@ code is the authority for details.
   (#2321).
 - Figure columns in Across ERPs, the Demand screen's signals and the Overview's value by class now
   align to the right, while the text columns stay at the left (#2323).
+- A call now renews the sign-in ahead of its first send when the stored token has under 30,000
+  milliseconds left, so calls go out with a fresh token instead of waiting for a 401 (#2312).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

@@ -8,6 +8,19 @@
 // itself on window.SettingsPanels; the panel's module carries the
 // card's description.
 //
+// Above the cards, as #settings-root's first child, a tools block
+// (div.settings-tools): a "Find a setting" input whose text is kept
+// in the view's state across redraws and re-reads, and an index of
+// the cards that show, one button per card in page order, named by
+// the card's title. Typing in the input leaves a System or Personal
+// row only when its description holds the text, drops a card left
+// with no row, and hides a panel's card whose text does not hold
+// it; with no card showing once the list has loaded, the block
+// shows "No setting matches." in place of the index. A click on an
+// index button scrolls the view until the card's top meets the
+// view's top and focuses the card's title. A failed settings-list
+// read shows no tools block. reset() clears the input's text.
+//
 // Panels: a panel is a card in a module of its own — the mappings
 // panel (app/js/settings-mappings.js), the budgets panel
 // (app/js/settings-budgets.js), the impact panel
@@ -163,6 +176,7 @@
     updating: {}, // key: true while its PUT or DELETE is in flight
     errors: {}, // key: the message of the last failed change
     drafts: {}, // key: the text a number row's input keeps while it is edited
+    findText: '', // the find input's text, kept across redraws and re-reads
   };
   var loadSeq = 0;
   var rootEl = null;
@@ -303,6 +317,108 @@
 
   /* ------------------------------- render ------------------------------ */
 
+  function findQuery() {
+    return text(state.findText).trim().toLowerCase();
+  }
+
+  function descriptionMatches(entry) {
+    var query = findQuery();
+    return query === '' || text(entry && entry.description).toLowerCase().indexOf(query) !== -1;
+  }
+
+  function renderTools() {
+    var tools = el('div', 'settings-tools');
+    tools.setAttribute('data-testid', 'settings-tools');
+    var find = el('div', 'settings-find');
+    var label = el('label', 'settings-find-label', 'Find a setting');
+    label.setAttribute('for', 'settings-find-input');
+    var input = el('input', 'settings-find-input');
+    input.type = 'text';
+    input.id = 'settings-find-input';
+    input.setAttribute('data-testid', 'settings-find');
+    input.value = state.findText;
+    find.appendChild(label);
+    find.appendChild(input);
+    tools.appendChild(find);
+    return tools;
+  }
+
+  function visibleCards() {
+    var all = rootEl.querySelectorAll('article.settings-card');
+    var visible = [];
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].hidden) {
+        visible.push(all[i]);
+      }
+    }
+    return visible;
+  }
+
+  function applyFindToPanelCards() {
+    var query = findQuery();
+    if (query === '') {
+      return;
+    }
+    var all = rootEl.querySelectorAll('article.settings-card');
+    for (var i = 0; i < all.length; i++) {
+      var card = all[i];
+      if (card.hasAttribute('data-scope')) {
+        continue;
+      }
+      card.hidden = (card.textContent || '').toLowerCase().indexOf(query) === -1;
+    }
+  }
+
+  function finishTools(tools) {
+    applyFindToPanelCards();
+    var cards = visibleCards();
+    if (cards.length === 0) {
+      if (!state.loading) {
+        var none = el('p', 'settings-nomatch', 'No setting matches.');
+        none.setAttribute('data-testid', 'settings-nomatch');
+        tools.appendChild(none);
+      }
+      return;
+    }
+    var nav = el('nav', 'settings-index');
+    nav.setAttribute('aria-label', 'Sections');
+    nav.setAttribute('data-testid', 'settings-index');
+    for (var i = 0; i < cards.length; i++) {
+      var titleEl = cards[i].querySelector('.settings-card-title');
+      var button = el('button', 'settings-index-link', titleEl ? titleEl.textContent : '');
+      button.type = 'button';
+      nav.appendChild(button);
+    }
+    tools.appendChild(nav);
+  }
+
+  function handleIndexClick(button) {
+    var links = rootEl.querySelectorAll('.settings-index-link');
+    var index = -1;
+    for (var i = 0; i < links.length; i++) {
+      if (links[i] === button) {
+        index = i;
+        break;
+      }
+    }
+    if (index < 0) {
+      return;
+    }
+    var card = visibleCards()[index];
+    if (!card) {
+      return;
+    }
+    var view = document.getElementById('view-settings');
+    if (view) {
+      view.scrollTop += card.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    }
+    var title = card.querySelector('.settings-card-title');
+    if (title) {
+      title.setAttribute('tabindex', '-1');
+      title.focus({ preventScroll: true });
+    }
+  }
+
   function render() {
     if (!rootEl || !redraw) {
       return;
@@ -314,12 +430,18 @@
         rootEl.appendChild(renderError());
         return;
       }
+      var tools = renderTools();
+      rootEl.appendChild(tools);
       var wrap = el('div', 'settings');
       if (state.loading) {
         renderLoading(wrap);
       } else {
+        var query = findQuery();
         var cards = cardsFor(state.entries);
         for (var i = 0; i < cards.length; i++) {
+          if (query !== '' && cards[i].entries.length === 0) {
+            continue;
+          }
           wrap.appendChild(renderCard(cards[i]));
         }
       }
@@ -339,6 +461,7 @@
       for (var i = 0; i < panels.length; i++) {
         panels[i].render();
       }
+      finishTools(tools);
     });
   }
 
@@ -347,6 +470,9 @@
     var user = [];
     for (var i = 0; i < entries.length; i++) {
       var entry = entries[i];
+      if (!descriptionMatches(entry)) {
+        continue;
+      }
       if (entry.scope === 'system') {
         system.push(entry);
       } else if (entry.scope === 'user') {
@@ -491,11 +617,15 @@
   }
 
   function renderLoading(wrap) {
-    var titles = ['System', 'Personal'];
+    var titles = [
+      { title: 'System', scope: 'system' },
+      { title: 'Personal', scope: 'user' },
+    ];
     for (var i = 0; i < titles.length; i++) {
       var card = el('article', 'card settings-card');
-      card.setAttribute('aria-label', titles[i]);
-      card.appendChild(el('h2', 'settings-card-title', titles[i]));
+      card.setAttribute('data-scope', titles[i].scope);
+      card.setAttribute('aria-label', titles[i].title);
+      card.appendChild(el('h2', 'settings-card-title', titles[i].title));
       for (var j = 0; j < 2; j++) {
         var row = el('div', 'settings-row');
         row.appendChild(el('span', 'settings-row-skel'));
@@ -741,6 +871,7 @@
     state.updating = {};
     state.errors = {};
     state.drafts = {};
+    state.findText = '';
     if (rootEl) {
       rootEl.textContent = '';
     }
@@ -808,6 +939,10 @@
       if (!button || button.disabled) {
         return;
       }
+      if (button.classList.contains('settings-index-link')) {
+        handleIndexClick(button);
+        return;
+      }
       // The panels' buttons — the mappings card's, the budgets card's
       // and the impact card's among them — before the view's own
       // settings branches: a panel that answers true took the click.
@@ -844,6 +979,11 @@
     rootEl.addEventListener('input', function (event) {
       var target = event.target;
       if (!target) {
+        return;
+      }
+      if (target.id === 'settings-find-input') {
+        state.findText = target.value;
+        render();
         return;
       }
       // A number row's input has no id: the typed text is kept by the

@@ -95,6 +95,38 @@
   font-size: 13px;
 }
 
+/* The find box: after the Signal and ERP filters, before Refresh.
+   The input is drawn like the Signal filter — the same height,
+   border and font size — and keeps room for its label and at
+   least 150px of input when the toolbar wraps narrow. */
+.ex-find {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.ex-find-label {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+
+.ex-find-input {
+  flex: 1 1 150px;
+  min-width: 150px;
+  max-width: 320px;
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
 /* The notes: the failed-sources line and the non-admin note. */
 .ex-note {
   margin: 0;

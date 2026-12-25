@@ -53,6 +53,20 @@
 // refetch keeps the choice while the answer still carries the kind
 // and returns to "All signals" otherwise.
 //
+// The find box ([data-testid="exceptions-find"], a search input
+// labelled "Find" in a div.ex-find after the Signal filter and
+// the ERP filter, before Refresh) filters the current answer
+// client-side at every keystroke: a row shows only when its item
+// code, site code, the words of its Signal column or its detail
+// holds the box's trimmed text, in any case. It makes no request
+// and combines with "New only", the Signal filter and the ERP
+// filter, a row showing only when it passes every one in force;
+// a combination that leaves no row replaces the table with "No
+// exceptions match these filters." — "New only" alone, with the
+// box empty, keeping "Nothing new today." A refetch keeps the
+// text and applies it to the new answer; a reset (sign-out)
+// clears it. The trimmed text is part of the listKey.
+//
 // While the newest GET /api/erp-sources answer names two or more
 // ERPs, the toolbar carries the "ERP" filter
 // ([data-testid="exceptions-erp-filter"], a select aria-labelled
@@ -76,9 +90,9 @@
 // exception ([data-testid="exceptions-row"]): the rows without an
 // answer first and the answered rows after them, each group in the
 // answer's order, the partition applied to the rows that remain
-// after the client-side filters ("New only", the Signal and the
-// ERP filter) and to whatever answer the "Show snoozed" refetch
-// returns:
+// after the client-side filters ("New only", the Signal, the ERP
+// filter and the find box) and to whatever answer the "Show
+// snoozed" refetch returns:
 // Severity ("High" or "Medium", the raw value on the cell's
 // data-severity attribute), Signal (the words of the row's kind:
 // the kind map's name for a kind it names, whatever the row's
@@ -161,8 +175,9 @@
 // contents, and the helper then puts two things back. The table
 // region's scroll height comes back while the listKey stays the
 // same and starts at the region's top with another; the listKey is
-// "Show snoozed", "New only", the Signal and the ERP filter in one
-// value, and null without an answer. The keyboard focus goes back
+// "Show snoozed", "New only", the Signal and the ERP filter and
+// the find's trimmed text in one value, and null without an
+// answer. The keyboard focus goes back
 // to the control that held it — found by its tag, its id, its
 // name, its data-* attributes and the data-row of the row it stands
 // in, a text field with its caret — or, when the row is still
@@ -240,6 +255,7 @@
       showSnoozed: false, // the "Show snoozed" checkbox
       newOnly: false, // the "New only" client-side filter
       kindFilter: '', // the "Signal" kind filter ('' = All signals)
+      find: '', // the find box's text, as typed
       erpSources: null, // the newest applied GET /api/erp-sources index, or none
       erpFilter: '', // the "ERP" filter's choice ('' = All ERPs)
       acting: false, // an action request is out
@@ -270,10 +286,10 @@
   var nonEmptyString = window.Shared.nonEmptyString;
 
   // The key of what the table shows: "Show snoozed", "New only",
-  // the Signal and the ERP filter in one value, null without an
-  // answer. While it stays the same across a redraw the table
-  // region keeps its scroll height; with another it starts at its
-  // top.
+  // the Signal and the ERP filter and the find's trimmed text in
+  // one value, null without an answer. While it stays the same
+  // across a redraw the table region keeps its scroll height; with
+  // another it starts at its top.
   function listKey() {
     if (!state.answer) {
       return null;
@@ -285,8 +301,18 @@
       '\u0000' +
       state.kindFilter +
       '\u0000' +
-      state.erpFilter
+      state.erpFilter +
+      '\u0000' +
+      trimmedFind()
     );
+  }
+
+  // The find box's text, trimmed: empty when the box holds only
+  // whitespace, the text itself (as typed) otherwise. The listKey
+  // and the find match both read it, so a new find starts the
+  // table at its top and an empty box filters nothing.
+  function trimmedFind() {
+    return typeof state.find === 'string' ? state.find.trim() : '';
   }
 
   function pad2(n) {
@@ -397,6 +423,30 @@
       return false;
     }
     return String(row.kind) === state.kindFilter;
+  }
+
+  // Does the row pass the find box? An empty (whitespace-only)
+  // box passes every row; otherwise the trimmed text, in any
+  // case, must be held by the item code, the site code, the
+  // words of the Signal column or the detail — a non-string
+  // field holds nothing.
+  function findMatches(row) {
+    var needle = trimmedFind().toLowerCase();
+    if (needle === '') {
+      return true;
+    }
+    var fields = [
+      row ? row.item_code : null,
+      row ? row.site_code : null,
+      kindLabel(row),
+      row ? row.detail : null,
+    ];
+    for (var i = 0; i < fields.length; i++) {
+      if (typeof fields[i] === 'string' && fields[i].toLowerCase().indexOf(needle) !== -1) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // The row's ERP source, from the newest applied answer of
@@ -883,6 +933,21 @@
     }
   }
 
+  function onRootInput(event) {
+    var target = event.target;
+    if (!target || !target.getAttribute) {
+      return;
+    }
+    if (target.getAttribute('data-testid') === 'exceptions-find') {
+      // A client-side filter over the current answer at every
+      // keystroke: it re-renders the table without any request,
+      // and a refetch keeps the text. The place keeper puts the
+      // focus and the caret back, by the input's id.
+      state.find = typeof target.value === 'string' ? target.value : '';
+      render();
+    }
+  }
+
   /* ------------------------------ rendering ---------------------------- */
 
   // Every redraw goes through the place keeper: it runs the rebuild
@@ -1018,6 +1083,24 @@
       erpFilterSelect.value = state.erpFilter;
       bar.appendChild(erpFilterSelect);
     }
+    // The find box: after the Signal filter and the ERP filter,
+    // before Refresh. A search input labelled "Find", keeping the
+    // text as typed across every redraw; each keystroke re-renders
+    // the table client-side, and the place keeper puts the focus
+    // and the caret back by the input's id.
+    var findBox = el('div', 'ex-find');
+    findBox.appendChild(
+      el('label', 'ex-find-label', 'Find', { for: 'exceptions-find-input' })
+    );
+    var findInput = el('input', 'ex-find-input', null, {
+      id: 'exceptions-find-input',
+      type: 'search',
+      'data-testid': 'exceptions-find',
+      placeholder: 'Item, site, signal or detail',
+    });
+    findInput.value = typeof state.find === 'string' ? state.find : '';
+    findBox.appendChild(findInput);
+    bar.appendChild(findBox);
     var refresh = el(
       'button',
       'btn btn-secondary ex-refresh',
@@ -1103,7 +1186,12 @@
       // Never loaded yet (pre-sign-in activation, or right after a
       // reset): the first-load state is the skeleton.
       region.appendChild(skeleton());
-    } else if (state.kindFilter === '' && state.erpFilter === '' && !state.newOnly) {
+    } else if (
+      state.kindFilter === '' &&
+      state.erpFilter === '' &&
+      !state.newOnly &&
+      trimmedFind() === ''
+    ) {
       // No filter in force: the whole answer, and the screen's
       // generic empty note when it carries no rows at all.
       if (answer.rows.length === 0) {
@@ -1115,11 +1203,13 @@
       }
     } else {
       // The client-side filters over the current answer: the Signal
-      // filter, "New only" and the ERP filter combine — a row shows
+      // filter, "New only", the ERP filter and the find box combine
+      // — a row shows
       // only when it passes every one that is in force. No request
       // is involved; when the combination leaves no row the table
       // is replaced by the empty note — "Nothing new today." for
-      // "New only" alone, the filters' note otherwise.
+      // "New only" alone with the box empty, the filters' note
+      // otherwise.
       var visible = [];
       for (var i = 0; i < answer.rows.length; i++) {
         var row = answer.rows[i];
@@ -1135,9 +1225,13 @@
         if (state.erpFilter !== '' && erpSourceOf(row) !== state.erpFilter) {
           continue;
         }
+        if (!findMatches(row)) {
+          continue;
+        }
         visible.push(row);
       }
-      var newOnlyAlone = state.kindFilter === '' && state.erpFilter === '';
+      var newOnlyAlone =
+        state.kindFilter === '' && state.erpFilter === '' && trimmedFind() === '';
       if (visible.length === 0) {
         region.appendChild(
           el(
@@ -1355,6 +1449,7 @@
     keeper = window.Shared.placeKeeper(rootEl, '.ex-scroll');
     rootEl.addEventListener('click', onRootClick);
     rootEl.addEventListener('change', onRootChange);
+    rootEl.addEventListener('input', onRootInput);
     render();
 
     var appEl = document.getElementById(APP_ID);

@@ -8,12 +8,14 @@
 //     with its group names, as today;
 //   * the Work queue and Demand lists keep their detail pane
 //     beside them, dropping one column the detail shows;
-//   * the Across ERPs sides stack to 1040px and stand beside each
-//     other above it, their states in the page font, each on one
-//     line when its text fits its cell and on more when it does
-//     not (how wide text is drawn depends on the font, and GitHub's
-//     runners draw another than other machines), and the
-//     Exceptions signals keep their words whole.
+//   * the Across ERPs sides stand beside each other only in a row
+//     of 1056px or more and stack in a narrower one (here they stand
+//     beside each other at 1279px and stack at the others), their
+//     states in the page font, each on one line when its text fits
+//     its cell and on more when it does not (how wide text is drawn
+//     depends on the font, and GitHub's runners draw another than
+//     other machines), and the Exceptions signals keep their words
+//     whole.
 //
 // Every /api/* call is mocked with one catch-all page.route
 // handler registered before bootAs, which signs in as an admin
@@ -748,24 +750,21 @@ function acrossProbe(expected) {
       const first = (getComputedStyle(state).fontFamily || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
       if (first !== 'IBM Plex Sans') problems.push('state ' + index + ' is in ' + first);
     });
-    if (expected.width >= 1041) {
+    // The sides stand beside each other only in a row of 1056px or
+    // more; in a narrower one they stack, each as wide as the row.
+    const row = active.querySelector('.across-sides');
+    const rowWidth = row ? row.clientWidth : 0;
+    if ([1279].includes(expected.width)) {
+      if (rowWidth < 1056) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
       if (rectOf(sides[1]).left < rectOf(sides[0]).right - 1.5) problems.push('the sides do not stand beside each other');
       if (Math.abs(rectOf(sides[1]).top - rectOf(sides[0]).top) > 2) problems.push('the sides do not line up');
-      if (expected.width === 1041 || expected.width === 1280) {
-        const sideStyle = getComputedStyle(sides[0]);
-        const contentWidth =
-          rectOf(sides[0]).width -
-          parseFloat(sideStyle.paddingLeft) -
-          parseFloat(sideStyle.paddingRight) -
-          parseFloat(sideStyle.borderLeftWidth) -
-          parseFloat(sideStyle.borderRightWidth);
-        if (contentWidth < 440 || contentWidth > 480) {
-          problems.push('a side content is ' + contentWidth + ' wide at ' + expected.width + 'px');
-        }
-      }
     } else {
+      if (rowWidth >= 1056) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
       if (rectOf(sides[1]).top < rectOf(sides[0]).bottom - 1.5) problems.push('the sides do not stack');
       if (Math.abs(rectOf(sides[1]).left - rectOf(sides[0]).left) > 2) problems.push('the stacked sides do not line up');
+      if (Math.abs(rectOf(sides[0]).width - rowWidth) > 1) {
+        problems.push('a stacked side is ' + rectOf(sides[0]).width + ' wide in a row of ' + rowWidth);
+      }
     }
     const firstStates = Array.from(sides[0].querySelectorAll('.across-state'));
     const secondStates = Array.from(sides[1].querySelectorAll('.across-state'));

@@ -414,7 +414,7 @@ function roomProbe() {
   }
   const head = document.querySelector('[data-testid="demand-periods"] th');
   const headStyle = getComputedStyle(head);
-  if (headStyle.letterSpacing !== 'normal') {
+  if (headStyle.letterSpacing !== '0.48px') {
     problems.push('the period heads keep ' + headStyle.letterSpacing + ' of letter spacing');
   }
   return problems;

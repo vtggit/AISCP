@@ -437,10 +437,10 @@
 .d-periods th {
   padding: 0 var(--space-2) var(--space-1);
   border-bottom: 1px solid var(--color-border);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: normal;
+  letter-spacing: 0.04em;
   color: var(--color-ink-3);
   text-align: left;
 }
@@ -618,7 +618,7 @@
 .d-signals-table th {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-border);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;

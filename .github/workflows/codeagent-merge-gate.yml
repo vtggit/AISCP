@@ -15,8 +15,12 @@
 # A frontend proof under app/e2e/ (an [e2e-proof] slice) needs the REAL stack, as in
 # the engine's gate: scripts/ca_gate/e2e_proofs.sh migrates the Postgres service,
 # starts the backend from the PR, serves app/ through a proxy that forwards /api/ as
-# production's nginx does, and runs app/e2e/ in the same Playwright image. A PR
-# proven only by e2e specs skips the mocked suite.
+# production's nginx does, and runs app/e2e/ in the same Playwright image.
+#
+# PAGE TESTS: a PR that changes the frontend also runs the whole page suite (app/tests),
+# whatever proves it, and a page test it newly breaks fails this job. A test that was red on
+# the base already, or that passes when run again, is only named
+# (scripts/ca_gate/page_tests.py).
 name: CodeAgent merge gate
 
 on:
@@ -111,16 +115,21 @@ jobs:
             echo "repo_root=backend" >> "$GITHUB_OUTPUT"
           fi
           # Frontend proofs come in two kinds. A spec under e2e/ runs on the real stack
-          # (the e2e step below); any other spec runs in the mocked suite. A PR proven
-          # only by e2e specs skips the mocked suite, whose junit holds none of them.
+          # (the e2e step below); any other spec is one of the page tests.
           MOCKED=true; E2E=false
           if [ "$FAM" = "frontend" ] && [ -n "$NODES" ]; then
             if printf '%s\n' "$NODES" | grep -q '^e2e/'; then E2E=true; fi
             if ! printf '%s\n' "$NODES" | grep -v '^e2e/' | grep -q .; then MOCKED=false; fi
           fi
-          echo "mocked=$MOCKED" >> "$GITHUB_OUTPUT"
+          # The page tests run for their own proofs and for every PR that changes the frontend
+          # outside e2e/ or this gate, whatever proves it: they are a gate of their own.
+          PAGES=false
+          if [ "$FAM" = "frontend" ]; then PAGES=$MOCKED; fi
+          if grep -v '^app/e2e/' "${RUNNER_TEMP}/changed.txt" |
+            grep -qE '^(app/|scripts/ca_gate/page_)'; then PAGES=true; fi
+          echo "pages=$PAGES" >> "$GITHUB_OUTPUT"
           echo "e2e=$E2E" >> "$GITHUB_OUTPUT"
-          echo "frontend passes: mocked=$MOCKED e2e=$E2E"
+          echo "page tests: $PAGES, e2e proofs: $E2E"
 
       - name: Install backend deps
         if: steps.fam.outputs.family == 'backend'
@@ -159,53 +168,15 @@ jobs:
               > "${RUNNER_TEMP}/report.xml"
           fi
 
-      - name: Run frontend Playwright suite -> junitxml
-        if: steps.fam.outputs.family == 'frontend' && steps.fam.outputs.mocked == 'true'
+      - name: Run the page tests -> junitxml
+        id: pages
+        if: steps.fam.outputs.pages == 'true'
         run: |
-          # Serve the static frontend for the suite (AIDW#306): before this, NOTHING
-          # listened while the specs ran, every navigating spec died on ECONNREFUSED,
-          # and `|| true` swallowed it — a frontend PR could not be honestly proven.
-          python3 -m http.server 8080 --bind 127.0.0.1 --directory app > /tmp/static.log 2>&1 &
-          for i in $(seq 1 50); do curl -sf -o /dev/null http://127.0.0.1:8080/ && break; sleep 0.2; done
-          curl -sf -o /dev/null http://127.0.0.1:8080/ || {
-            echo "::error::static server never became ready at http://127.0.0.1:8080 — infrastructure failure, no spec ran"
-            cat /tmp/static.log; exit 1; }
-          cd app/tests
-          # rc is CAPTURED, not swallowed: the contract gate is the arbiter of the PROOF
-          # nodeids in the junit, so unrelated live-stack specs (they assume a real
-          # backend and fail 501 against a static server) may be red here without
-          # failing the job — but the infra classes below fail it LOUDLY, named.
-          # Run the suite in the official Playwright image, which carries the browsers and
-          # their system libraries, as the engine's own build gate does. Host networking
-          # reaches the static server;
-          # the runner's uid owns what it writes, so the next checkout can clean it.
-          # Mount the whole frontend root and run from its tests dir, as the engine's
-          # build gate does: a spec that reads ../js/<screen>.js passed the build and
-          # then failed here, where only app/tests was mounted (#1077).
-          docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e BASE_URL=http://127.0.0.1:8080 -v "$(dirname "$PWD")":/app -w /app/tests \
-            mcr.microsoft.com/playwright:v1.57.0-noble bash -c \
-            'npm i --prefix "$PWD" @playwright/test@1.57.0 --no-save --no-audit --no-fund --silent && npx playwright test --output=test-results' \
-            && rc=0 || rc=$?
-          [ -f report.xml ] || {
-            echo "::error::playwright produced no junit (rc=$rc) — an npx/container failure, not a spec verdict"; exit 1; }
-          if grep -E 'net::ERR_CONNECTION_|net::ERR_EMPTY_RESPONSE|ECONNREFUSED' report.xml | grep -q '127.0.0.1:8080'; then
-            echo "::error::spec(s) could not reach the served app at http://127.0.0.1:8080 — infrastructure failure, not an assertion"
-            exit 1; fi
-          echo "playwright exited rc=$rc — proof verdicts are enforced by the contract gate"
-          # playwright.config.js writes ./report.xml (junit reporter); mirror the
-          # local builder's fixup: add the repo-relative `file` attr per testcase
-          # so the checker's changed-files binding + --repo-root stripping align.
-          python - <<'PY'
-          import xml.etree.ElementTree as ET
-          t = ET.parse("report.xml")
-          for tc in t.getroot().iter("testcase"):
-              cn = tc.get("classname") or ""
-              if cn and not tc.get("file"):
-                  tc.set("file", "app/tests/%s" % cn)
-          t.write("report.xml")
-          PY
-          cp report.xml "${RUNNER_TEMP}/report.xml"
+          # Exit 1 is a red spec, which the gates below judge; anything else is no verdict.
+          bash scripts/ca_gate/page_suite.sh app "${RUNNER_TEMP}/pages.xml" || [ $? -eq 1 ]
+          if [ "${{ steps.fam.outputs.family }}" = "frontend" ]; then
+            cp "${RUNNER_TEMP}/pages.xml" "${RUNNER_TEMP}/report.xml"
+          fi
 
       - name: Install backend deps (e2e proofs)
         if: steps.fam.outputs.e2e == 'true'
@@ -241,3 +212,9 @@ jobs:
             --junit "${RUNNER_TEMP}/report.xml" \
             --changed-files-file "${RUNNER_TEMP}/changed.txt" \
             --repo-root "${{ steps.fam.outputs.repo_root }}"
+
+      - name: Page tests gate (enforcing)
+        # A verdict of its own, shown even when the contract gate has already failed.
+        if: ${{ !cancelled() && steps.pages.outcome == 'success' }}
+        # HEAD is GitHub's merge of the pull request into its base, so HEAD^1 is that base.
+        run: python scripts/ca_gate/page_tests.py --report "${RUNNER_TEMP}/pages.xml" --base HEAD^1

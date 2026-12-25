@@ -178,10 +178,14 @@
   white-space: nowrap;
 }
 
-/* The two sides, side by side; they stack at 1040px and below. */
+/* The two sides stand beside each other where each can be 520px
+   wide, in a row of 1056px or more: there both site tables fit long
+   site codes and nine-digit amounts in the page's own fonts. In a
+   narrower row they stack, one above the other: with the sidebar at
+   the left that is below 1346px, and with the top bar below 1114px. */
 .across-sides {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
   gap: var(--space-4);
   min-width: 0;
 }
@@ -262,8 +266,8 @@
   border-bottom: 1px solid var(--color-border-soft);
 }
 
-/* The heads keep their small letters (#2395): from 1041px two of
-   these tables stand side by side, and there the design's capitals
+/* The heads keep their small letters (#2395): where two of these
+   tables stand side by side, the design's capitals
    do not fit. The states would break onto a second line, and long
    site codes or quantities would make the table scroll sideways. */
 .across-table th {
@@ -305,9 +309,10 @@
   color: var(--color-ink-3);
 }
 
-/* From 1041px on the two sides stand beside each other: the heads
-   wrap first, and a state that no longer fits takes a second line
-   in its capped column, with tighter cell sides to make room. */
+/* From 1041px on, where the two sides may stand beside each other,
+   the heads wrap first, and a state that no longer fits takes a
+   second line in its capped column, with tighter cell sides to make
+   room. */
 @media (min-width: 1041px) {
   .across-table th,
   .across-table td {
@@ -317,12 +322,5 @@
   .across-table .across-state {
     width: 9rem;
     white-space: normal;
-  }
-}
-
-/* Narrow: the two sides stack, one above the other. */
-@media (max-width: 1040px) {
-  .across-sides {
-    grid-template-columns: 1fr;
   }
 }

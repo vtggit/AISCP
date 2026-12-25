@@ -547,6 +547,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   as the residual after that count — with no note when every receipt counts, the figure reads "No
   promised dates", or the counts do not add up, leaving the figure and its column width unchanged
   (`app/js/suppliers.js`).
+- On the Suppliers screen, the figure heads and cells under them sit right: Receipts, Late, Avg days
+  late, Max days late, Avg lead time (d) and P90 lead time (d) in the performance table, On time and
+  Lead-time variation in the risk table, Minimum in the order minimums table, and Minimum, Lot size,
+  Maximum and Lead time (d) in the terms table; the other heads and cells, including every column of
+  the second-sources table, stay left (`app/css/suppliers.css`).
 
 ### Several ERPs
 

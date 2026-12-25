@@ -970,6 +970,8 @@ code is the authority for details.
   row labels inside tables keep their existing look (#2395).
 - The Exceptions inbox now shows unacknowledged answered rows as "Answered" — with the snooze date when
   snoozed — and lists unanswered rows before answered rows (#2297).
+- Numeric figures and their heads on the Suppliers screen now stand right, while text columns stay left
+  (#2321).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

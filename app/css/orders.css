@@ -777,3 +777,15 @@
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
+
+/* Narrow screens. */
+@media (max-width: 900px) {
+  /* The heads keep their small letters here (#2395): with the
+     design's capitals the tables would start to scroll sideways, or
+     scroll further. */
+  .op-table thead th {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+}

@@ -344,6 +344,15 @@
     padding: var(--space-4);
   }
 
+  /* The heads keep their small letters here (#2395): with the
+     design's capitals the tables would start to scroll sideways, or
+     scroll further. */
+  .wb-table thead th {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
   .wb-refresh,
   .wb-push {
     flex: 1 1 100%;

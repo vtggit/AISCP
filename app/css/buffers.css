@@ -687,6 +687,17 @@
     padding: var(--space-4);
   }
 
+  /* The heads keep their small letters here (#2395): with the
+     design's capitals the tables would start to scroll sideways, or
+     scroll further. */
+  .bf-table thead th,
+  .bf-cand-table thead th,
+  .bf-perf-table thead th {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
   .bf-refresh {
     flex: 1 1 100%;
   }

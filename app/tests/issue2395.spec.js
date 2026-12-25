@@ -10,7 +10,9 @@
 // the app's own font (IBM Plex) they would start to scroll sideways,
 // or scroll further, in an ordinary desktop window. The container this
 // spec runs in cannot load that font and draws a narrower one, so it
-// cannot see most of that: the spec holds the heads themselves.
+// cannot see most of that: the spec holds the heads themselves. For
+// the same reason the Order plan, Suppliers, Push to ERP and Buffers
+// keep their heads in a window up to 900px wide.
 //
 // Every /api/* call is mocked with page.route, registered before
 // bootAs's auth routes, and sign-in goes through bootAs in
@@ -61,13 +63,13 @@ function acrossSite(siteCode, onHand, reorder, suggested, category, excess) {
   };
 }
 const ACROSS_SIDES = [
-  { source_system: 'acumatica', item_code: 'AACOMPUT01', on_hand_units: 1363, sites: [
-    acrossSite('WHOLESALE', 1245, 1339, 0, null, 420),
+  { source_system: 'acumatica', item_code: 'AACOMPUT01', on_hand_units: 363, sites: [
+    acrossSite('WHOLESALE', 245, 339, 0, null, 60),
     acrossSite('RETAIL', 118, 160, 250, 'at_risk', 0),
   ] },
-  { source_system: 'odoo', item_code: 'DESK0005', on_hand_units: 1652, sites: [
+  { source_system: 'odoo', item_code: 'DESK0005', on_hand_units: 652, sites: [
     acrossSite('MAIN', 65, 90, 120, 'likely', 0),
-    acrossSite('EAST', 1587, 1339, 0, null, 700),
+    acrossSite('EAST', 587, 339, 0, null, 70),
   ] },
 ];
 
@@ -195,6 +197,14 @@ async function expectKept(page, selector) {
   expect(await headStyle(page, selector), selector).toEqual(KEPT[selector]);
 }
 
+async function expectSmallWhenNarrow(page, selectors) {
+  await page.setViewportSize({ width: 900, height: 900 });
+  for (const selector of selectors) {
+    expect(await headStyle(page, selector), selector + ' at 900 px').toEqual(SMALL);
+  }
+  await page.setViewportSize({ width: 1024, height: 900 });
+}
+
 // The Across ERPs tables: one that scrolls sideways, or a state that
 // breaks onto a second line.
 function acrossProblems() {
@@ -295,6 +305,7 @@ test('issue2395 freeform', async ({ page }) => {
   await page.locator('[data-testid="orders-transfers-show"]').click();
   await expectCanonical(page, '.op-transfers-table thead th');
   await expectCanonical(page, '.op-top-ups-table thead th');
+  await expectSmallWhenNarrow(page, ['.op-table thead th', '.op-transfers-table thead th', '.op-top-ups-table thead th']);
 
   // Releases: the orders table, the expanded lines table, transfers
   // and the standing-grants tables.
@@ -318,6 +329,7 @@ test('issue2395 freeform', async ({ page }) => {
   await expectCanonical(page, '.sp-risk-table thead th');
   await expectCanonical(page, '.sp-second-table thead th');
   await expectCanonical(page, '.sp-minimums-table thead th');
+  await expectSmallWhenNarrow(page, ['.sp-table thead th', '.sp-terms-table thead th', '.sp-risk-table thead th', '.sp-second-table thead th', '.sp-minimums-table thead th']);
 
   // Expedite.
   await go(page, 'expedite');
@@ -327,12 +339,14 @@ test('issue2395 freeform', async ({ page }) => {
   await go(page, 'writeback');
   await expectCanonical(page, '[data-testid="writeback-table"] thead th');
   await expectCanonical(page, '[data-testid="writeback-history"] thead th');
+  await expectSmallWhenNarrow(page, ['[data-testid="writeback-table"] thead th', '[data-testid="writeback-history"] thead th']);
 
   // Buffers: the plan, candidates and performance tables.
   await go(page, 'buffers');
   await expectCanonical(page, '.bf-table thead th');
   await expectCanonical(page, '.bf-cand-table thead th');
   await expectCanonical(page, '.bf-perf-table thead th');
+  await expectSmallWhenNarrow(page, ['.bf-table thead th', '.bf-cand-table thead th', '.bf-perf-table thead th']);
 
   // Settings: the intermittent-impact, service-curve and demand-basis
   // tables, and the head rows of the mappings and of the budgets.

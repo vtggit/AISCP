@@ -923,3 +923,19 @@
 .sp-minimums-message.is-ok {
   color: var(--color-ink-2);
 }
+
+/* Narrow screens. */
+@media (max-width: 900px) {
+  /* The heads keep their small letters here (#2395): with the
+     design's capitals the tables would start to scroll sideways, or
+     scroll further. */
+  .sp-table thead th,
+  .sp-terms-table thead th,
+  .sp-risk-table thead th,
+  .sp-second-table thead th,
+  .sp-minimums-table thead th {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+}

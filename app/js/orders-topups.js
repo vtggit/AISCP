@@ -518,9 +518,9 @@
       '<th scope="col">Item and Site</th>' +
       '<th scope="col">Pulled forward</th>' +
       '<th scope="col">Order by</th>' +
-      '<th scope="col">Quantity</th>' +
-      '<th scope="col">Value</th>' +
-      '<th scope="col">Holding cost</th>' +
+      '<th scope="col" class="op-th-num">Quantity</th>' +
+      '<th scope="col" class="op-th-num">Value</th>' +
+      '<th scope="col" class="op-th-num">Holding cost</th>' +
       '</tr></thead>' +
       '<tbody>' +
       rows.join('') +

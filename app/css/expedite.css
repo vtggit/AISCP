@@ -259,6 +259,12 @@
   vertical-align: middle;
 }
 
+#expedite-root .ex-table thead th.ex-th-num,
+.ex-cell-units,
+.ex-cell-value {
+  text-align: right;
+}
+
 .ex-cell-order {
   font-weight: 600;
   white-space: nowrap;

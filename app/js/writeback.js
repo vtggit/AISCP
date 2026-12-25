@@ -986,9 +986,9 @@
       selectHead +
       '<th scope="col">Item and Site</th>' +
       '<th scope="col">ERP</th>' +
-      '<th scope="col">Reorder point</th>' +
-      '<th scope="col">Max</th>' +
-      '<th scope="col">Money at stake</th>' +
+      '<th scope="col" class="wb-th-num">Reorder point</th>' +
+      '<th scope="col" class="wb-th-num">Max</th>' +
+      '<th scope="col" class="wb-th-num">Money at stake</th>' +
       '<th scope="col">Status</th>' +
       '<th scope="col">Source</th>' +
       '</tr></thead>' +
@@ -1220,7 +1220,7 @@
       '<thead><tr>' +
       '<th scope="col">When</th>' +
       '<th scope="col">Item, Site and ERP</th>' +
-      '<th scope="col">Reorder point</th>' +
+      '<th scope="col" class="wb-th-num">Reorder point</th>' +
       '<th scope="col">Outcome</th>' +
       '<th scope="col">By</th>' +
       '<th scope="col">Error</th>' +

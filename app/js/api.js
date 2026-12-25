@@ -17,6 +17,23 @@
 // does not run. A call with background: true (a timer's read) renews
 // nothing after a 401: it rejects with `unauthorized` and does nothing
 // else — no renewal, no sign-in, and the token stays.
+// Before its first send, a call that is not a background call renews
+// ahead when a renewal handler and a token clock
+// (Api.setTokenClock, installed by the shell answering
+// Auth.tokenLeftMs) are installed, a token is stored, and the clock
+// answers a number below 30,000 milliseconds: it waits on the one
+// shared in-flight renewal, and that is the call's one renewal. When
+// the renewal gives true the call goes out with the new token, and a
+// 401 on it ends as signed out. When the clock answered more than 0
+// the call goes out with the stored token whatever the renewal gave:
+// a 401 on it then ends as signed out after false, or rejects with
+// the renewal's error after a rejection, the token staying and the
+// unauthorized handler not running. When the clock answered 0 or
+// less, nothing is sent: a renewal that gives false ends as signed
+// out and one that rejects rejects the call with its error, the
+// token staying. A background call never renews ahead, and neither
+// does a call while the clock answers null: those go out and a 401
+// on them is handled as above. Nothing renews on a timer.
 // A failed answer rejects with an Error whose message is the detail
 // as text: a string as it is, a validation list as <field>:
 // <message> entries, an object's message, anything else as its JSON.
@@ -62,6 +79,16 @@
 
   function setRenewalHandler(handler) {
     onRenewal = typeof handler === 'function' ? handler : null;
+  }
+
+  // The token clock: answers the milliseconds the stored token has
+  // left, or null when no lifetime is known. Installed by the shell
+  // (see app.js); without one no call renews ahead of a send.
+  var onTokenClock = null;
+  var PRE_RENEWAL_THRESHOLD_MS = 30000;
+
+  function setTokenClock(fn) {
+    onTokenClock = typeof fn === 'function' ? fn : null;
   }
 
   // The one in-flight renewal: concurrent 401s share the call to the
@@ -149,8 +176,54 @@
   // as a signed-out 401; a renewal whose promise rejects rejects the
   // call with that error — the token stays, the unauthorized handler
   // does not run. Each of the two sends has the whole limitMs. The
-  // answer: the response and the watchdog of its send.
+  // answer: the response and the watchdog of its send. Before its
+  // first send a non-background call renews ahead when a renewal
+  // handler and a token clock are installed, a token is stored, and
+  // the clock answers a number below 30,000: the shared in-flight
+  // renewal is awaited and is the call's one renewal. With more than
+  // 0 left the call then goes out whatever the renewal gave, and a
+  // 401 on it ends as signed out after false or rejects with the
+  // renewal's error after a rejection; with 0 or less left and a
+  // renewal that gives false the call ends as signed out, and after a
+  // rejection it rejects with that error, in both cases sending
+  // nothing. A background call, and a call while the clock answers
+  // null, never renew ahead.
   async function sendWithRenewal(path, method, headers, body, background, limitMs) {
+    var preRenewed = false;
+    var preRenewalRejected = false;
+    var preRenewalError = null;
+    if (
+      !background &&
+      typeof onRenewal === 'function' &&
+      typeof onTokenClock === 'function' &&
+      getToken()
+    ) {
+      var leftMs = null;
+      try {
+        leftMs = onTokenClock();
+      } catch (clockError) {
+        leftMs = null;
+      }
+      if (typeof leftMs === 'number' && leftMs < PRE_RENEWAL_THRESHOLD_MS) {
+        preRenewed = true;
+        var renewedAhead;
+        try {
+          renewedAhead = await beginRenewal();
+        } catch (renewalError) {
+          preRenewalRejected = true;
+          preRenewalError = renewalError;
+          renewedAhead = null;
+        }
+        if (leftMs <= 0) {
+          if (preRenewalRejected) {
+            throw preRenewalError;
+          }
+          if (renewedAhead !== true) {
+            throw signedOutError();
+          }
+        }
+      }
+    }
     var attempt = 0;
     for (;;) {
       attempt += 1;
@@ -171,6 +244,12 @@
       sent.watchdog.clear();
       if (background) {
         throw silentUnauthorizedError();
+      }
+      if (preRenewed) {
+        if (preRenewalRejected) {
+          throw preRenewalError;
+        }
+        throw signedOutError();
       }
       if (attempt > 1 || typeof onRenewal !== 'function') {
         throw signedOutError();
@@ -438,6 +517,7 @@
     setToken: setToken,
     setUnauthorizedHandler: setUnauthorizedHandler,
     setRenewalHandler: setRenewalHandler,
+    setTokenClock: setTokenClock,
     get: get,
     request: request,
     download: download,

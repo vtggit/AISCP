@@ -26,6 +26,16 @@
 //     token, no answer within 30 seconds — says nothing about the
 //     session and rejects with "The identity provider could not be
 //     reached. Please try again.", the sign-in untouched.
+//     A token's lifetime is kept the same way as the refresh token:
+//     when an exchange or renewal answer stores a token and carries
+//     `expires_in` as a positive finite number, the moment the token
+//     runs out — the page's clock when the answer arrived plus
+//     `expires_in` seconds — is kept in this module's variable, with
+//     no storage, cookie, URL or log line holding it. An answer that
+//     stores a token without such a number forgets the moment, and so
+//     do sign out and the development sign-in. Auth.tokenLeftMs()
+//     answers the milliseconds left until the moment (zero or less
+//     once it has passed), or null when no moment is kept.
 //
 // The URL fragment is only ever a view route (#/overview, #/queue, #/log,
 // each with an optional query string) — it is never a delivery path for a
@@ -58,10 +68,30 @@
   // none leaves the old one. Sign out, and a refusal of the renewal
   // (400, 401, 403), forget it.
   var refreshToken = null;
+  // The moment the stored token runs out: the page's clock when an
+  // exchange or renewal answer that stored a token arrived, plus its
+  // `expires_in` seconds. This variable only — no storage, cookie,
+  // URL or log line holds it. An answer that stores a token without
+  // `expires_in` as a positive finite number, sign out, and the
+  // development sign-in forget the moment.
+  var tokenExpiresAt = null;
   // Set by signOut for the redirect that follows it: that redirect
   // must not store the current hash over the empty return address
   // signOut stored.
   var suppressReturnToStore = false;
+
+  function recordTokenExpiry(payload) {
+    var expiresIn = payload && payload.expires_in;
+    if (typeof expiresIn === 'number' && isFinite(expiresIn) && expiresIn > 0) {
+      tokenExpiresAt = Date.now() + expiresIn * 1000;
+    } else {
+      tokenExpiresAt = null;
+    }
+  }
+
+  function tokenLeftMs() {
+    return tokenExpiresAt === null ? null : tokenExpiresAt - Date.now();
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -413,6 +443,7 @@
     }
 
     Api.setToken(payload.access_token);
+    recordTokenExpiry(payload);
     // The refresh token for later renewals, when the answer carries
     // one; an answer with none leaves whatever was held.
     if (typeof payload.refresh_token === 'string' && payload.refresh_token !== '') {
@@ -510,6 +541,7 @@
       payload.access_token !== ''
     ) {
       Api.setToken(payload.access_token);
+      recordTokenExpiry(payload);
       // A later answer carrying a new refresh token takes its place;
       // an answer with none leaves the old one.
       if (typeof payload.refresh_token === 'string' && payload.refresh_token !== '') {
@@ -615,6 +647,7 @@
       showAuthError('Enter a token to sign in.');
       return;
     }
+    tokenExpiresAt = null;
     Api.setToken(token);
     if (await fetchMe()) {
       hideAuthError();
@@ -631,6 +664,7 @@
   function signOut() {
     user = null;
     refreshToken = null;
+    tokenExpiresAt = null;
     Api.setToken(null);
     // Cut the address back to the screen: the query belongs to the
     // session being left, not to the next sign-in.
@@ -676,6 +710,7 @@
     bootstrap: bootstrap,
     signIn: signIn,
     renewSession: renewSession,
+    tokenLeftMs: tokenLeftMs,
     signOut: signOut,
     startSignIn: startSignIn,
     retrySignIn: retrySignIn,

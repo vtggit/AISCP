@@ -204,7 +204,7 @@
             '<th scope="col">Kind</th>' +
             '<th scope="col">From</th>' +
             '<th scope="col">To</th>' +
-            '<th scope="col">Units</th>' +
+            '<th scope="col" class="d-th-num">Units</th>' +
             '<th scope="col">Reason</th>' +
             '<th scope="col">Added by</th>' +
             (admin ? '<th scope="col" class="d-h-act">Action</th>' : '') +

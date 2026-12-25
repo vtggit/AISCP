@@ -1028,6 +1028,13 @@ input {
   text-align: left;
 }
 
+.ov-abc-table thead th.ov-th-num,
+.ov-abc-table td.ov-abc-count,
+.ov-abc-table td.ov-abc-value,
+.ov-abc-table td.ov-abc-share {
+  text-align: right;
+}
+
 .ov-abc-table td {
   white-space: nowrap;
   overflow: hidden;

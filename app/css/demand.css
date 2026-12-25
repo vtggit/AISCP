@@ -644,6 +644,12 @@
   white-space: nowrap;
 }
 
+.d-signals-table th.d-th-num,
+.d-signals-table th.d-h-act,
+.d-signals-table td.d-sig-units {
+  text-align: right;
+}
+
 /* The add form: the kind select, the dates, the units and the
    reason; the field grid reuses the override form's. */
 .d-signal-form {

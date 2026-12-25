@@ -629,11 +629,11 @@
       '<table class="across-table">' +
       '<thead><tr>' +
       '<th scope="col">Site</th>' +
-      '<th scope="col">On hand</th>' +
-      '<th scope="col">Daily demand</th>' +
-      '<th scope="col">Days of cover</th>' +
-      '<th scope="col">Reorder point</th>' +
-      '<th scope="col">Suggested order</th>' +
+      '<th scope="col" class="across-th-num">On hand</th>' +
+      '<th scope="col" class="across-th-num">Daily demand</th>' +
+      '<th scope="col" class="across-th-num">Days of cover</th>' +
+      '<th scope="col" class="across-th-num">Reorder point</th>' +
+      '<th scope="col" class="across-th-num">Suggested order</th>' +
       '<th scope="col">State</th>' +
       '</tr></thead>' +
       '<tbody>' +
@@ -668,11 +668,11 @@
     return (
       '<tr>' +
       '<td>' + esc(displayValue(site.site_code) || EM_DASH) + '</td>' +
-      '<td>' + esc(wholeNumber(site.on_hand_units)) + '</td>' +
-      '<td>' + esc(figureText(site.daily_demand)) + '</td>' +
-      '<td>' + esc(figureText(site.days_of_cover)) + '</td>' +
-      '<td>' + esc(wholeNumber(site.reorder_point_units)) + '</td>' +
-      '<td>' + esc(wholeNumber(site.suggested_order_quantity)) + '</td>' +
+      '<td class="across-figure">' + esc(wholeNumber(site.on_hand_units)) + '</td>' +
+      '<td class="across-figure">' + esc(figureText(site.daily_demand)) + '</td>' +
+      '<td class="across-figure">' + esc(figureText(site.days_of_cover)) + '</td>' +
+      '<td class="across-figure">' + esc(wholeNumber(site.reorder_point_units)) + '</td>' +
+      '<td class="across-figure">' + esc(wholeNumber(site.suggested_order_quantity)) + '</td>' +
       '<td class="across-state' + stateClass + '">' + esc(stateText) + '</td>' +
       '</tr>'
     );

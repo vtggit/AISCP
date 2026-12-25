@@ -142,8 +142,8 @@ Stockout risk uses the darker amber.
 
 The tokens are in `app/css/tokens.css`; use them, never raw values.
 
-- **Typeface**: IBM Plex Sans for the UI and IBM Plex Mono for figures, both from Google Fonts,
-  with tabular numbers throughout. Never Inter, Roboto or Arial.
+- **Typeface**: IBM Plex Sans for the UI and IBM Plex Mono for figures, served with the pages
+  (`app/fonts/`), with tabular numbers throughout. Never Inter, Roboto or Arial.
 - **Colors**:
   - ground #EEF1F4; surface #FFFFFF; sidebar #16212C;
   - ink #17212B; secondary text #4A5865; borders #DDE3E9 and #E6EAEE;

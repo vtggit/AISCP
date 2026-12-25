@@ -1,7 +1,5 @@
 /* AIERP design tokens: the approved planner-screen design (docs/design/planner-screen.md).
    Every screen uses these variables, never raw values. */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
-
 :root {
   --font-ui: 'IBM Plex Sans', system-ui, sans-serif;
   --font-figures: 'IBM Plex Mono', ui-monospace, monospace;

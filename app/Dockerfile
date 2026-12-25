@@ -7,6 +7,7 @@ FROM nginxinc/nginx-unprivileged:1.25-alpine@sha256:8265b1df5a89cc1a0a067e472bf4
 # here; forgetting it fails loudly with a 404 instead of publishing something by accident.
 COPY index.html /usr/share/nginx/html/
 COPY css/ /usr/share/nginx/html/css/
+COPY fonts/ /usr/share/nginx/html/fonts/
 COPY js/ /usr/share/nginx/html/js/
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf

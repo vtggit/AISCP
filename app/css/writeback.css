@@ -127,6 +127,8 @@
   font-family: var(--font-figures);
 }
 
+.wb-table thead th.wb-th-num,
+.wb-cell-params,
 .wb-cell-money {
   text-align: right;
 }

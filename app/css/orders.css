@@ -238,6 +238,13 @@
   vertical-align: top;
 }
 
+.op-table thead th.op-th-num,
+.op-cell-qty,
+td.op-cell-qty-num,
+.op-cell-money {
+  text-align: right;
+}
+
 .op-cell-pair {
   font-weight: 500;
   white-space: nowrap;
@@ -753,6 +760,10 @@
 
 .op-top-ups-table {
   min-width: 480px;
+}
+
+.op-top-ups-table .op-cell-qty {
+  font-family: var(--font-figures);
 }
 
 /* The chosen top-ups (issue #1205): the admin's checkbox at the

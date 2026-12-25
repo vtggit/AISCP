@@ -1351,8 +1351,8 @@
       '<th scope="col">Due</th>' +
       '<th scope="col">Order by</th>' +
       '<th scope="col">Arrives</th>' +
-      '<th scope="col">Quantity</th>' +
-      '<th scope="col">Value</th>' +
+      '<th scope="col" class="op-th-num">Quantity</th>' +
+      '<th scope="col" class="op-th-num">Value</th>' +
       '<th scope="col">Why</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +

@@ -608,8 +608,8 @@
       '<th scope="col">Item</th>' +
       '<th scope="col">From</th>' +
       '<th scope="col">To</th>' +
-      '<th scope="col">Quantity</th>' +
-      '<th scope="col">Value</th>' +
+      '<th scope="col" class="op-th-num">Quantity</th>' +
+      '<th scope="col" class="op-th-num">Value</th>' +
       '<th scope="col">Why</th>' +
       (state.role === ROLE_ADMIN ? '<th scope="col">Release</th>' : '') +
       '</tr></thead>' +

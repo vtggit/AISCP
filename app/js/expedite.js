@@ -877,8 +877,8 @@
       '<th scope="col">Supplier</th>' +
       '<th scope="col">Promised</th>' +
       '<th scope="col">Late</th>' +
-      '<th scope="col">Open units</th>' +
-      '<th scope="col">Value</th>' +
+      '<th scope="col" class="ex-th-num">Open units</th>' +
+      '<th scope="col" class="ex-th-num">Value</th>' +
       '<th scope="col">Cover</th>' +
       '<th scope="col">Stockout on</th>' +
       '<th scope="col">Why</th>' +

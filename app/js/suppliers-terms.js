@@ -284,10 +284,10 @@
       '</caption>' +
       '<thead><tr>' +
       '<th scope="col">Item</th>' +
-      '<th scope="col">Minimum</th>' +
-      '<th scope="col">Lot size</th>' +
-      '<th scope="col">Maximum</th>' +
-      '<th scope="col">Lead time (d)</th>' +
+      '<th scope="col" class="sp-th-num">Minimum</th>' +
+      '<th scope="col" class="sp-th-num">Lot size</th>' +
+      '<th scope="col" class="sp-th-num">Maximum</th>' +
+      '<th scope="col" class="sp-th-num">Lead time (d)</th>' +
       '<th scope="col">Default</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +

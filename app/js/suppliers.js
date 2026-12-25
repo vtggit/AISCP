@@ -384,13 +384,13 @@
       '<table class="sp-table" data-testid="suppliers-table">' +
       '<thead><tr>' +
       '<th scope="col">Supplier</th>' +
-      '<th scope="col">Receipts</th>' +
+      '<th scope="col" class="sp-th-num">Receipts</th>' +
       '<th scope="col">On time</th>' +
-      '<th scope="col">Late</th>' +
-      '<th scope="col">Avg days late</th>' +
-      '<th scope="col">Max days late</th>' +
-      '<th scope="col">Avg lead time (d)</th>' +
-      '<th scope="col">P90 lead time (d)</th>' +
+      '<th scope="col" class="sp-th-num">Late</th>' +
+      '<th scope="col" class="sp-th-num">Avg days late</th>' +
+      '<th scope="col" class="sp-th-num">Max days late</th>' +
+      '<th scope="col" class="sp-th-num">Avg lead time (d)</th>' +
+      '<th scope="col" class="sp-th-num">P90 lead time (d)</th>' +
       '<th scope="col">Last receipt</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +

@@ -199,6 +199,19 @@
   font-family: var(--font-figures);
 }
 
+/* Numeric heads and figure cells stand right: the text heads and
+   their cells keep the left alignment the generic head rule sets. */
+.sp-table thead th.sp-th-num,
+.sp-risk-table thead th.sp-th-num,
+.sp-minimums-table thead th.sp-th-num,
+.sp-terms-table thead th.sp-th-num,
+.sp-cell-figure,
+.sp-risk-figure,
+.sp-minimums-amount,
+.sp-terms-figure {
+  text-align: right;
+}
+
 /* The On time cell: the risk tokens and a leading ▼ marker below
    80%, neutral otherwise; "No promised dates" stays quiet. */
 .sp-rate {

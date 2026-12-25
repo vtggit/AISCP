@@ -175,8 +175,10 @@
   z-index: 1;
   background: var(--color-surface-head);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border);
@@ -332,8 +334,10 @@ td.rl-cell-figure {
   text-align: left;
   padding: var(--space-1) var(--space-3);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   border-bottom: 1px solid var(--color-border-soft);
   white-space: nowrap;
 }
@@ -474,8 +478,10 @@ td.rl-cell-figure {
   z-index: 1;
   background: var(--color-surface-head);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border);
@@ -607,8 +613,10 @@ td.rl-cell-figure {
   z-index: 1;
   background: var(--color-surface-head);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border);

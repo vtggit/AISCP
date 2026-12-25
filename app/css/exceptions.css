@@ -153,6 +153,8 @@
   color: var(--color-ink-3);
   font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   white-space: nowrap;
   border-bottom: 1px solid var(--color-border);
 }

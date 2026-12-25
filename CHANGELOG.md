@@ -530,6 +530,8 @@ code is the authority for details.
   in its open or closed state across searches and refreshes (#2387).
 - Problem lines on the Demand and S&OP screens now end with a short next-step sentence pointing to what
   to check or do next, in quieter text than the warning itself (#2389).
+- The Settings screen now has a "Find a setting" box that filters rows and cards by description and an
+  index of the cards that show, with a click scrolling to and focusing the card (#2301).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

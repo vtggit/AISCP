@@ -178,14 +178,14 @@
   white-space: nowrap;
 }
 
-/* The two sides stand beside each other where each can be 552px
-   wide, in a row of 1120px or more: there both site tables fit long
+/* The two sides stand beside each other where each can be 520px
+   wide, in a row of 1056px or more: there both site tables fit long
    site codes and nine-digit amounts in the page's own fonts. In a
    narrower row they stack, one above the other: with the sidebar at
-   the left that is below 1410px, and with the top bar below 1178px. */
+   the left that is below 1346px, and with the top bar below 1114px. */
 .across-sides {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 552px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
   gap: var(--space-4);
   min-width: 0;
 }

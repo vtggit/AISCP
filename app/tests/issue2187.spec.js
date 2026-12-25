@@ -9,7 +9,7 @@
 //   * the Work queue and Demand lists keep their detail pane
 //     beside them, dropping one column the detail shows;
 //   * the Across ERPs sides stand beside each other only in a row
-//     of 1120px or more and stack in a narrower one (here they stand
+//     of 1056px or more and stack in a narrower one (here they stand
 //     beside each other at 1279px and stack at the others), their
 //     states in the page font, each on one line when its text fits
 //     its cell and on more when it does not (how wide text is drawn
@@ -750,16 +750,16 @@ function acrossProbe(expected) {
       const first = (getComputedStyle(state).fontFamily || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
       if (first !== 'IBM Plex Sans') problems.push('state ' + index + ' is in ' + first);
     });
-    // The sides stand beside each other only in a row of 1120px or
+    // The sides stand beside each other only in a row of 1056px or
     // more; in a narrower one they stack, each as wide as the row.
     const row = active.querySelector('.across-sides');
     const rowWidth = row ? row.clientWidth : 0;
     if ([1279].includes(expected.width)) {
-      if (rowWidth < 1120) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
+      if (rowWidth < 1056) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
       if (rectOf(sides[1]).left < rectOf(sides[0]).right - 1.5) problems.push('the sides do not stand beside each other');
       if (Math.abs(rectOf(sides[1]).top - rectOf(sides[0]).top) > 2) problems.push('the sides do not line up');
     } else {
-      if (rowWidth >= 1120) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
+      if (rowWidth >= 1056) problems.push('the row is ' + rowWidth + ' wide at ' + expected.width + 'px');
       if (rectOf(sides[1]).top < rectOf(sides[0]).bottom - 1.5) problems.push('the sides do not stack');
       if (Math.abs(rectOf(sides[1]).left - rectOf(sides[0]).left) > 2) problems.push('the stacked sides do not line up');
       if (Math.abs(rectOf(sides[0]).width - rowWidth) > 1) {

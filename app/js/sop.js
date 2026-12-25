@@ -38,6 +38,11 @@
 // limit is <max_change>%)." — the label is the since card's for the
 // field — and otherwise it reads "Not proposed: no value figure of
 // the <since_month> sign-off can be compared with this review."
+// For a person who can sign off, a not-proposed line ends with one
+// next-step sentence in the quiet advice class, not a warning: after
+// a moved figure it points to that change under "Since the last
+// sign-off", while that section is on the screen, and when nothing
+// can be compared it asks for a look at the review figures.
 // Every percentage is the value times 100 to one decimal and every
 // value is escaped.
 //
@@ -843,8 +848,29 @@
   // there is no line at all, never "0.0%" or "NaN%". proposed false
   // renders the moved sentence with a finite largest_change, a known
   // largest_field and a largest_month, else the no-common sentence.
+  // The not-proposed branches end with a next-step sentence from
+  // notProposedAdvice, in the quiet advice class and with no alert
+  // role; a proposed line reads as before.
   // Every percentage is the value times 100 to one decimal and every
   // value is escaped.
+
+  // The not-proposed line's next step, for a person who can sign
+  // off; everyone else's line has none. The moved figure and its
+  // month stand under "Since the last sign-off" by the names the line
+  // uses, while the review table has other rows (Committed, Planned),
+  // so the sentence points there, and only while that section shows.
+  function notProposedAdvice(data, moved) {
+    if (isAdmin !== true) {
+      return '';
+    }
+    if (!moved) {
+      return 'Check the review figures below yourself before you sign off.';
+    }
+    return sinceHtml(data) === ''
+      ? 'Check that change before you sign off.'
+      : 'Check that change under \u201c' + SINCE_HEADING + '\u201d before you sign off.';
+  }
+
   function signoffProposalHtml(data) {
     var proposal = data && typeof data === 'object' ? data.signoff_proposal : null;
     if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
@@ -879,8 +905,9 @@
         ? PROPOSAL_FIELD_LABELS[proposal.largest_field]
         : null;
     var largestMonth = displayValue(proposal.largest_month);
+    var moved = isFinite(largest) && fieldLabel && largestMonth;
     var notProposedText;
-    if (isFinite(largest) && fieldLabel && largestMonth) {
+    if (moved) {
       notProposedText =
         'Not proposed: ' + fieldLabel + ' for ' + largestMonth + ' moved ' +
         percent1(proposal.largest_change) +
@@ -891,9 +918,14 @@
         'Not proposed: no value figure of the ' + sinceMonth +
         ' sign-off can be compared with this review.';
     }
+    var advice = notProposedAdvice(data, moved);
     return (
       '<p class="sop-signoff-proposal" data-testid="sop-signoff-proposal">' +
-      esc(notProposedText) + '</p>'
+      esc(notProposedText) +
+      (advice === ''
+        ? ''
+        : ' <span class="sop-signoff-proposal-advice">' + esc(advice) + '</span>') +
+      '</p>'
     );
   }
 

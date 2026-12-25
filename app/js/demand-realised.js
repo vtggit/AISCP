@@ -216,6 +216,12 @@
   var REALISED_NONE_YET = 'Realised accuracy: no forecast period has completed yet.';
   var REALISED_DETAIL_NONE = 'No forecast period has completed for this item-site yet.';
   var REALISED_NO_DEMAND = 'No demand in the compared periods, so the error has no percentage.';
+  // The next step the corrections line ends with when following the
+  // corrections would have made the forecast worse. It names no part
+  // of the screen: the line counts past periods, and there may be no
+  // proposed correction to look at now.
+  var CORRECTIONS_WORSE_ADVICE =
+    'Do not follow them for now; keep the forecast as it is.';
   // Shared.loadErrorText writes each failed line: "Couldn't load
   // <what>" plus the read's failure when there is one — each read
   // names the thing it loads.
@@ -528,7 +534,10 @@
   // API value, not a valid result); it reads the line
   // Shared.loadErrorText writes for the corrections read when the
   // request failed or its answer is not an object — independently of
-  // the two accuracy requests and the signals line.
+  // the two accuracy requests and the signals line. A worse
+  // value_added ends the line with a next-step sentence in the
+  // quiet advice class, not the effect's risk colour and with no
+  // alert role; a better or unchanged result reads as before.
   function renderRealisedCorrectionsLine() {
     if (state.accuracyCorrectionsError) {
       return (
@@ -573,7 +582,11 @@
       esc(text) +
       '<span class="' + className + '">' +
       esc(effect + '.') +
-      '</span></p>'
+      '</span>' +
+      (valueAdded < 0
+        ? ' <span class="d-realised-advice">' + esc(CORRECTIONS_WORSE_ADVICE) + '</span>'
+        : '') +
+      '</p>'
     );
   }
 

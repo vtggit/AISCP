@@ -82,6 +82,13 @@
   color: var(--color-ink-3);
 }
 
+/* The next-step sentence at the end of a worse corrections line:
+   quiet ink, the same as the line's own text, so it reads as
+   guidance rather than as a second warning. */
+.d-realised-advice {
+  color: var(--color-ink-3);
+}
+
 /* Split panes */
 
 .d-split {

@@ -486,7 +486,7 @@
       '<thead><tr>' +
       '<th scope="col">Supplier</th>' +
       '<th scope="col">Source</th>' +
-      '<th scope="col">Minimum</th>' +
+      '<th scope="col" class="sp-th-num">Minimum</th>' +
       '<th scope="col">Updated</th>' +
       (minAdmin ? '<th scope="col"></th>' : '') +
       '</tr></thead>' +

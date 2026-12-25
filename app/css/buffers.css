@@ -646,6 +646,13 @@
   vertical-align: middle;
 }
 
+.bf-cand-table thead th.bf-th-num,
+.bf-cand-table td.bf-cand-fig,
+.bf-perf-table thead th.bf-th-num,
+.bf-perf-table td.bf-cell-num {
+  text-align: right;
+}
+
 .bf-perf-barwrap {
   display: flex;
   flex-direction: column;

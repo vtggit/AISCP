@@ -31,9 +31,11 @@
 // unauthorized handler not running. When the clock answered 0 or
 // less, nothing is sent: a renewal that gives false ends as signed
 // out and one that rejects rejects the call with its error, the
-// token staying. A background call never renews ahead, and neither
-// does a call while the clock answers null: those go out and a 401
-// on them is handled as above. Nothing renews on a timer.
+// token staying. A call that renewed ahead still goes out once more
+// with the new token when another call has already replaced the
+// token it was refused with. A background call never renews ahead,
+// and neither does a call while the clock answers null: those go out
+// and a 401 on them is handled as above. Nothing renews on a timer.
 // A failed answer rejects with an Error whose message is the detail
 // as text: a string as it is, a validation list as <field>:
 // <message> entries, an object's message, anything else as its JSON.
@@ -245,18 +247,19 @@
       if (background) {
         throw silentUnauthorizedError();
       }
-      if (preRenewed) {
-        if (preRenewalRejected) {
-          throw preRenewalError;
-        }
-        throw signedOutError();
-      }
       if (attempt > 1 || typeof onRenewal !== 'function') {
         throw signedOutError();
       }
       var stored = getToken();
       if (stored && stored !== token) {
         continue; // another call renewed the sign-in: use that token
+      }
+      if (preRenewed) {
+        // The call had its one renewal before it went out.
+        if (preRenewalRejected) {
+          throw preRenewalError;
+        }
+        throw signedOutError();
       }
       var renewed;
       try {

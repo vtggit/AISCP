@@ -134,6 +134,13 @@
   vertical-align: middle;
 }
 
+/* The figure heads and cells align on the right edge, against the
+   left-aligned head style above. */
+.bf-table thead th.bf-th-num,
+.bf-table td.bf-cell-num {
+  text-align: right;
+}
+
 /* Item and Site may wrap between words only, never inside a word. */
 .bf-cell-item {
   white-space: normal;
@@ -272,6 +279,13 @@
   white-space: nowrap;
   font-family: var(--font-figures);
   font-variant-numeric: tabular-nums;
+}
+
+/* A badge in a figure cell takes a common width, centred in it, so
+   the figure before it ends at the same place in every row. */
+.bf-table td.bf-cell-num .bf-badge {
+  min-width: 6rem;
+  justify-content: center;
 }
 
 /* The badges: the zone status (red, amber, green, the neutral "over")

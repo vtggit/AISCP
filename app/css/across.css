@@ -266,6 +266,11 @@
   border-bottom: 1px solid var(--color-border-soft);
 }
 
+.across-table th.across-th-num,
+.across-table td.across-figure {
+  text-align: right;
+}
+
 /* The heads keep their small letters (#2395): where two of these
    tables stand side by side, the design's capitals
    do not fit. The states would break onto a second line, and long

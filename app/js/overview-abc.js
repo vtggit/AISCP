@@ -153,9 +153,9 @@
         '</colgroup>' +
         '<thead><tr>' +
           '<th scope="col">Class</th>' +
-          '<th scope="col">Item-sites</th>' +
-          '<th scope="col">Annual value</th>' +
-          '<th scope="col">Share</th>' +
+          '<th scope="col" class="ov-th-num">Item-sites</th>' +
+          '<th scope="col" class="ov-th-num">Annual value</th>' +
+          '<th scope="col" class="ov-th-num">Share</th>' +
         '</tr></thead>' +
         '<tbody>' + bodyRows + '</tbody>' +
       '</table>' +

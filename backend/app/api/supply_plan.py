@@ -198,14 +198,19 @@ suggestions' ``suggestion_count`` and ``total_value`` — both from
 the same builders ``GET /api/supply-plan`` and
 ``GET /api/supply-plan/transfers`` use, the as-of the plan's
 resolved as-of, never null.  ``transfers_in_flight`` is the number
-of the rows ``TransferReleasePostgresRepository.list_in_flight``
-returns whose ``erp_status`` is null or none of "Released",
-"Completed", "Canceled" or "Missing", and ``transfers_awaiting_release`` how
-many of those are at least the
+of distinct transfers among the rows
+``TransferReleasePostgresRepository.list_in_flight`` returns whose
+``erp_status`` is null or none of "Released",
+"Completed", "Canceled" or "Missing" — rows sharing one ``origin``
+and one ``reference_nbr`` count once, and a row whose ``origin``
+or ``reference_nbr`` is not a string counts on its own — and
+``transfers_awaiting_release`` is the number of rows
+``transfer_awaiting_rows`` gives for those in-flight rows, so a
+transfer also counts once there (at least the
 ``exceptions.release_approval_days`` system setting (default 3)
-old by ``updated_at`` (a missing or out-of-range stored value
-falls back to the registry default, the exact cutoff inclusive, as
-the exceptions inbox' transfer window is).  The answer is built
+old by ``updated_at``, a missing or out-of-range stored value
+falling back to the registry default, the exact cutoff inclusive,
+as the exceptions inbox' transfer window is).  The answer is built
 inside one ``app.recommend.reorder.recommendations_memo``: the
 plan and the suggestions read their ``recommendations_for_all``
 through the same memo, so the recommendations are computed once
@@ -278,6 +283,7 @@ from app.feed.acumatica_client import (
 )
 from app.inbox.execution import (
     RELEASE_APPROVAL_DAYS_KEY,
+    _count_distinct_transfers,
     transfer_awaiting_rows,
 )
 from app.numeric import finite_number as _number  # noqa: F401
@@ -1041,15 +1047,20 @@ def supply_plan_summary() -> SupplyPlanSummaryResponse:
     inside one ``recommendations_memo``: the first reads its
     ``recommendations_for_all`` through the memo and the second
     answers from it, so the recommendations are computed exactly
-    once per request.  ``transfers_in_flight`` counts the rows
-    ``TransferReleasePostgresRepository.list_in_flight`` returns
-    whose ``erp_status`` is null or none of "Released", "Completed",
-    "Canceled" or "Missing", and ``transfers_awaiting_release`` how
-    many of those are at least the
+    once per request.  ``transfers_in_flight`` counts the distinct
+    transfers among the in-flight rows (whose ``erp_status`` is
+    null or none
+    of "Released", "Completed", "Canceled" or "Missing" — rows
+    sharing one ``origin`` and one ``reference_nbr`` count once,
+    and a row whose ``origin`` or ``reference_nbr`` is not a string
+    counts on its own — and ``transfers_awaiting_release`` is the
+    number of rows ``transfer_awaiting_rows`` gives for those
+    in-flight rows, so a transfer also counts once there (at least
+    the
     ``exceptions.release_approval_days`` system setting (default 3)
-    old by ``updated_at`` — a missing or out-of-range stored value
-    falls back to the registry default, the exact cutoff inclusive,
-    as the exceptions inbox' transfer window is.
+    old by ``updated_at``, a missing or out-of-range stored value
+    falling back to the registry default, the exact cutoff
+    inclusive, as the exceptions inbox' transfer window is.
     """
     with recommendations_memo():
         plan = build_supply_plan(_SUMMARY_HORIZON_DAYS)
@@ -1079,7 +1090,7 @@ def supply_plan_summary() -> SupplyPlanSummaryResponse:
         ),
         transfer_count=transfers["suggestion_count"],
         transfer_value=transfers["total_value"],
-        transfers_in_flight=len(in_flight),
+        transfers_in_flight=_count_distinct_transfers(in_flight),
         transfers_awaiting_release=awaiting_release,
     )
 

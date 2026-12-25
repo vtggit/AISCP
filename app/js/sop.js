@@ -1102,8 +1102,8 @@
       var heading =
         entry && typeof entry === 'object'
           ? nonEmptyString(entry.month) || String(i + 1)
-          : String(i + 1);
-      headerCells.push('<th scope="col">' + esc(heading) + '</th>');
+      : String(i + 1);
+      headerCells.push('<th class="sop-th-num" scope="col">' + esc(heading) + '</th>');
     }
     var rows = [];
     rows.push(dataRowHtml('Demand units', months, function (m) { return deltaCell(m, 'demand_units_delta', deltaUnits, 'num'); }));
@@ -1188,7 +1188,7 @@
     var headerCells = ['<th class="sop-corner"></th>'];
     for (var i = 0; i < months.length; i++) {
       var heading = nonEmptyString(months[i] && months[i].month) || String(i + 1);
-      headerCells.push('<th scope="col">' + esc(heading) + '</th>');
+      headerCells.push('<th class="sop-th-num" scope="col">' + esc(heading) + '</th>');
     }
     var colspan = months.length + 1;
     var rows = [];

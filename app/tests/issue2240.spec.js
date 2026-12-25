@@ -712,6 +712,7 @@ test('issue2240 freeform', async ({ page }) => {
   await page.waitForTimeout(400);
   await factorInput.evaluate((el) => el.focus({ preventScroll: true }));
   await expect.poll(() => focusInfo(page)).toMatchObject({ name: 'factor', value: '1.4' });
+  await factorInput.evaluate((el) => { el.drawnBeforeTheAnswer = true; });
   ctrl.heldPlan.shift().fulfill({
     status: 200,
     json: {
@@ -719,6 +720,8 @@ test('issue2240 freeform', async ({ page }) => {
       summary: { signals: 3, stocked_out: 0, critical: 0, low: 0 },
     },
   });
+  // The "5" comes after the answer has drawn the field anew.
+  await expect.poll(() => factorInput.evaluate((el) => !el.drawnBeforeTheAnswer)).toBe(true);
   await expect.poll(() => focusInfo(page)).toMatchObject({ name: 'factor', value: '1.4' });
   await page.keyboard.press('5');
   await expect(factorInput).toHaveValue('1.45');

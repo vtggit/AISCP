@@ -369,16 +369,21 @@ test('issue2381 freeform', async ({ page }) => {
   await expect(detailTitle).toHaveText('WIDGET-1');
 
   // A new search shows its list from the top, wherever the list
-  // stood before.
-  const body = page.locator('.q-list-body');
-  await body.evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
-  });
-  expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  // stood before. Each look finds the list and reads it in one step:
+  // a panel's late answer draws it anew, and a list found before
+  // that is no longer on the page.
+  const listNow = (toItsEnd) =>
+    page.evaluate((end) => {
+      const el = document.querySelector('.q-list-body');
+      if (end) el.scrollTop = el.scrollHeight;
+      return { top: el.scrollTop, room: el.scrollHeight - el.clientHeight };
+    }, toItsEnd);
+  expect((await listNow(true)).top).toBeGreaterThan(0);
   await search.fill('filler');
   await expect(page.locator('.q-row')).toHaveCount(15);
-  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
-  expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+  const newList = await listNow(false);
+  expect(newList.room).toBeGreaterThan(0);
+  expect(newList.top).toBe(0);
 
   // A link that names a row keeps a search that finds the row, and
   // clears one that hides it; the chip and the ERP filter stay.

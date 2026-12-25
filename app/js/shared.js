@@ -305,6 +305,274 @@
     return global.Shared.moneyLabel(global.Shared.asNumber(value));
   };
 
+  // A finite number with thousands separators, grouped in threes
+  // with commas from 1,000 upward and with no locale involved: the
+  // integer part is grouped by hand, a fractional part is kept as
+  // written. A non-number or a non-finite number reads as null.
+  function groupedNumberText(value) {
+    if (typeof value !== 'number' || !isFinite(value)) {
+      return null;
+    }
+    var text = String(value);
+    if (text.indexOf('e') !== -1 || text.indexOf('E') !== -1) {
+      return text; // exponent form: no integer part to group
+    }
+    var sign = '';
+    if (text.charAt(0) === '-') {
+      sign = '-';
+      text = text.slice(1);
+    }
+    var dot = text.indexOf('.');
+    var integerPart = dot === -1 ? text : text.slice(0, dot);
+    var fraction = dot === -1 ? '' : text.slice(dot);
+    var grouped = '';
+    while (integerPart.length > 3) {
+      grouped = ',' + integerPart.slice(-3) + grouped;
+      integerPart = integerPart.slice(0, -3);
+    }
+    return sign + integerPart + grouped + fraction;
+  }
+
+  // A number token from an arithmetic line, grouped commas and all,
+  // or null when it is not a finite number.
+  function arithmeticNumber(token) {
+    if (typeof token !== 'string' || token === '') {
+      return null;
+    }
+    var parsed = Number(token.replace(/,/g, ''));
+    return isFinite(parsed) ? parsed : null;
+  }
+
+  // The plain-words explanation of one order-plan line's quantity,
+  // or null when the line's arithmetic is not the plan's own
+  // "raw <n> (<label>) …: <quantity>" form. The first sentence
+  // names what set the quantity and the number it set, from the
+  // arithmetic's label — a shortfall below the reorder point (the
+  // reorder point and the position from the line), the economic
+  // order quantity, the assumed 30 days of demand, a DDMRP buffer
+  // signal (top of green minus net flow, rounded up), an order-up-to
+  // level, or the recommended quantity. Each fitting step that
+  // changes the quantity follows in the order the steps run —
+  // minimum, then pack size, then maximum — replayed from the
+  // line's terms, with the quantity after the step; a step that
+  // keeps the quantity is left out. The last sentence states the
+  // result. Every number carries thousands separators from 1,000
+  // upward. A replay that does not land on the line's final
+  // quantity is not trusted, and neither is a derivation whose
+  // numbers do not set the raw quantity — a reorder point minus
+  // a position, 30 days at a daily demand, or a top of green
+  // minus a net flow, signed or not — nor a label that names no
+  // origin, nor a set of intermediate steps in the arithmetic
+  // that is not exactly the replay's steps — same steps, same
+  // parameters, same order: all answer null, so the caller shows
+  // the arithmetic.
+  global.Shared.quantityExplanation = function (line) {
+    if (!line || typeof line !== 'object' || Array.isArray(line)) {
+      return null;
+    }
+    if (typeof line.arithmetic !== 'string' || line.arithmetic.trim() === '') {
+      return null;
+    }
+    var match = /^raw\s+(\S+)\s*\(([^()]*)\)(?:\s+→\s+(.+))?:\s*(\S+)$/.exec(
+      line.arithmetic.trim()
+    );
+    if (!match) {
+      return null;
+    }
+    var raw = arithmeticNumber(match[1]);
+    var finalQuantity = arithmeticNumber(match[4]);
+    if (raw === null || finalQuantity === null) {
+      return null;
+    }
+    var label = match[2];
+    var origin = null;
+    if (label.indexOf('buffer signal:') === 0) {
+      var signal = /top of green\s+(-?[0-9][0-9,]*\.?[0-9]*)\s+minus net flow\s+(-?[0-9][0-9,]*\.?[0-9]*)/.exec(label);
+      var topOfGreen = signal ? arithmeticNumber(signal[1]) : null;
+      var netFlow = signal ? arithmeticNumber(signal[2]) : null;
+      if (topOfGreen !== null && netFlow !== null) {
+        if (Math.ceil(topOfGreen - netFlow - 1e-9) !== raw) {
+          return null;
+        }
+        origin =
+          'The DDMRP buffer signal set the quantity to ' +
+          groupedNumberText(raw) +
+          ': top of green ' +
+          groupedNumberText(topOfGreen) +
+          ' minus net flow ' +
+          groupedNumberText(netFlow) +
+          ', rounded up.';
+      } else {
+        origin =
+          'The DDMRP buffer signal set the quantity to ' +
+          groupedNumberText(raw) +
+          ', rounded up.';
+      }
+    } else if (label === 'shortfall below reorder point') {
+      var reorderPoint = global.Shared.asNumber(line.reorder_point_units);
+      var position = global.Shared.asNumber(line.position_units);
+      if (isFinite(reorderPoint) && isFinite(position)) {
+        if (Math.ceil(reorderPoint - position - 1e-9) !== raw) {
+          return null;
+        }
+        origin =
+          'The shortfall below the reorder point set the quantity to ' +
+          groupedNumberText(raw) +
+          ': reorder point ' +
+          groupedNumberText(reorderPoint) +
+          ' minus position ' +
+          groupedNumberText(position) +
+          '.';
+      } else {
+        origin =
+          'The shortfall below the reorder point set the quantity to ' +
+          groupedNumberText(raw) +
+          '.';
+      }
+    } else if (label === 'EOQ') {
+      origin =
+        'The economic order quantity (EOQ) set the quantity to ' +
+        groupedNumberText(raw) +
+        '.';
+    } else if (label === 'assumed 30 days') {
+      var dailyDemand = global.Shared.asNumber(line.daily_demand);
+      if (isFinite(dailyDemand)) {
+        if (Math.ceil(30 * dailyDemand - 1e-9) !== raw) {
+          return null;
+        }
+        origin =
+          'With no positive unit cost, the assumed 30 days of demand ' +
+          'set the quantity to ' +
+          groupedNumberText(raw) +
+          ': 30 days at ' +
+          groupedNumberText(dailyDemand) +
+          ' per day.';
+      } else {
+        origin =
+          'With no positive unit cost, the assumed 30 days of demand ' +
+          'set the quantity to ' +
+          groupedNumberText(raw) +
+          '.';
+      }
+    } else if (/order[- ]up[- ]to/i.test(label) || label === 'S') {
+      origin =
+        'The order-up-to level (S) set the quantity to ' +
+        groupedNumberText(raw) +
+        '.';
+    } else if (label === 'recommended') {
+      origin =
+        'The recommended order quantity set the quantity to ' +
+        groupedNumberText(raw) +
+        '.';
+    } else {
+      return null;
+    }
+    var terms =
+      line.terms && typeof line.terms === 'object' && !Array.isArray(line.terms)
+        ? line.terms
+        : null;
+    var current = Math.ceil(raw);
+    var steps = [];
+    var expectedSegments = [];
+    if (terms) {
+      var minimum = global.Shared.asNumber(terms.min_order_qty);
+      if (isFinite(minimum) && current < minimum) {
+        var raised = Math.ceil(minimum);
+        if (raised !== current) {
+          expectedSegments.push(['minimum', minimum]);
+          steps.push(
+            'Raised to the minimum of ' +
+              groupedNumberText(minimum) +
+              ': ' +
+              groupedNumberText(raised) +
+              '.'
+          );
+          current = raised;
+        }
+      }
+      var lot = global.Shared.asNumber(terms.lot_size);
+      if (isFinite(lot) && lot > 0) {
+        expectedSegments.push(['lot', lot]);
+        var rounded = Math.ceil(current / lot - 1e-9) * lot;
+        if (rounded !== current) {
+          steps.push(
+            'Rounded up to a pack size of ' +
+              groupedNumberText(lot) +
+              ': ' +
+              groupedNumberText(rounded) +
+              '.'
+          );
+          current = rounded;
+        }
+      }
+      var maximum = global.Shared.asNumber(terms.max_order_qty);
+      if (isFinite(maximum) && current > maximum) {
+        var capped = Math.floor(maximum);
+        if (capped !== current) {
+          expectedSegments.push(['maximum', maximum]);
+          steps.push(
+            'Capped at the maximum of ' +
+              groupedNumberText(maximum) +
+              ': ' +
+              groupedNumberText(capped) +
+              '.'
+          );
+          current = capped;
+        }
+      }
+    }
+    if (Math.trunc(current) !== finalQuantity) {
+      return null;
+    }
+    // The intermediate steps the arithmetic itself names, between
+    // the raw quantity and the result, must be exactly the steps
+    // the replay ran — the same steps, parameters and order. A
+    // lot step is named even when it kept the quantity; a minimum
+    // or maximum step only when it changed it.
+    var arithmeticSegments = [];
+    if (typeof match[3] === 'string') {
+      var segmentParts = match[3].split(/\s*→\s*/);
+      for (var segmentIndex = 0; segmentIndex < segmentParts.length; segmentIndex++) {
+        var segmentMatch = /^(raised to minimum|rounded to lot|capped at maximum)\s+(\S+)$/.exec(
+          segmentParts[segmentIndex].trim()
+        );
+        if (!segmentMatch) {
+          return null;
+        }
+        var segmentValue = arithmeticNumber(segmentMatch[2]);
+        if (segmentValue === null) {
+          return null;
+        }
+        arithmeticSegments.push([
+          segmentMatch[1] === 'raised to minimum'
+            ? 'minimum'
+            : segmentMatch[1] === 'rounded to lot'
+              ? 'lot'
+              : 'maximum',
+          segmentValue,
+        ]);
+      }
+    }
+    if (arithmeticSegments.length !== expectedSegments.length) {
+      return null;
+    }
+    for (var checkIndex = 0; checkIndex < expectedSegments.length; checkIndex++) {
+      if (
+        arithmeticSegments[checkIndex][0] !== expectedSegments[checkIndex][0] ||
+        arithmeticSegments[checkIndex][1] !== expectedSegments[checkIndex][1]
+      ) {
+        return null;
+      }
+    }
+    return (
+      origin +
+      (steps.length > 0 ? ' ' + steps.join(' ') : '') +
+      ' Final quantity: ' +
+      groupedNumberText(finalQuantity) +
+      '.'
+    );
+  };
+
   global.Shared.isAdmin = function (me) {
     return !!me &&
       me.authenticated === true &&

@@ -18,6 +18,7 @@ import math
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.api.validation import format_thousands
 from app.numeric import finite_number as _number
 from app.supply.terms import fit_to_terms, pick_terms_row
 from app.units import ceil_units
@@ -36,13 +37,9 @@ BASIS_LABELS = {
 
 def format_number(value: float | None) -> str:
     """A term value for the arithmetic line: whole numbers without a
-    decimal point (25.0 reads "25", 2.5 reads "2.5")."""
-    number = _number(value)
-    if number is None:
-        return "0"
-    if number.is_integer():
-        return str(int(number))
-    return str(number)
+    decimal point (25.0 reads "25", 2.5 reads "2.5"), grouped with
+    thousands separators from 1,000 upward (2500.0 reads "2,500")."""
+    return format_thousands(value)
 
 
 def arithmetic(

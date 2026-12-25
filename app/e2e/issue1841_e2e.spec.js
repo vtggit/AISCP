@@ -197,7 +197,7 @@ test('issue1841 e2e', async ({ page, request }) => {
       expect(
         await cells.nth(6).textContent(),
         'block ' + i + ' row ' + j + ' must carry the arithmetic of the line'
-      ).toContain(line.arithmetic);
+      ).toContain('Final quantity: ' + expectedQuantity + '.');
     }
   }
 

@@ -73,7 +73,12 @@
 // as it does without the answer.
 //
 // The table ([data-testid="exceptions-table"]) has one row per
-// exception ([data-testid="exceptions-row"]), in the answer's order:
+// exception ([data-testid="exceptions-row"]): the rows without an
+// answer first and the answered rows after them, each group in the
+// answer's order, the partition applied to the rows that remain
+// after the client-side filters ("New only", the Signal and the
+// ERP filter) and to whatever answer the "Show snoozed" refetch
+// returns:
 // Severity ("High" or "Medium", the raw value on the cell's
 // data-severity attribute), Signal (the words of the row's kind:
 // the kind map's name for a kind it names, whatever the row's
@@ -89,8 +94,9 @@
 // after the codes, one space between them, reading
 // Shared.erpLabel of the source, inserted as text) — every other
 // row's cell stays as it is),
-// Detail, Detected (detected_on), Status ("New"
-// while unacknowledged; otherwise "Acknowledged by <name>", or
+// Detail, Detected (detected_on), Status ("Answered"
+// while unacknowledged and answered, "New" while unacknowledged
+// without an answer; otherwise "Acknowledged by <name>", or
 // "Acknowledged" without a name, followed by " · snoozed until
 // <date>" when the row is snoozed) and Open — a link
 // ([data-testid="exceptions-open"]) whose href is the row's view,
@@ -430,17 +436,52 @@
     return (item || EM_DASH) + ' / ' + (site || EM_DASH);
   }
 
+  // Whether the row is answered: its proposal is an object — not
+  // an array — with a non-empty string reason. The one test the
+  // Status text, the answer line and the table order all use.
+  function isAnswered(row) {
+    if (!row || typeof row !== 'object') {
+      return false;
+    }
+    var proposal = row.proposal;
+    if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
+      return false;
+    }
+    return nonEmptyString(proposal.reason) !== null;
+  }
+
+  // The rows without an answer, then the answered rows, each
+  // group in the order given — the table's order, applied to the
+  // rows that remain after filtering, not to the answer as fetched.
+  function answeredLast(rows) {
+    var unanswered = [];
+    var answered = [];
+    if (!Array.isArray(rows)) {
+      return [];
+    }
+    for (var i = 0; i < rows.length; i++) {
+      if (isAnswered(rows[i])) {
+        answered.push(rows[i]);
+      } else {
+        unanswered.push(rows[i]);
+      }
+    }
+    return unanswered.concat(answered);
+  }
+
   function statusText(row) {
     var text;
     if (row.acknowledged === true) {
       var name = nonEmptyString(row.acknowledged_by_name);
       text = name ? 'Acknowledged by ' + name : 'Acknowledged';
+    } else if (isAnswered(row)) {
+      text = 'Answered';
     } else {
       text = 'New';
     }
     // The snooze suffix rides on every snoozed row, acknowledged or
-    // not: "New · snoozed until <date>" as much as the
-    // "Acknowledged..." forms.
+    // not: "New · snoozed until <date>" and "Answered · snoozed
+    // until <date>" as much as the "Acknowledged..." forms.
     var snooze = nonEmptyString(row.snooze_until);
     if (snooze) {
       text += ' ' + MIDDLE_DOT + ' snoozed until ' + snooze;
@@ -465,23 +506,19 @@
   }
 
   // The proposal line: the answer under the row's detail, only for
-  // a row whose proposal is an object — not an array — with a
-  // non-empty string reason. A null or missing proposal (a server
-  // from before the proposal read), a non-object proposal, a
-  // missing, empty or non-string reason shows nothing new. The line
-  // reads no other field of the proposal (not record_kind), so a
-  // later kind of answering record needs no change here; it is
+  // an answered row (isAnswered). A null or missing proposal (a
+  // server from before the proposal read), a non-object proposal,
+  // a missing, empty or non-string reason shows nothing new. The
+  // line reads no other field of the proposal (not record_kind), so
+  // a later kind of answering record needs no change here; it is
   // built with the el helper, so reason and name reach the page as
   // text (textContent), never through innerHTML.
   function proposalLine(row) {
+    if (!isAnswered(row)) {
+      return null;
+    }
     var proposal = row.proposal;
-    if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) {
-      return null;
-    }
     var reason = nonEmptyString(proposal.reason);
-    if (!reason) {
-      return null;
-    }
     var text = 'Answered by: ' + reason;
     var recorded = recordedAtParts(proposal.recorded_at);
     if (recorded) {
@@ -1074,7 +1111,7 @@
           el('p', 'ex-empty', EMPTY, { 'data-testid': 'exceptions-empty' })
         );
       } else {
-        region.appendChild(table(answer.rows));
+        region.appendChild(table(answeredLast(answer.rows)));
       }
     } else {
       // The client-side filters over the current answer: the Signal
@@ -1115,7 +1152,7 @@
           )
         );
       } else {
-        region.appendChild(table(visible));
+        region.appendChild(table(answeredLast(visible)));
       }
     }
     return region;

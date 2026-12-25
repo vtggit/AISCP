@@ -282,6 +282,7 @@ test('issue2175 freeform', async ({ page }) => {
   const heldList = ctrl.heldLists.shift();
   ctrl.holdList = false;
   heldList.route.fulfill({ status: 200, json: ctrl.listAnswer(heldList.includeSnoozed) });
+  await expect(rows).toHaveCount(ROWS - 2); // the answer is drawn
   await expect(refresh).toBeFocused();
 
   /* ------------------------------ the filters ------------------------- */

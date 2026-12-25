@@ -148,8 +148,11 @@
 .ag-table thead th {
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface-head);
-  color: var(--color-ink-2);
+  color: var(--color-ink-3);
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: right;
 }
 

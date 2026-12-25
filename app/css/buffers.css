@@ -117,8 +117,10 @@
   z-index: 1;
   background: var(--color-surface-head);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border);
@@ -535,8 +537,10 @@
 .bf-cand-table thead th {
   padding: var(--space-1) var(--space-2);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   white-space: nowrap;
   border-bottom: 1px solid var(--color-border);
@@ -627,8 +631,10 @@
 .bf-perf-table thead th {
   padding: var(--space-1) var(--space-2);
   color: var(--color-ink-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   text-align: left;
   white-space: nowrap;
   border-bottom: 1px solid var(--color-border);
@@ -679,6 +685,17 @@
 @media (max-width: 900px) {
   #view-buffers.is-active #buffers-root > .bf {
     padding: var(--space-4);
+  }
+
+  /* The heads keep their small letters here (#2395): with the
+     design's capitals the tables would start to scroll sideways, or
+     scroll further. */
+  .bf-table thead th,
+  .bf-cand-table thead th,
+  .bf-perf-table thead th {
+    font-size: 11px;
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .bf-refresh {

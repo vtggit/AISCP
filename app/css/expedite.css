@@ -236,6 +236,8 @@
   font-size: 12px;
 }
 
+/* The heads keep their small letters (#2395): with the design's
+   capitals the Request column would leave the screen on a laptop. */
 #expedite-root .ex-table thead th {
   position: sticky;
   top: 0;

@@ -1038,7 +1038,10 @@ input {
   background: var(--color-surface-head);
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink-3);
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   line-height: 1.3;
 }
 
@@ -3020,6 +3023,18 @@ input {
   color: var(--color-ink-3);
 }
 
+/* The header rows of the mappings and of the budgets are drawn as
+   the design draws a table's head (#2395). */
+.erp-mapping-head > [class],
+.purchase-budget-head > [class] {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-3);
+}
+
 /* The proposals section, below the stored rows (or the empty note):
    the note and one row per used month. The rows reuse the stored
    rows' column template — the month, the amount and the line cells —
@@ -3218,6 +3233,9 @@ input {
   white-space: normal;
 }
 
+/* The heads keep their small letters (#2395): the table is already
+   wider than its card, and the design's capitals would push the
+   Adopt buttons further out of sight. */
 .intermittent-impact-table thead th {
   font-weight: 600;
   color: var(--color-ink-2);
@@ -3368,8 +3386,11 @@ input {
 }
 
 .service-curve-table thead th {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-3);
   background: var(--color-surface-head);
 }
 
@@ -3600,8 +3621,11 @@ input {
 }
 
 .demand-basis-table thead th {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-3);
   background: var(--color-surface-head);
 }
 

@@ -742,7 +742,7 @@ function acrossProbe(expected) {
       return Array.from(range.getClientRects()).filter((r) => r.width > 0).length;
     };
     Array.from(active.querySelectorAll('.across-site-region')).forEach((region, index) => {
-      if (expected.width < 1041 && region.scrollWidth > region.clientWidth + 0.5) problems.push('side ' + index + ' scrolls sideways');
+      if (region.scrollWidth > region.clientWidth + 0.5) problems.push('side ' + index + ' scrolls sideways');
     });
     states.forEach((state, index) => {
       const first = (getComputedStyle(state).fontFamily || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');

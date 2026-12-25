@@ -262,15 +262,16 @@
   border-bottom: 1px solid var(--color-border-soft);
 }
 
+/* The heads keep their small letters (#2395): from 1041px two of
+   these tables stand side by side, and there the design's capitals
+   do not fit. The states would break onto a second line, and long
+   site codes or quantities would make the table scroll sideways. */
 .across-table th {
   position: sticky;
   top: 0;
   background: var(--color-surface-head);
   color: var(--color-ink-3);
-  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   white-space: normal;
   vertical-align: bottom;
 }

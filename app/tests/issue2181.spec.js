@@ -550,6 +550,7 @@ test('issue2181 freeform', async ({ page }) => {
     expect(across.regions.length).toBeGreaterThan(0);
     expect(across.tables.length).toBeGreaterThan(0);
     for (const region of across.regions) {
+      if (desktop) expect(region.noSideScroll).toBe(true);
     }
     for (const table of across.tables) {
       expect(table.minWidth).toBe('0px');

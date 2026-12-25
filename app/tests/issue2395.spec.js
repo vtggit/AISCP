@@ -4,6 +4,14 @@
 // Demand list already use. Row-label th elements inside a table keep
 // their own look. Nothing else about the tables changes.
 //
+// Five tables keep the heads they had, because the design's do not fit
+// them: Across ERPs, the periods in the Demand detail, the S&OP
+// scenarios, Expedite, and the intermittent items in Settings. With
+// the app's own font (IBM Plex) they would start to scroll sideways,
+// or scroll further, in an ordinary desktop window. The container this
+// spec runs in cannot load that font and draws a narrower one, so it
+// cannot see most of that: the spec holds the heads themselves.
+//
 // Every /api/* call is mocked with page.route, registered before
 // bootAs's auth routes, and sign-in goes through bootAs in
 // app/tests/session.js. The test is TOP-LEVEL and its title is the
@@ -25,7 +33,43 @@ const CANONICAL = {
   letterSpacing: '0.48px',
 };
 
+// The heads that stay, as computed styles.
+const SMALL = {
+  fontSize: '11px',
+  fontWeight: '600',
+  color: 'rgb(74, 88, 101)',
+  textTransform: 'none',
+  letterSpacing: 'normal',
+};
+const KEPT = {
+  '.across-table th': Object.assign({}, SMALL, { fontSize: '12px' }),
+  '.d-periods th': Object.assign({}, SMALL, { textTransform: 'uppercase' }),
+  '.sop-scenarios-table thead th': SMALL,
+  '#expedite-root .ex-table thead th': SMALL,
+  '.intermittent-impact-table thead th': Object.assign({}, SMALL, { fontSize: '13px', color: 'rgb(51, 65, 78)' }),
+};
+
 const AS_OF = '2026-11-01';
+
+// Ordinary site codes, quantities and states on the Across ERPs view.
+function acrossSite(siteCode, onHand, reorder, suggested, category, excess) {
+  return {
+    site_code: siteCode, on_hand_units: onHand, daily_demand: 12.4,
+    days_of_cover: 100.4, reorder_point_units: reorder,
+    suggested_order_quantity: suggested, stockout_category: category,
+    excess_units: excess,
+  };
+}
+const ACROSS_SIDES = [
+  { source_system: 'acumatica', item_code: 'AACOMPUT01', on_hand_units: 1363, sites: [
+    acrossSite('WHOLESALE', 1245, 1339, 0, null, 420),
+    acrossSite('RETAIL', 118, 160, 250, 'at_risk', 0),
+  ] },
+  { source_system: 'odoo', item_code: 'DESK0005', on_hand_units: 1652, sites: [
+    acrossSite('MAIN', 65, 90, 120, 'likely', 0),
+    acrossSite('EAST', 1587, 1339, 0, null, 700),
+  ] },
+];
 
 function sopMonth(month) {
   return {
@@ -91,7 +135,7 @@ function mockApi(page) {
     if (path === '/api/sop/signoffs/proposals') return ok({});
     if (path === '/api/sop/signoffs') return ok([{ id: 1, month: '2026-10', signed_by: 'planner1', created_at: '2026-10-01T00:00:00Z', note: 'Note' }]);
     if (path === '/api/sop/scenarios') return ok({ scenarios: [{ name: 'Scenario', demand_value: 1000, demand_value_delta: 100, total_spend: 1100, total_spend_delta: -100, months_over_budget: 0, months_short_with_plan: 1, error: null }], baseline: { demand_value: 900, total_spend: 1200 } });
-    if (path === '/api/cross-erp/items') return ok({ rows: [{ sides: [{ source_system: 'ERP1', item_code: 'A', on_hand_units: 10, sites: [{ site_code: 'S1', on_hand_units: 10, daily_demand: 1, days_of_cover: 10, reorder_point_units: 20, suggested_order_quantity: 5, stockout_category: 'ok' }] }] }] });
+    if (path === '/api/cross-erp/items') return ok({ rows: [{ sides: ACROSS_SIDES }] });
     if (path === '/api/erp-currencies') return ok({ reporting_currency: 'USD', sources: [] });
     if (path === '/api/supply-plan') return ok({ suppliers: [{ supplier_code: 'V1', line_count: 1, total_value: 100, shortfall: 10, lines: [{ item_code: 'A', site_code: 'S1', due_in_days: 5, order_by: '2026-10-20', arrives_on: '2026-11-01', quantity: 10, value: 100, arithmetic: 'Reason' }] }] });
     if (path === '/api/supply-plan/transfers') return ok({ suggestions: [{ item_code: 'A', from_site: 'S1', to_site: 'S2', quantity: 10, value: 100, why: 'Reason' }] });
@@ -123,7 +167,8 @@ function mockApi(page) {
     if (path === '/api/forecast/accuracy/basis') return ok({ as_of: AS_OF, compared_buckets: 100, history_wape: 0.25, forecast_wape: 0.1, value_added: 0.15, item_sites: [{ item_code: 'A', site_code: 'S1', compared_buckets: 100, history_wape: 0.25, forecast_wape: 0.1, value_added: 0.15 }] });
     if (path === '/api/decisions') return ok([]);
     if (path === '/api/drift/decisions' || path === '/api/excess/decisions' || path === '/api/stockout/decisions') return ok([{ id: 1, item_code: 'A', site_code: 'S1', decision: 'accepted', action: 'reorder', money_at_stake: 100, decided_by: 'planner1', decided_at: '2026-11-01T00:00:00Z' }]);
-    if (path === '/api/erp-mappings' || path === '/api/purchase-budgets') return ok([]);
+    if (path === '/api/erp-mappings') return ok([{ id: 1, kind: 'item', source_code: 'A', target_code: 'A-ODOO', updated_at: '2026-11-01T00:00:00Z' }]);
+    if (path === '/api/purchase-budgets') return ok([{ month: '2026-11', amount: 2000, updated_at: '2026-11-01T00:00:00Z' }]);
     return route.fulfill({ status: 404, json: { detail: 'Not found.' } });
   });
 }
@@ -144,6 +189,25 @@ async function headStyle(page, selector) {
 
 async function expectCanonical(page, selector) {
   expect(await headStyle(page, selector)).toEqual(CANONICAL);
+}
+
+async function expectKept(page, selector) {
+  expect(await headStyle(page, selector), selector).toEqual(KEPT[selector]);
+}
+
+// The Across ERPs tables: one that scrolls sideways, or a state that
+// breaks onto a second line.
+function acrossProblems() {
+  const problems = [];
+  document.querySelectorAll('.across-site-region').forEach((region) => {
+    if (region.scrollWidth > region.clientWidth + 0.5) problems.push('a table scrolls sideways');
+  });
+  document.querySelectorAll('.across-table .across-state').forEach((cell) => {
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    if (range.getClientRects().length > 1) problems.push(cell.textContent + ' breaks');
+  });
+  return problems;
 }
 
 async function expectNoDocumentScroll(page) {
@@ -168,7 +232,7 @@ test('issue2395 freeform', async ({ page }) => {
   // demand-signals table.
   await go(page, 'demand');
   await page.locator('.d-row').first().click();
-  await expectCanonical(page, '.d-periods th');
+  await expectKept(page, '.d-periods th');
   await page.locator('[data-testid="demand-signals-show"]').click();
   await expectCanonical(page, '.d-signals-table th');
 
@@ -197,7 +261,7 @@ test('issue2395 freeform', async ({ page }) => {
   // S&OP: the scenarios, signals, history and month tables.
   await go(page, 'sop');
   await page.locator('[data-testid="sop-scenarios-show"]').click();
-  await expectCanonical(page, '.sop-scenarios-table thead th');
+  await expectKept(page, '.sop-scenarios-table thead th');
   await page.locator('[data-testid="sop-signals-show"]').click();
   await expectCanonical(page, '.sop-signals-table thead th');
   await page.locator('[data-testid="sop-history-show"]').click();
@@ -216,9 +280,14 @@ test('issue2395 freeform', async ({ page }) => {
   await expect(page.locator('[data-testid="sop-table"] thead th')).toHaveCount(13);
   await expectCanonical(page, '.sop-table thead th');
 
-  // Across ERPs.
+  // Across ERPs, also where its two sides are tightest.
   await go(page, 'across');
-  await expectCanonical(page, '.across-table th');
+  await expectKept(page, '.across-table th');
+  await expect(page.locator('.across-table').nth(1)).toBeVisible();
+  for (const width of [1042, 1280, 1366, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(acrossProblems), 'at ' + width + ' px').toEqual([]);
+  }
 
   // Order plan: the lines, transfers and top-ups tables.
   await go(page, 'orders');
@@ -252,7 +321,7 @@ test('issue2395 freeform', async ({ page }) => {
 
   // Expedite.
   await go(page, 'expedite');
-  await expectCanonical(page, '#expedite-root .ex-table thead th');
+  await expectKept(page, '#expedite-root .ex-table thead th');
 
   // Push to ERP: the preview and the write history.
   await go(page, 'writeback');
@@ -266,9 +335,15 @@ test('issue2395 freeform', async ({ page }) => {
   await expectCanonical(page, '.bf-perf-table thead th');
 
   // Settings: the intermittent-impact, service-curve and demand-basis
-  // tables.
+  // tables, and the head rows of the mappings and of the budgets.
   await go(page, 'settings');
-  await expectCanonical(page, '.intermittent-impact-table thead th');
+  await expectKept(page, '.intermittent-impact-table thead th');
+  for (const cell of ['kind', 'code', 'updated']) {
+    await expectCanonical(page, '.erp-mapping-head .erp-mapping-' + cell);
+  }
+  for (const cell of ['month', 'amount', 'updated']) {
+    await expectCanonical(page, '.purchase-budget-head .purchase-budget-' + cell);
+  }
   await expectCanonical(page, '.service-curve-table thead th');
   await expectCanonical(page, '.demand-basis-table thead th');
 

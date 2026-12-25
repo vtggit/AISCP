@@ -12,10 +12,8 @@
 //     of 1056px or more and stack in a narrower one (here they stand
 //     beside each other at 1279px and stack at the others), their
 //     states in the page font, each on one line when its text fits
-//     its cell and on more when it does not (how wide text is drawn
-//     depends on the font, and GitHub's runners draw another than
-//     other machines), and the Exceptions signals keep their words
-//     whole.
+//     its cell and on more when it does not, and the Exceptions
+//     signals keep their words whole.
 //
 // Every /api/* call is mocked with one catch-all page.route
 // handler registered before bootAs, which signs in as an admin

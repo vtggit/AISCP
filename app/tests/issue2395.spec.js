@@ -7,12 +7,10 @@
 // Five tables keep the heads they had, because the design's do not fit
 // them: Across ERPs, the periods in the Demand detail, the S&OP
 // scenarios, Expedite, and the intermittent items in Settings. With
-// the app's own font (IBM Plex) they would start to scroll sideways,
-// or scroll further, in an ordinary desktop window. The container this
-// spec runs in cannot load that font and draws a narrower one, so it
-// cannot see most of that: the spec holds the heads themselves. For
-// the same reason the Order plan, Suppliers, Push to ERP and Buffers
-// keep their heads in a window up to 900px wide.
+// them these tables would start to scroll sideways, or scroll further,
+// in an ordinary desktop window. The spec holds the heads themselves.
+// For the same reason the Order plan, Suppliers, Push to ERP and
+// Buffers keep their heads in a window up to 900px wide.
 //
 // Every /api/* call is mocked with page.route, registered before
 // bootAs's auth routes, and sign-in goes through bootAs in

@@ -8,11 +8,15 @@ each kind reads through ``release_detail``, ``transfer_detail`` and
 of the same audit that reached the ERP and answers it), the
 in-flight releases still awaiting the ERP's approval
 (``release_awaiting_rows``, only for the ``erp_status`` values in
-``app.recommend.waiting_orders``'s ``_WAITING_ERP_STATUSES``) and
+``app.recommend.waiting_orders``'s ``_WAITING_ERP_STATUSES``, one
+row per (ERP, ``origin``, ``order_nbr``) — the last flagged row of
+the newest-first read) and
 the in-flight transfer releases still
 awaiting the ERP's release (``transfer_awaiting_rows``, the
 ``erp_status`` that stops one counting in
-``TRANSFER_RELEASED_ERP_STATUSES``).  An awaiting row whose order
+``TRANSFER_RELEASED_ERP_STATUSES``, one row per (``origin``,
+``reference_nbr``) — the first flagged row of the id-ordered
+read).  An awaiting row whose order
 holds an item of the stockout list given as ``at_risk`` names the
 earliest-running-out such item at its site (the release's
 ``site_code``, a transfer's ``to_site_code``) — plus the
@@ -358,8 +362,14 @@ def release_awaiting_rows(
     ``app.recommend.waiting_orders`` (null, "On Hold" or
     "Pending Approval"), and its
     ``updated_at`` is at least ``days`` days before ``now``
-    (inclusive of the exact cutoff, as the failure window is); the
-    window ends at ``now``.  The ref is the row id, the detail reads
+    (inclusive of the exact cutoff, as the failure window is), the
+    window ending at ``now``.  Flagged rows sharing one ERP, one
+    ``origin`` and one ``order_nbr`` give one row, the last such
+    flagged row in ``release_rows`` (the oldest in the newest-first
+    read, the ERP being ``projection._hand_over_source`` of
+    ``source_system``); a row whose ``origin`` or ``order_nbr`` is
+    not a string gives its own row.  The ref is the row id, the
+    detail reads
     "<order_nbr> to <vendor_code, else supplier_code, else "an unknown
     supplier"> awaiting approval in the ERP for <n> days" ("1 day" at
     exactly one whole day; n the whole days since ``updated_at``),
@@ -375,6 +385,7 @@ def release_awaiting_rows(
     cutoff = now - timedelta(days=days)
     feed_keys = projection._normalize_feed_order_numbers(feed_order_numbers)
     rows: list[ExceptionRow] = []
+    by_identity: dict[tuple[str, str, str], int] = {}
     for row in release_rows:
         if not isinstance(row, dict):
             continue
@@ -399,24 +410,63 @@ def release_awaiting_rows(
         if not target:
             target = "an unknown supplier"
         wait = "1 day" if days_waited == 1 else f"{days_waited} days"
-        rows.append(
-            ExceptionRow(
-                kind="release_awaiting_approval",
-                severity="medium",
-                key=f"release_awaiting_approval:{row.get('id')}",
-                item_code=None,
-                site_code=None,
-                title=TITLES["release_awaiting_approval"],
-                detail=(
-                    f"{order_nbr} to {target} awaiting approval "
-                    f"in the ERP for {wait}"
-                    f"{_at_risk_suffix(row, row.get('site_code'), at_risk)}"
-                ),
-                view="#/releases",
-                detected_on=updated_at.date(),
-            )
+        exception_row = ExceptionRow(
+            kind="release_awaiting_approval",
+            severity="medium",
+            key=f"release_awaiting_approval:{row.get('id')}",
+            item_code=None,
+            site_code=None,
+            title=TITLES["release_awaiting_approval"],
+            detail=(
+                f"{order_nbr} to {target} awaiting approval "
+                f"in the ERP for {wait}"
+                f"{_at_risk_suffix(row, row.get('site_code'), at_risk)}"
+            ),
+            view="#/releases",
+            detected_on=updated_at.date(),
         )
+        origin = row.get("origin")
+        if isinstance(origin, str) and isinstance(order_nbr, str):
+            identity = (
+                projection._hand_over_source(row.get("source_system")),
+                origin,
+                order_nbr,
+            )
+            if identity in by_identity:
+                rows[by_identity[identity]] = exception_row
+            else:
+                by_identity[identity] = len(rows)
+                rows.append(exception_row)
+        else:
+            rows.append(exception_row)
     return rows
+
+
+def _transfer_identity(row: dict) -> tuple[str, str] | None:
+    """The (``origin``, ``reference_nbr``) identity of a transfer
+    row, or None when either is not a string, so such a row stands
+    on its own."""
+    origin = row.get("origin")
+    reference_nbr = row.get("reference_nbr")
+    if isinstance(origin, str) and isinstance(reference_nbr, str):
+        return (origin, reference_nbr)
+    return None
+
+
+def _count_distinct_transfers(rows: list[dict]) -> int:
+    """How many distinct transfers ``rows`` hold: rows sharing one
+    ``(origin, reference_nbr)`` count once, and a row whose
+    ``origin`` or ``reference_nbr`` is not a string counts on its
+    own."""
+    seen: set[tuple[str, str]] = set()
+    count = 0
+    for row in rows:
+        identity = _transfer_identity(row)
+        if identity is None or identity not in seen:
+            if identity is not None:
+                seen.add(identity)
+            count += 1
+    return count
 
 
 def transfer_awaiting_rows(
@@ -437,7 +487,11 @@ def transfer_awaiting_rows(
     ``app.recommend.reorder`` applies to the same read) and its
     ``updated_at`` is at least ``days`` days before ``now``
     (inclusive of the exact cutoff, as the failure window and the
-    release-approval window are); the window ends at ``now``.  The
+    release-approval window are); the window ends at ``now``.
+    Flagged rows sharing one ``origin`` and one ``reference_nbr``
+    give one row, the first such flagged row in ``in_flight_rows``
+    (the oldest in the id-ordered read); a row whose ``origin`` or
+    ``reference_nbr`` is not a string gives its own row.  The
     ref is the row id, the detail reads "transfer <reference_nbr>
     <from_site_code> → <to_site_code> awaiting release in the ERP
     for <n> days" ("1 day" at exactly one whole day; n the whole days
@@ -453,6 +507,7 @@ def transfer_awaiting_rows(
     """
     cutoff = now - timedelta(days=days)
     rows: list[ExceptionRow] = []
+    seen: set[tuple[str, str]] = set()
     for row in in_flight_rows:
         if not isinstance(row, dict):
             continue
@@ -461,6 +516,11 @@ def transfer_awaiting_rows(
         updated_at = aware_utc(row.get("updated_at"))
         if updated_at is None or updated_at > cutoff:
             continue
+        identity = _transfer_identity(row)
+        if identity is not None:
+            if identity in seen:
+                continue
+            seen.add(identity)
         days_waited = (now - updated_at).days
         wait = "1 day" if days_waited == 1 else f"{days_waited} days"
         rows.append(

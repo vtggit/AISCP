@@ -206,8 +206,8 @@
       '<thead><tr>' +
       '<th scope="col">Item and Site</th>' +
       '<th scope="col">Class</th>' +
-      '<th scope="col">Annual value</th>' +
-      '<th scope="col">Lead time</th>' +
+      '<th scope="col" class="bf-th-num">Annual value</th>' +
+      '<th scope="col" class="bf-th-num">Lead time</th>' +
       '<th scope="col">Reason</th>' +
       (isAdmin() ? '<th scope="col"></th>' : '') +
       '</tr></thead>' +
@@ -241,10 +241,10 @@
       '<td class="bf-cell-num">' +
       esc(nonEmptyString(row.abc_class) || EM_DASH) +
       '</td>' +
-      '<td class="bf-cell-num">' +
+      '<td class="bf-cell-num bf-cand-fig">' +
       esc('$' + wholeNumber(row.annual_value)) +
       '</td>' +
-      '<td class="bf-cell-num">' +
+      '<td class="bf-cell-num bf-cand-fig">' +
       esc(leadTime) +
       '</td>' +
       '<td class="bf-cell-reason">' +

@@ -203,9 +203,9 @@
       '<table class="bf-perf-table">' +
       '<thead><tr>' +
       '<th scope="col">Item and Site</th>' +
-      '<th scope="col">Days observed</th>' +
+      '<th scope="col" class="bf-th-num">Days observed</th>' +
       '<th scope="col">Time in zone</th>' +
-      '<th scope="col">Stocked out</th>' +
+      '<th scope="col" class="bf-th-num">Stocked out</th>' +
       '</tr></thead>' +
       '<tbody>' +
       body.join('') +

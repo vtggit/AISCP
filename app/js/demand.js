@@ -70,6 +70,17 @@
 //     drawn at its effective quantity, its <title> giving the
 //     statistical and the effective quantity, and the legend naming
 //     the third series while such a bar is shown;
+//     the chart's axes: a unit axis, with a label at each multiple
+//     of a 1, 2 or 5 step of a power of ten, from zero up to the
+//     axis top that holds the largest bar, in a gutter sized to the
+//     longest label, with a dotted gridline at each level above zero and
+//     the word "Units" at the top; and a date axis below the bars,
+//     with the first bucket's start at the plot's left and the last
+//     bucket's end at its right, each with a tick, and, when both
+//     history and forecast are shown, a dashed divider where the
+//     last history slot meets the first forecast slot, with the
+//     first forecast bucket's start centred under it when the
+//     divider stands at least 100 units from both ends of the plot;
 //     "Forecast periods" — a table
 //     ([data-testid="demand-periods"]) with one row per forecast
 //     bucket ([data-testid="demand-period"], carrying
@@ -1322,29 +1333,95 @@
           ? bucket.quantity
           : 0;
     });
-    var max = 0;
+    var largest = 0;
     for (var i = 0; i < values.length; i++) {
-      if (values[i] > max) {
-        max = values[i];
+      if (values[i] > largest) {
+        largest = values[i];
       }
     }
-    if (!max) {
-      max = 1;
+    if (!(largest > 0)) {
+      largest = 1;
     }
-    var width = 440;
-    var height = 160;
-    var plotTop = 10;
+    // The unit axis step: the smallest of 1, 2 or 5 times a power of
+    // ten that reaches a quarter of the largest value, never below
+    // the smallest quantity the screen shows, 0.01.
+    var quarter = largest / 4;
+    var exponent = Math.floor(Math.log10(quarter));
+    var step = null;
+    for (var exp = exponent - 1; exp <= exponent + 2 && step === null; exp++) {
+      var base = Math.pow(10, exp);
+      var multipliers = [1, 2, 5];
+      for (var mi = 0; mi < multipliers.length; mi++) {
+        var candidate = multipliers[mi] * base;
+        if (candidate >= quarter * (1 - 1e-12)) {
+          step = candidate;
+          break;
+        }
+      }
+    }
+    if (step === null) {
+      step = Math.pow(10, exponent + 1);
+    }
+    if (step < 0.01) {
+      step = 0.01;
+    }
+    // The axis top: the step times the smallest whole number of
+    // steps at or above the largest value, a difference below a
+    // millionth of a step counting as none.
+    var steps = Math.ceil(largest / step - 0.000001);
+    if (steps < 1) {
+      steps = 1;
+    }
+    var axisTop = steps * step;
+    var labelValues = [];
+    var labelTexts = [];
+    var longestLabel = 0;
+    for (var li = 0; li <= steps; li++) {
+      var labelValue = li * step;
+      labelValues.push(labelValue);
+      var labelText = quantityText(labelValue);
+      labelTexts.push(labelText);
+      if (labelText.length > longestLabel) {
+        longestLabel = labelText.length;
+      }
+    }
+    var gutter = 8 + 7 * longestLabel;
+    var plotWidth = 440;
+    var height = 176;
+    var plotTop = 24;
     var plotBottom = 150;
-    var slot = width / all.length;
-    var barWidth = Math.min(slot * 0.7, 24);
+    var width = gutter + plotWidth;
+    var slot = all.length ? plotWidth / all.length : 0;
+    var barWidth = all.length ? Math.min(slot * 0.7, 24) : 0;
+    var coord = function (value) {
+      return value.toFixed(1);
+    };
+    var levelY = function (value) {
+      return plotBottom - (value / axisTop) * (plotBottom - plotTop);
+    };
+    // A dotted gridline at every level above zero, across the plot.
+    var gridlines = [];
+    for (var gi = 1; gi <= steps; gi++) {
+      var gridY = levelY(labelValues[gi]);
+      gridlines.push(
+        '<line class="d-chart-grid" x1="' + gutter + '" y1="' + coord(gridY) + '" ' +
+        'x2="' + width + '" y2="' + coord(gridY) + '"></line>'
+      );
+    }
+    var hasDivider = history.length > 0 && forecast.length > 0;
+    var dividerX = hasDivider ? gutter + history.length * slot : null;
+    var divider = hasDivider
+      ? '<line class="d-chart-divider" x1="' + coord(dividerX) + '" y1="' + plotTop + '" ' +
+        'x2="' + coord(dividerX) + '" y2="' + plotBottom + '"></line>'
+      : '';
     var bars = [];
     for (var index = 0; index < all.length; index++) {
       var bucket = all[index];
       var series =
         index < history.length ? 'history' : overrideDays(bucket) > 0 ? 'override' : 'forecast';
       var value = values[index];
-      var barHeight = value <= 0 ? 0 : Math.max(2, (value / max) * (plotBottom - plotTop));
-      var x = index * slot + (slot - barWidth) / 2;
+      var barHeight = value <= 0 ? 0 : Math.max(2, (value / axisTop) * (plotBottom - plotTop));
+      var x = gutter + index * slot + (slot - barWidth) / 2;
       var y = plotBottom - barHeight;
       bars.push(
         '<rect class="d-bar d-bar-' + series + '" data-series="' + series + '" ' +
@@ -1354,11 +1431,65 @@
         '</rect>'
       );
     }
+    var ylabels = [];
+    for (var yi = 0; yi < labelTexts.length; yi++) {
+      ylabels.push(
+        '<text class="d-chart-ylabel" x="' + (gutter - 6) + '" y="' +
+          coord(levelY(labelValues[yi]) + 3.5) + '" text-anchor="end">' +
+          esc(labelTexts[yi]) +
+        '</text>'
+      );
+    }
+    // The date axis: the first bucket's start at the plot's left and
+    // the last bucket's end at its right, and, when the divider
+    // stands at least 100 units from both ends, the first forecast
+    // bucket's start centred under it; each date with a tick.
+    var xAxis = [];
+    if (all.length) {
+      var dates = [
+        { text: all[0].bucket_start, x: gutter, anchor: 'start' },
+      ];
+      if (
+        hasDivider &&
+        dividerX - gutter >= 100 &&
+        gutter + plotWidth - dividerX >= 100
+      ) {
+        dates.push({ text: forecast[0].bucket_start, x: dividerX, anchor: 'middle' });
+      }
+      dates.push({
+        text: all[all.length - 1].bucket_end,
+        x: gutter + plotWidth,
+        anchor: 'end',
+      });
+      for (var di = 0; di < dates.length; di++) {
+        xAxis.push(
+          '<line class="d-chart-tick" x1="' + coord(dates[di].x) + '" y1="' + plotBottom +
+            '" x2="' + coord(dates[di].x) + '" y2="' + (plotBottom + 4) + '"></line>'
+        );
+        xAxis.push(
+          '<text class="d-chart-xlabel" x="' + coord(dates[di].x) + '" y="166" ' +
+            'text-anchor="' + dates[di].anchor + '">' + esc(dates[di].text) + '</text>'
+        );
+      }
+    }
+    var ariaLabel = 'Units per bucket';
+    if (all.length) {
+      ariaLabel += ' from ' + all[0].bucket_start + ' to ' + all[all.length - 1].bucket_end;
+    }
+    if (hasDivider) {
+      ariaLabel += ', the forecast from ' + forecast[0].bucket_start;
+    }
+    ariaLabel += '; the axis runs from 0 to ' + quantityText(axisTop);
     return (
       '<svg data-testid="demand-chart" viewBox="0 0 ' + width + ' ' + height + '" role="img" ' +
-      'aria-label="The history buckets, then the forecast buckets, in date order">' +
-      '<line class="d-chart-baseline" x1="0" y1="' + plotBottom + '" x2="' + width + '" y2="' + plotBottom + '"></line>' +
+      'aria-label="' + esc(ariaLabel) + '">' +
+      gridlines.join('') +
+      '<line class="d-chart-baseline" x1="' + gutter + '" y1="' + plotBottom + '" x2="' + width + '" y2="' + plotBottom + '"></line>' +
+      divider +
       bars.join('') +
+      '<text class="d-chart-unit" x="0" y="12">' + esc('Units') + '</text>' +
+      ylabels.join('') +
+      xAxis.join('') +
       '</svg>'
     );
   }

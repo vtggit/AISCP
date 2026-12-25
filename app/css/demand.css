@@ -336,6 +336,37 @@
   stroke: var(--color-border);
 }
 
+/* The chart's axes: dotted gridlines, a dashed history/forecast
+   divider and ticks, and the unit and date labels. */
+
+.d-chart-grid {
+  stroke: var(--color-border);
+  stroke-dasharray: 2 3;
+}
+
+.d-chart-divider {
+  stroke: var(--color-ink-3);
+  stroke-dasharray: 4 3;
+}
+
+.d-chart-tick {
+  stroke: var(--color-ink-3);
+}
+
+.d-chart-ylabel,
+.d-chart-xlabel {
+  font-size: 10px;
+  font-family: var(--font-figures);
+  color: var(--color-ink-3);
+  fill: var(--color-ink-3);
+}
+
+.d-chart-unit {
+  font-size: 10px;
+  color: var(--color-ink-3);
+  fill: var(--color-ink-3);
+}
+
 .d-chart-legend {
   display: flex;
   gap: var(--space-4);

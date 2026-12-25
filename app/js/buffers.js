@@ -1170,9 +1170,7 @@
       esc(order) +
       '</td>' +
       '<td class="bf-cell-num">' +
-      '<span class="bf-onhand-figure">' +
       esc(wholeNumber(row.on_hand)) +
-      '</span>' +
       ' ' +
       '<span class="bf-badge bf-badge--oh-' +
       esc(onHandClass(row.on_hand_status)) +

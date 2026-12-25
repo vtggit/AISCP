@@ -281,13 +281,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The on-hand figure stands apart from its status badge, so the
-   figure alone can be aligned and measured. */
-.bf-onhand-figure {
-  font-family: var(--font-figures);
-  font-variant-numeric: tabular-nums;
-}
-
 /* A badge in a figure cell takes a common width, centred in it, so
    the figure before it ends at the same place in every row. */
 .bf-table td.bf-cell-num .bf-badge {

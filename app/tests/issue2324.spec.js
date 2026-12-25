@@ -176,16 +176,31 @@ async function readAlignment(page) {
         textAlign: getComputedStyle(td).textAlign,
         fontFamily: getComputedStyle(td).fontFamily,
       }));
-      const figureEl = tr.querySelector('.bf-onhand-figure');
-      const onHandCell = figureEl ? figureEl.closest('td') : null;
+      // The on-hand figure is the text before the badge in its
+      // cell. A range over the figure's own characters measures it,
+      // whatever markup holds it.
+      const onHandIndex = heads.findIndex((head) => head.text === 'On hand');
+      const onHandCell = tr.querySelectorAll(':scope > td')[onHandIndex] || null;
+      const figureNode = onHandCell
+        ? Array.from(onHandCell.childNodes).find(
+            (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() !== '',
+          ) || null
+        : null;
+      const figureEl = figureNode ? figureNode.parentElement : null;
       const badgeEl = onHandCell ? onHandCell.querySelector('.bf-badge') : null;
-      const figureRect = figureEl ? figureEl.getBoundingClientRect() : null;
+      let figureRect = null;
+      if (figureNode) {
+        const range = document.createRange();
+        range.setStart(figureNode, 0);
+        range.setEnd(figureNode, figureNode.textContent.replace(/\s+$/, '').length);
+        figureRect = range.getBoundingClientRect();
+      }
       const badgeRect = badgeEl ? badgeEl.getBoundingClientRect() : null;
       return {
         cells,
-        onHandFigure: figureEl
+        onHandFigure: figureNode
           ? {
-              text: figureEl.textContent.trim(),
+              text: figureNode.textContent.trim(),
               className: figureEl.getAttribute('class') || '',
               fontFamily: getComputedStyle(figureEl).fontFamily,
               right: figureRect.right,
@@ -254,8 +269,8 @@ test('issue2324 freeform', async ({ page }) => {
   }
 
   // Every cell under a figure head aligns right and holds its
-  // figure in the figures font; the on-hand figure stands apart
-  // from its badge, in its own element. The other heads' cells
+  // figure in the figures font; the on-hand figure is the text
+  // before its badge, in the cell itself. The other heads' cells
   // are not at the right.
   tableRows.forEach((row, rowIndex) => {
     for (const name of FIGURE_HEADS) {
@@ -265,7 +280,6 @@ test('issue2324 freeform', async ({ page }) => {
       if (name === 'On hand') {
         expect(row.onHandFigure, 'row ' + rowIndex).not.toBeNull();
         expect(row.onHandFigure.text).toBe(EXPECTED_FIGURES[rowIndex]['On hand']);
-        expect(hasClass(row.onHandFigure.className, 'bf-onhand-figure')).toBe(true);
         expect(hasClass(row.onHandFigure.className, 'bf-badge')).toBe(false);
         expect(row.onHandFigure.fontFamily).toContain(firstFamily);
         expect(row.onHandBadge, 'row ' + rowIndex).not.toBeNull();
@@ -290,8 +304,8 @@ test('issue2324 freeform', async ({ page }) => {
   }
   expect(Math.max(...badgeWidths) - Math.min(...badgeWidths)).toBeLessThanOrEqual(1);
 
-  // The on-hand figure elements themselves — measured by their
-  // bounding rect, not their cells' or badges' — end at the same
+  // The on-hand figures themselves — measured by a range over
+  // their characters, not by their cells or badges — end at the same
   // place in every row, within 1 px, although the figures and
   // the badges differ in length.
   const figureRights = tableRows.map((row) => row.onHandFigure.right);

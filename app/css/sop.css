@@ -305,13 +305,17 @@
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink);
   white-space: nowrap;
-  font-family: var(--font-figures);
 }
 
 .sop-cell-sites {
   font-family: var(--font-ui);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.sop-table td.sop-cell-num,
+.sop-table td.sop-cell-money {
+  font-family: var(--font-figures);
 }
 
 /* The flag: an over-budget cell and a non-empty shortage are both
@@ -474,9 +478,13 @@
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink);
-  font-family: var(--font-figures);
   white-space: nowrap;
   vertical-align: top;
+}
+
+.sop-scenarios-table td.sop-scenarios-money,
+.sop-scenarios-table td.sop-scenarios-num {
+  font-family: var(--font-figures);
 }
 
 .sop-scenarios-name {
@@ -586,9 +594,12 @@
   padding: var(--space-1) var(--space-2);
   border-bottom: 1px solid var(--color-border-soft);
   color: var(--color-ink);
-  font-family: var(--font-figures);
   white-space: nowrap;
   vertical-align: top;
+}
+
+.sop-signals-table td.sop-signals-units {
+  font-family: var(--font-figures);
 }
 
 .sop-signals-item {

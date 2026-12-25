@@ -1031,11 +1031,11 @@
       '<thead><tr>' +
       '<th scope="col">Item and Site</th>' +
       '<th scope="col">Zones</th>' +
-      '<th scope="col">Net flow</th>' +
+      '<th scope="col" class="bf-th-num">Net flow</th>' +
       '<th scope="col">Zone</th>' +
-      '<th scope="col">Order</th>' +
-      '<th scope="col">On hand</th>' +
-      '<th scope="col">Priority</th>' +
+      '<th scope="col" class="bf-th-num">Order</th>' +
+      '<th scope="col" class="bf-th-num">On hand</th>' +
+      '<th scope="col" class="bf-th-num">Priority</th>' +
       '</tr></thead>' +
       '<tbody>' +
       body.join('') +

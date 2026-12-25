@@ -7,11 +7,13 @@ approval in the ERP — the oldest release first (``created_at``, then
 
 A ``plan_releases`` row waits while both hold: it is in flight by the
 rule of ``app.aggregate.projection`` — one of the rows of
-``_in_flight_release_lines``, with an order number that is not among
-the ``_feed_order_numbers`` of the newest open-purchase snapshot —
-and its ``erp_status`` is ``On Hold`` or ``Pending Approval``, or
-null: the ERP has not been read since the release, which creates the
-order on hold.  An order number counts once, with its oldest row.
+``_in_flight_release_lines``, with a ``(source_system, order_nbr)``
+tuple that is not among the ``_feed_order_numbers`` of the newest
+open-purchase snapshot, a null ``source_system`` reading as
+``'acumatica'`` — and its ``erp_status`` is ``On Hold`` or
+``Pending Approval``, or null: the ERP has not been read since the
+release, which creates the order on hold.  A tuple counts once,
+with its oldest row, so the same number in both ERPs waits twice.
 
 Each order is ``{order_nbr, released_on, units, supplier_code,
 supplier_name}``: ``released_on`` the date of ``created_at``,
@@ -109,29 +111,38 @@ def waiting_orders() -> dict:
     from app.aggregate import projection
 
     rows = projection._in_flight_release_lines(None)
-    feed_order_numbers = projection._feed_order_numbers(_open_po_repo.list_latest())
+    feed_order_numbers = projection._normalize_feed_order_numbers(
+        projection._feed_order_numbers(_open_po_repo.list_latest())
+    )
     supplier_names = {
         row["supplier_code"]: row.get("name")
         for row in _suppliers_repo.list_all()
         if isinstance(row, dict) and isinstance(row.get("supplier_code"), str)
     }
     # The read comes back newest first (created_at DESC, id DESC), so
-    # the last row seen for an order number is its oldest: the number
-    # counts once, with that row.
-    waiting: dict[str, dict] = {}
+    # the last row seen for a tuple is its oldest: the tuple counts
+    # once, with that row.
+    waiting: dict[tuple[str, str], dict] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
         if row.get("erp_status") not in _WAITING_ERP_STATUSES:
             continue
         order_nbr = row.get("order_nbr")
-        if not isinstance(order_nbr, str) or order_nbr in feed_order_numbers:
+        if not isinstance(order_nbr, str):
+            continue
+        if (
+            projection._hand_over_source(row.get("source_system")),
+            order_nbr,
+        ) in feed_order_numbers:
             continue
         site_code = row.get("site_code")
         created_at = row.get("created_at")
         if not isinstance(site_code, str) or not isinstance(created_at, datetime):
             continue
-        waiting[order_nbr] = row
+        waiting[(projection._hand_over_source(row.get("source_system")), order_nbr)] = (
+            row
+        )
     answer: dict[tuple[str, str], list[dict]] = {}
     for row in sorted(waiting.values(), key=lambda row: (row["created_at"], row["id"])):
         units_by_item = _order_units(row.get("lines"), row.get("erp_lines"))

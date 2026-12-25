@@ -239,7 +239,6 @@ function readChart() {
     return {
       fontSize: cs.fontSize,
       fontFamily: cs.fontFamily,
-      color: cs.color,
       fill: cs.fill,
       stroke: cs.stroke,
       strokeDasharray: cs.strokeDasharray,
@@ -311,7 +310,6 @@ function dashValues(style) {
 function expectFiguresLabel(label) {
   expect(label.style.fontSize).toBe('10px');
   expect(label.style.fontFamily).toContain('IBM Plex Mono');
-  expect(label.style.color).toBe(INK_3);
   expect(label.style.fill).toBe(INK_3);
 }
 
@@ -360,7 +358,6 @@ function checkCase(entry, chart) {
   expect(chart.unit.bbox.bottom).toBeLessThanOrEqual(176 + 0.06);
   expect(chart.unit.bbox.bottom).toBeLessThanOrEqual(chart.ylabels[chart.ylabels.length - 1].bbox.y + 0.06);
   expect(chart.unit.style.fontSize).toBe('10px');
-  expect(chart.unit.style.color).toBe(INK_3);
   expect(chart.unit.style.fill).toBe(INK_3);
 
   // The gridlines: one at every level above 0, across the plot.

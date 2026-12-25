@@ -976,6 +976,8 @@ code is the authority for details.
   align to the right, while the text columns stay at the left (#2323).
 - A call now renews the sign-in ahead of its first send when the stored token has under 30,000
   milliseconds left, so calls go out with a fresh token instead of waiting for a 401 (#2312).
+- Figure columns on the Order plan, Expedite and Push to ERP now sit at the right of their columns,
+  with text columns staying at the left (#2318).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

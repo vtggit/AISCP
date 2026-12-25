@@ -509,9 +509,8 @@
   // an answered row (isAnswered). A null or missing proposal (a
   // server from before the proposal read), a non-object proposal,
   // a missing, empty or non-string reason shows nothing new. The
-  // line
-  // reads no other field of the proposal (not record_kind), so a
-  // later kind of answering record needs no change here; it is
+  // line reads no other field of the proposal (not record_kind), so
+  // a later kind of answering record needs no change here; it is
   // built with the el helper, so reason and name reach the page as
   // text (textContent), never through innerHTML.
   function proposalLine(row) {

@@ -308,21 +308,21 @@ function cardGoal(snap, width, requireLongBreak) {
       if (control.minHeight !== '44px' || control.rect.height < 43.99) return false;
     }
     if (i === 0) {
-      if (!row.proposalText || !row.proposalText.includes('Answered by: Reorder raised')) return false;
-      if (!c['ex-pair'].text.includes(LONG_CODE)) return false;
-      if (requireLongBreak && c['ex-pair'].rect.height <= 18) return false;
-    }
-    if (i === 1) {
       if (c['ex-open'].display !== 'none' || visible(c['ex-open'])) return false;
       if (c['ex-pair'].text !== '\u2014') return false;
     }
-    if (i === 2) {
+    if (i === 1) {
       if (!c['ex-status'].text.includes('Acknowledged by Alexandra Konstantinopolous-Vandenberg')) return false;
       if (!c['ex-status'].text.includes('snoozed until 2026-12-27')) return false;
     }
-    if (i === 3) {
+    if (i === 2) {
       if (!c['ex-detail'].text.includes(HTML_DETAIL)) return false;
       if (row.htmlElementCount !== 0) return false;
+    }
+    if (i === 3) {
+      if (!row.proposalText || !row.proposalText.includes('Answered by: Reorder raised')) return false;
+      if (!c['ex-pair'].text.includes(LONG_CODE)) return false;
+      if (requireLongBreak && c['ex-pair'].rect.height <= 18) return false;
     }
   }
   return true;
@@ -417,8 +417,8 @@ function viewerGoal(snap) {
   // The row without a link has no last line at all: it takes no
   // height for it, unlike the rows whose last line holds a link.
   if (snap.rowHeights.length !== 4) return false;
-  const others = [snap.rowHeights[0], snap.rowHeights[2], snap.rowHeights[3]];
-  if (!(snap.rowHeights[1] <= Math.min.apply(null, others) - 40)) return false;
+  const others = [snap.rowHeights[1], snap.rowHeights[2], snap.rowHeights[3]];
+  if (!(snap.rowHeights[0] <= Math.min.apply(null, others) - 40)) return false;
   return snap.openLinkHeights.every((height) => height >= 43.99);
 }
 
@@ -502,7 +502,7 @@ test('issue2185 freeform', async ({ page }) => {
   const ack = ctrl.ackRequests[ackBefore];
   expect(ack.method).toBe('PUT');
   expect(ack.path).toBe('/api/exceptions/ack');
-  expect(ack.body).toEqual({ key: ROWS[0].key });
+  expect(ack.body).toEqual({ key: ROWS[1].key });
   await expect(page.locator('[data-testid="exceptions-row"]')).toHaveCount(4);
 
   // Above 1000px, each row is one line of a table with its heads

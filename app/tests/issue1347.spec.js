@@ -544,21 +544,21 @@ test('issue1347 freeform', async ({ page }) => {
 
   // --- the lines: exactly five, in the rows of A, B, C, F and H -------
   await expect(proposals).toHaveCount(5);
-  await expect(rows.nth(0).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
-  await expect(rows.nth(1).locator('[data-testid="exceptions-proposal"]')).toHaveText(B_LINE);
-  await expect(rows.nth(2).locator('[data-testid="exceptions-proposal"]')).toHaveText(C_LINE);
-  await expect(rows.nth(2).locator('td.ex-status')).toHaveText('Acknowledged by Lee');
-  await expect(rows.nth(5).locator('[data-testid="exceptions-proposal"]')).toHaveText(F_LINE);
+  await expect(rows.nth(3).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
+  await expect(rows.nth(4).locator('[data-testid="exceptions-proposal"]')).toHaveText(B_LINE);
+  await expect(rows.nth(5).locator('[data-testid="exceptions-proposal"]')).toHaveText(C_LINE);
+  await expect(rows.nth(5).locator('td.ex-status')).toHaveText('Acknowledged by Lee');
+  await expect(rows.nth(6).locator('[data-testid="exceptions-proposal"]')).toHaveText(F_LINE);
   await expect(rows.nth(7).locator('[data-testid="exceptions-proposal"]')).toHaveText(H_LINE);
 
   // D, E and G show nothing new: no proposal element at all.
-  await expect(rows.nth(3).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
-  await expect(rows.nth(4).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
-  await expect(rows.nth(6).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
+  await expect(rows.nth(0).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
+  await expect(rows.nth(1).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
+  await expect(rows.nth(2).locator('[data-testid="exceptions-proposal"]')).toHaveCount(0);
 
   // D is the expedite_late kind: its Signal cell carries the
   // kind's title, 'Late purchase line', as the mock row's title.
-  await expect(rows.nth(3).locator('td.ex-signal')).toHaveText('Late purchase line');
+  await expect(rows.nth(0).locator('td.ex-signal')).toHaveText('Late purchase line');
 
   // Hostile text stays text: no b or img element anywhere in the
   // screen, and the onerror never ran.
@@ -568,7 +568,7 @@ test('issue1347 freeform', async ({ page }) => {
 
   // --- where: the Detail cell keeps its text, the line is its only
   //     element ---------------------------------------------------------
-  const aDetail = await rows.nth(0).locator('td.ex-detail').evaluate((cell) => ({
+  const aDetail = await rows.nth(3).locator('td.ex-detail').evaluate((cell) => ({
     firstChild: cell.firstChild
       ? { nodeType: cell.firstChild.nodeType, value: cell.firstChild.nodeValue }
       : null,
@@ -587,9 +587,9 @@ test('issue1347 freeform', async ({ page }) => {
   // The rows without a line keep the Detail cell exactly as today:
   // the detail as the only content, with no element inside.
   for (const [index, detail] of [
-    [3, '12 units, 3 days late'],
-    [4, 'forecast 20% above actuals over 8 weeks'],
-    [6, 'on hand 0 (0% of top of red)'],
+    [0, '12 units, 3 days late'],
+    [1, 'forecast 20% above actuals over 8 weeks'],
+    [2, 'on hand 0 (0% of top of red)'],
   ]) {
     const cell = await rows.nth(index).locator('td.ex-detail').evaluate((c) => ({
       elementCount: c.children.length,
@@ -622,20 +622,20 @@ test('issue1347 freeform', async ({ page }) => {
 
   // The lines change no control: A's Actions cell holds exactly
   // "Acknowledge" and "Snooze 7 days", as D's does.
-  await expect(rows.nth(0).locator('td.ex-actions button')).toHaveText([
-    'Acknowledge',
-    'Snooze 7 days',
-  ]);
   await expect(rows.nth(3).locator('td.ex-actions button')).toHaveText([
     'Acknowledge',
     'Snooze 7 days',
   ]);
-  const ackA = rows.nth(0).locator('[data-testid="exceptions-ack"]');
+  await expect(rows.nth(0).locator('td.ex-actions button')).toHaveText([
+    'Acknowledge',
+    'Snooze 7 days',
+  ]);
+  const ackA = rows.nth(3).locator('[data-testid="exceptions-ack"]');
   await expect(ackA).toBeEnabled();
   expect(await ackA.getAttribute('aria-pressed')).toBeNull();
 
   // C, acknowledged, holds exactly "Snooze 7 days" and "Clear".
-  await expect(rows.nth(2).locator('td.ex-actions button')).toHaveText([
+  await expect(rows.nth(5).locator('td.ex-actions button')).toHaveText([
     'Snooze 7 days',
     'Clear',
   ]);
@@ -651,7 +651,7 @@ test('issue1347 freeform', async ({ page }) => {
   expect(JSON.parse(put.raw)).toEqual({ key: 'stockout_likely:A/159' });
 
   // ... and after the refetch A's line reads as before.
-  await expect(rows.nth(0).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
+  await expect(rows.nth(3).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
   expect(pageErrors).toEqual([]);
 
   // The five list requests of this pass, in this order.
@@ -671,7 +671,7 @@ test('issue1347 freeform', async ({ page }) => {
   page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#view-exceptions')).toBeVisible();
   await expect(refresh).toBeVisible();
-  const fit = await rows.nth(0).locator('td.ex-detail').evaluate((cell) => {
+  const fit = await rows.nth(3).locator('td.ex-detail').evaluate((cell) => {
     const line = cell.querySelector('[data-testid="exceptions-proposal"]');
     if (!line) {
       return null;
@@ -791,8 +791,8 @@ test('issue1347 freeform', async ({ page }) => {
   await expect(table).toBeVisible();
   await expect(rows).toHaveCount(8);
   await expect(proposals).toHaveCount(5);
-  await expect(rows.nth(0).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
-  await expect(rows.nth(2).locator('[data-testid="exceptions-proposal"]')).toHaveText(C_LINE);
+  await expect(rows.nth(3).locator('[data-testid="exceptions-proposal"]')).toHaveText(A_LINE);
+  await expect(rows.nth(5).locator('[data-testid="exceptions-proposal"]')).toHaveText(C_LINE);
 
   // ... and the admin-only controls are absent — no Actions column
   // and none of its buttons — while the note shows and the page

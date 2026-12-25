@@ -235,12 +235,12 @@
       '<table class="sop-scenarios-table" data-testid="sop-scenarios-table">' +
       '<thead><tr>' +
       '<th scope="col">Scenario</th>' +
-      '<th scope="col">Demand value</th>' +
-      '<th scope="col">Change</th>' +
-      '<th scope="col">Total spend</th>' +
-      '<th scope="col">Change</th>' +
-      '<th scope="col">Months over budget</th>' +
-      '<th scope="col">Months short with plan</th>' +
+      '<th class="sop-th-num" scope="col">Demand value</th>' +
+      '<th class="sop-th-num" scope="col">Change</th>' +
+      '<th class="sop-th-num" scope="col">Total spend</th>' +
+      '<th class="sop-th-num" scope="col">Change</th>' +
+      '<th class="sop-th-num" scope="col">Months over budget</th>' +
+      '<th class="sop-th-num" scope="col">Months short with plan</th>' +
       '</tr></thead>' +
       '<tbody>' + rows.join('') + '</tbody>' +
       '</table>' +

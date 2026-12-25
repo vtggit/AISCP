@@ -620,6 +620,19 @@
   color: var(--color-ink-3);
 }
 
+/* Numeric heads and figure cells align right; label heads, word
+   rows and named text columns keep the left alignment they have. */
+.sop-table thead th.sop-th-num,
+.sop-table td.sop-cell-num,
+.sop-table td.sop-cell-money,
+.sop-scenarios-table thead th.sop-th-num,
+.sop-scenarios-money,
+.sop-scenarios-num,
+.sop-signals-table thead th.sop-th-num,
+.sop-signals-units {
+  text-align: right;
+}
+
 /* The Sign-offs section: below the links, for every signed-in user,
    whether or not the review has loaded. The list table scrolls
    inside its own region, and the frozen figures of the picked row

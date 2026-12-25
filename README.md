@@ -235,6 +235,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
 - The Demand view's realised accuracy load errors show the failure's message, when it carries
   one, and a Retry button that restarts the failed line's reads (`app/js/demand-realised.js`).
+- The Demand chart has a unit axis and a date axis: unit labels at 1, 2 or 5 steps of a power of
+  ten up to an axis top holding the largest bar, with dotted gridlines and "Units", and the first
+  bucket's start and last bucket's end below the bars, with a dashed history/forecast divider and,
+  when it stands at least 100 units from both ends of the plot, the first forecast date
+  (`app/js/demand.js`, `app/css/demand.css`).
 - Planner overrides of a forecast period, with a required reason, and withdrawals
   (`backend/app/forecast/overrides.py`).
 - Each forecast override keeps the correction proposed for its period when it was stored, if one

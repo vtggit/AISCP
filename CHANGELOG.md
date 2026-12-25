@@ -424,6 +424,9 @@ code is the authority for details.
   dates never break across lines (#2182).
 - Odoo demand now includes components issued to production as production issues alongside customer
   shipments, so production-only items get demand, daily usage and reorder points (#2195).
+- The Demand chart now has a unit axis with labelled gridlines and a date axis showing the first and
+  last buckets, with a dashed divider and the first forecast date when history and forecast are both
+  shown (#2311).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps

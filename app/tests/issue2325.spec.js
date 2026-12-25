@@ -198,7 +198,7 @@ test('issue2325 freeform', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(String(error)));
 
-  page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await mockApi(page);
   await bootAs(page, '/#/buffers', 'admin');
 

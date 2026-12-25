@@ -1102,7 +1102,7 @@
       var heading =
         entry && typeof entry === 'object'
           ? nonEmptyString(entry.month) || String(i + 1)
-      : String(i + 1);
+          : String(i + 1);
       headerCells.push('<th class="sop-th-num" scope="col">' + esc(heading) + '</th>');
     }
     var rows = [];

@@ -19,7 +19,7 @@
 //   * Money — money_at_stake, money_tied_up or money_at_risk
 //     respectively, formatted exactly as the Overview's moneyLabel
 //     (copied here; overview.js is not changed), an em dash when null;
-//   * Status — a badge reading Accepted, Dismissed or Snoozed, styled
+//   * Outcome — a badge reading Accepted, Dismissed or Snoozed, styled
 //     as the design's Status badges table says;
 //   * Decided — the decider's display name (decided_by_name,
 //     falling back to decided_by for rows written before names
@@ -34,6 +34,19 @@
 // inline error with a Retry button that repeats the three requests,
 // the line Shared.loadErrorText writes from "the decision log" and
 // the read's own message when it carries one.
+//
+// The find box: when the loaded log holds rows, the card's first
+// child is a bar holding a labelled search input. Its text lives in
+// module state, as typed, and narrows the table to the rows whose
+// list name, item code, site code, Decision text as the column
+// shows it, Outcome word or decider's name as the Decided column
+// shows it holds the text, trimmed, in any case, without reading
+// any list again. When no row holds the find, the scrolling region
+// holds a "No decisions match" block instead of the table. Every
+// redraw goes through Shared.placeKeeper on the root and the
+// scrolling region, keyed by the trimmed find, so the text and
+// caret survive a redraw and a changed find returns the table to
+// its top. A return to #/log keeps the find; sign-out clears it.
 //
 // The list cut line (issue #1600): the server lists at most 1,000
 // decisions per list, so when one or more of the three answers is an
@@ -94,9 +107,11 @@
     error: null,
     rows: [], // [{ meta, entry }] newest first
     cutLists: [], // issue #1600: list names of the answers that arrived with exactly 1,000 entries, in endpoint order
+    find: '', // the find input's text, as typed
   };
   var loadSeq = 0;
   var rootEl = null;
+  var redraw = null; // Shared.placeKeeper on the root and .log-scroll
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -258,10 +273,61 @@
         '<th scope="col">Item and site</th>' +
         '<th scope="col">Decision</th>' +
         '<th scope="col">Money</th>' +
-        '<th scope="col">Status</th>' +
+        '<th scope="col">Outcome</th>' +
         '<th scope="col">Decided</th>' +
       '</tr>'
     );
+  }
+
+  function findHtml() {
+    return (
+      '<div class="log-bar">' +
+        '<div class="log-find">' +
+          '<label class="log-find-label" for="log-find-input">Find</label>' +
+          '<input id="log-find-input" class="log-find-input" type="search" ' +
+          'data-testid="log-find" placeholder="Item, site, decision or name" ' +
+          'value="' + esc(state.find) + '" autocomplete="off" spellcheck="false">' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function noMatchHtml() {
+    return (
+      '<div class="log-no-match" data-testid="log-no-match">' +
+        '<h2 class="log-no-match-title">No decisions match</h2>' +
+        '<p class="log-no-match-text">No decision in the log matches the find. Clear it to see every decision.</p>' +
+      '</div>'
+    );
+  }
+
+  // The loaded rows the find leaves: every row when the trimmed
+  // find is empty, otherwise the rows whose list name, item code,
+  // site code, Decision text, Outcome word or decider's name holds
+  // the trimmed find in any case.
+  function filteredRows() {
+    var needle = state.find.trim().toLowerCase();
+    if (!needle) {
+      return state.rows;
+    }
+    return state.rows.filter(function (item) {
+      var entry = item.entry || {};
+      var badge = statusBadge(entry);
+      var fields = [
+        item.meta && item.meta.list,
+        entry.item_code,
+        entry.site_code,
+        decisionText(entry),
+        badge ? badge.text : null,
+        decidedByName(entry),
+      ];
+      for (var i = 0; i < fields.length; i++) {
+        if (fields[i] != null && String(fields[i]).toLowerCase().indexOf(needle) !== -1) {
+          return true;
+        }
+      }
+      return false;
+    });
   }
 
   function skeletonRows(count) {
@@ -278,7 +344,7 @@
 
   /* ------------------------------- render ------------------------------ */
 
-  function render() {
+  function draw() {
     if (!rootEl) {
       return;
     }
@@ -315,16 +381,31 @@
         '</article>';
       return;
     }
+    var visible = filteredRows();
     rootEl.innerHTML =
       '<article class="card log-card" data-panel="log" aria-label="Decision log">' +
+        findHtml() +
         (state.cutLists.length ? cutLineHtml() : '') +
         '<div class="log-scroll">' +
-          '<table class="log-table">' +
-            '<thead>' + headRow() + '</thead>' +
-            '<tbody>' + state.rows.map(rowHtml).join('') + '</tbody>' +
-          '</table>' +
+          (visible.length
+            ? '<table class="log-table">' +
+                '<thead>' + headRow() + '</thead>' +
+                '<tbody>' + visible.map(rowHtml).join('') + '</tbody>' +
+              '</table>'
+            : noMatchHtml()) +
         '</div>' +
       '</article>';
+  }
+
+  function render() {
+    if (!rootEl) {
+      return;
+    }
+    if (redraw) {
+      redraw(draw, state.find.trim());
+    } else {
+      draw();
+    }
   }
 
   /* -------------------------------- load ------------------------------- */
@@ -391,6 +472,7 @@
     state.error = null;
     state.rows = [];
     state.cutLists = [];
+    state.find = '';
     if (rootEl) {
       rootEl.innerHTML = '';
     }
@@ -407,6 +489,15 @@
         startLoad();
       }
     });
+    rootEl.addEventListener('input', function (event) {
+      var target = event.target;
+      if (!target || target.getAttribute('data-testid') !== 'log-find') {
+        return;
+      }
+      state.find = typeof target.value === 'string' ? target.value : '';
+      render();
+    });
+    redraw = window.Shared.placeKeeper(rootEl, '.log-scroll');
 
     var appEl = document.getElementById('app');
     if (!appEl) {

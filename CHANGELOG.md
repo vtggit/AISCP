@@ -595,6 +595,8 @@ code is the authority for details.
   server's message, each beside a Retry that re-reads the section (#2072).
 - The page now renews its sign-in automatically when the access token expires, so no click or typed
   text is lost to a sign-out (#2212).
+- The Decision log now has a Find box that narrows its rows by list, item, site, decision, outcome or
+  decider, and its Status column is now headed Outcome (#2308).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a

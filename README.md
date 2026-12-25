@@ -798,7 +798,10 @@ views are:
   designated it shows the shared empty state alone, with no link.
   A proposal with a numeric uncorrected forecast shows it as corrected from that figure, in its
   line and in the note its Use button types.
-- **Decision log**: every recorded decision across the three lists, newest first.
+- **Decision log**: every recorded decision across the three lists, newest first, with an
+  Outcome column and, when there are rows, a find box that narrows the table as typed by
+  list, item, site, decision, outcome or decider, without re-reading the lists, and shows
+  a "No decisions match" block when nothing matches.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of
   each service level.

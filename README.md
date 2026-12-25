@@ -475,10 +475,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   (`backend/app/api/exceptions.py`, `backend/app/forecast/accuracy.py`).
 - The Exceptions screen asks for the proposal in its list fetches and shows the answer under
   the row's detail when the proposal has a reason.
-- An unacknowledged row that shows the answer reads "Answered" in Status, with " · snoozed
-  until
-  <date>" when snoozed, and the table lists rows without an answer first and answered rows
-  after them, each group in the answer's order after filtering.
+- An unacknowledged row that shows the answer reads "Answered" in Status, followed by
+  `· snoozed until <date>` when snoozed, and the table lists rows without an answer first and
+  answered rows after them, each group in the answer's order after filtering.
 - Each accepted acknowledgement or snooze appends one row to an append-only event history
   with the proposal the list answered for the row at that moment, and
   `GET /api/exceptions/proposals` counts the stored events by kind, snooze and proposal

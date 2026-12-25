@@ -1222,11 +1222,34 @@ def _in_flight_transfer_units_by_key() -> dict[tuple[str, str], float]:
     quantity to the receiving pair (item_code, the row's
     ``to_site_code``) and subtracts it from the sending pair
     (item_code, the row's ``from_site_code``) — that stock is
-    committed to leave.  A row with malformed lines or a non-numeric
+    committed to leave.  When in-flight rows share one ``origin``
+    and one ``reference_nbr``, only the first ``list_in_flight``
+    returns — the oldest, as it reads in id order — contributes;
+    a row whose ``origin`` or ``reference_nbr`` is not a string
+    counts on its own.  A row with malformed lines or a non-numeric
     quantity contributes nothing (never a 500)."""
     totals: dict[tuple[str, str], float] = {}
-    for row in _transfer_release_repo.list_in_flight():
+    rows = _transfer_release_repo.list_in_flight()
+    # The in-flight rows, picked after the status check and before
+    # any other: among rows sharing one origin and reference
+    # number, only the first in ``rows`` counts; a row whose origin
+    # or reference number is not a string counts on its own.
+    selected: set[int] = set()
+    first_index_by_key: dict[tuple[str, str], int] = {}
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
         if row.get("erp_status") in TRANSFER_RELEASED_ERP_STATUSES:
+            continue
+        origin = row.get("origin")
+        reference_nbr = row.get("reference_nbr")
+        if isinstance(origin, str) and isinstance(reference_nbr, str):
+            first_index_by_key.setdefault((origin, reference_nbr), index)
+        else:
+            selected.add(index)
+    selected.update(first_index_by_key.values())
+    for index, row in enumerate(rows):
+        if index not in selected:
             continue
         from_site = row.get("from_site_code")
         to_site = row.get("to_site_code")

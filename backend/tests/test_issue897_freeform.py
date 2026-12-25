@@ -388,17 +388,21 @@ def test_issue897_freeform(client) -> None:
     try:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM transfer_releases")
-            _insert_transfer(cur, REFERENCE_NBR, "created", "On Hold", "not-a-list")
+            # Each hostile row takes a reference number of its own:
+            # the rows of one tag that carry one number are now one
+            # transfer, so sharing the valid row's number would let
+            # the first hostile row stand for it.
+            _insert_transfer(cur, "000902", "created", "On Hold", "not-a-list")
             _insert_transfer(
                 cur,
-                REFERENCE_NBR,
+                "000903",
                 "created",
                 "On Hold",
                 [{"item_code": ITEM, "quantity": "twelve"}],
             )
             _insert_transfer(
                 cur,
-                REFERENCE_NBR,
+                "000904",
                 "created",
                 "On Hold",
                 [{"item_code": ITEM, "quantity": 10**400}],

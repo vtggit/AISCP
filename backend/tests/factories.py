@@ -296,21 +296,24 @@ def insert_open_purchase_line(
     promised_on: date | None = None,
     ordered_on: date | None = None,
     as_of: datetime,
-    source_system: str = "test",
+    source_system: str | None = "test",
+    order_nbr: str | None = None,
 ) -> str:
     """Store one open_purchase_lines row stamped with the tag and
     return its id.
 
     The id is stamped from the row's ``business_key`` — the table's
     own unique column — so a proof's lines stay apart by the tag
-    alone.
+    alone.  ``order_nbr`` is the stored order number, null when the
+    row carries none; ``source_system`` is null for a legacy row
+    with no stamp.
     """
     row_id = f"id-ol-{tag}-{business_key}"
     cur.execute(
         "INSERT INTO open_purchase_lines (id, business_key, item_code, "
-        "site_code, supplier_code, order_type, open_units, promised_on, "
-        "ordered_on, as_of, source_system) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        "site_code, supplier_code, order_type, order_nbr, open_units, "
+        "promised_on, ordered_on, as_of, source_system) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             row_id,
             business_key,
@@ -318,6 +321,7 @@ def insert_open_purchase_line(
             site_code,
             supplier_code,
             order_type,
+            order_nbr,
             open_units,
             promised_on,
             ordered_on,

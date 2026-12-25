@@ -45,9 +45,10 @@ percentage part only when the plan reports one);
   supplier_code> failed" (never the stored error text); the
   in-flight rows — the very rule
   ``app.aggregate.projection._in_flight_supply_lines`` applies:
-  outcome "created" or "exists", a non-null ``order_nbr`` and that
-  order number not among the newest open-purchase snapshot's feed
-  order numbers (``projection._feed_order_numbers``) — whose
+  outcome "created" or "exists", a non-null ``order_nbr`` and a
+  ``(source_system, order_nbr)`` tuple not among the newest
+  open-purchase snapshot's feed order numbers
+  (``projection._feed_order_numbers``) — whose
   ``erp_status`` is null, "On Hold" or "Pending Approval" and whose
   ``updated_at`` is at least the
   ``exceptions.release_approval_days`` system setting (default 3)

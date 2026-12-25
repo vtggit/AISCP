@@ -350,8 +350,10 @@ def release_awaiting_rows(
     A row is flagged when it is in flight — the very rule
     ``app.aggregate.projection._in_flight_supply_lines`` applies:
     outcome "created" or "exists" (``projection._IN_FLIGHT_OUTCOMES``),
-    a non-null ``order_nbr`` and that order number not among the
-    newest open-purchase snapshot's feed order numbers — and its
+    a non-null ``order_nbr`` and a ``(source_system, order_nbr)``
+    tuple not among the newest open-purchase snapshot's feed order
+    numbers (a null ``source_system`` reading as ``'acumatica'``) —
+    and its
     ``erp_status`` is in ``_WAITING_ERP_STATUSES`` of
     ``app.recommend.waiting_orders`` (null, "On Hold" or
     "Pending Approval"), and its
@@ -371,6 +373,7 @@ def release_awaiting_rows(
     hostile row (never a 500).
     """
     cutoff = now - timedelta(days=days)
+    feed_keys = projection._normalize_feed_order_numbers(feed_order_numbers)
     rows: list[ExceptionRow] = []
     for row in release_rows:
         if not isinstance(row, dict):
@@ -382,7 +385,11 @@ def release_awaiting_rows(
         order_nbr = row.get("order_nbr")
         if order_nbr is None:
             continue
-        if isinstance(order_nbr, str) and order_nbr in feed_order_numbers:
+        if (
+            isinstance(order_nbr, str)
+            and (projection._hand_over_source(row.get("source_system")), order_nbr)
+            in feed_keys
+        ):
             continue
         updated_at = aware_utc(row.get("updated_at"))
         if updated_at is None or updated_at > cutoff:

@@ -36,9 +36,12 @@ null or none of ``FINAL_ERP_STATUSES`` (a finished or canceled
 release, or one stored ``Missing``, is not in flight) and whose
 ``order_nbr`` is non-null — and a
 row is in-flight when no row of the newest ``open_purchase_lines``
-snapshot carries that order number (the ``business_key``'s second
-``:``-separated part) — a released order the feed still carries is
-never counted from the release, and its feed line counts it unless
+snapshot carries that order under the row's own ERP, the
+``(source_system, order_nbr)`` tuple with a null ``source_system``
+reading as ``'acumatica'``, so an order number held by both ERPs
+hands over only to its own feed — a released order the feed still
+carries is never counted from the release, and its feed line counts
+it unless
 the line is stale.  Each line of an
 in-flight row (``item_code``, ``quantity``, ``unit_cost``, at the
 row's ``site_code``) is on-order supply for
@@ -406,18 +409,61 @@ def _release_number(value: object) -> float:
     return number if math.isfinite(number) else 0.0
 
 
+def _hand_over_source(value: object) -> str:
+    """The ERP a hand-over stamp names: the stored string itself,
+    or ``'acumatica'`` when the stamp is missing, null or not a
+    non-empty string — a legacy row's ERP."""
+    return value if isinstance(value, str) and value else "acumatica"
+
+
+def _normalize_feed_order_numbers(feed_order_numbers) -> set:
+    """The feed's order identities as ``(source_system, order_nbr)``
+    tuples: each tuple entry normalized through
+    ``_hand_over_source``, and a bare order number — the shape the
+    feed read used to return — read as Acumatica's.  Entries of any
+    other shape contribute nothing."""
+    normalized = set()
+    if not isinstance(feed_order_numbers, (set, frozenset, list, tuple)):
+        return normalized
+    for entry in feed_order_numbers:
+        if isinstance(entry, str):
+            if entry:
+                normalized.add(("acumatica", entry))
+        elif isinstance(entry, (tuple, list)) and len(entry) == 2:
+            source_system, order_nbr = entry
+            if isinstance(order_nbr, str) and order_nbr:
+                normalized.add((_hand_over_source(source_system), order_nbr))
+    return normalized
+
+
 def _feed_order_numbers(open_lines: list[dict]) -> set:
-    """The newest open-purchase snapshot's order numbers: each line's
-    ``business_key`` second ``:``-separated part (a key without at
-    least one ``:`` contributes nothing)."""
+    """The newest open-purchase snapshot's order identities: a set
+    of ``(source_system, order_nbr)`` tuples, a null
+    ``source_system`` reading as ``'acumatica'``.  A line's order
+    number is its stored ``order_nbr``; a line stored before that
+    column was carried has it only in an Acumatica-style
+    ``business_key`` (``OrderType:OrderNbr:LineNbr``), which names
+    Acumatica's order — an Odoo key carries no order number there,
+    and such a line contributes nothing.  A line that is not a
+    dict, or carries no usable number, contributes nothing."""
     numbers = set()
     for line in open_lines:
+        if not isinstance(line, dict):
+            continue
+        order_nbr = line.get("order_nbr")
+        if isinstance(order_nbr, str) and order_nbr:
+            numbers.add((_hand_over_source(line.get("source_system")), order_nbr))
+            continue
         business_key = line.get("business_key")
         if not isinstance(business_key, str):
             continue
         parts = business_key.split(":")
-        if len(parts) >= 2:
-            numbers.add(parts[1])
+        if len(parts) >= 2 and parts[0] != "odoo" and parts[1]:
+            # A key in the Acumatica format names Acumatica's order;
+            # an Odoo-stamped line without a stored number has no
+            # number to hand over.
+            if _hand_over_source(line.get("source_system")) != "odoo":
+                numbers.add(("acumatica", parts[1]))
     return numbers
 
 
@@ -431,10 +477,10 @@ def _in_flight_supply_lines(
     A row is in-flight when its ``outcome`` is "created" or "exists",
     its ``erp_status`` is null or none of ``FINAL_ERP_STATUSES`` (a
     finished, canceled or ``Missing`` release is not in flight), its ``order_nbr``
-    is non-null and ``feed_order_numbers`` does not carry that order
-    number — a released order the feed still carries is never counted
-    from the release, and its feed line counts it unless the line is
-    stale.  Each line
+    is non-null and ``feed_order_numbers`` does not carry the row's
+    ``(source_system, order_nbr)`` tuple — a released order the feed
+    of its own ERP still carries is never counted from the release,
+    and its feed line counts it unless the line is stale.  Each line
     of an in-flight row (``item_code``, ``quantity``, ``unit_cost``,
     at the row's ``site_code``) contributes one supply line arriving
     on the first day of the row's ``month`` — ``start``, the
@@ -447,6 +493,7 @@ def _in_flight_supply_lines(
     a hostile row (never a 500).
     """
     supply: list[dict] = []
+    feed_keys = _normalize_feed_order_numbers(feed_order_numbers)
     for row in release_rows:
         if not isinstance(row, dict):
             continue
@@ -457,7 +504,10 @@ def _in_flight_supply_lines(
         order_nbr = row.get("order_nbr")
         if order_nbr is None:
             continue
-        if isinstance(order_nbr, str) and order_nbr in feed_order_numbers:
+        if (
+            isinstance(order_nbr, str)
+            and (_hand_over_source(row.get("source_system")), order_nbr) in feed_keys
+        ):
             continue
         site_code = row.get("site_code")
         if not isinstance(site_code, str):

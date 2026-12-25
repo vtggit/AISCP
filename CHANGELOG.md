@@ -978,6 +978,8 @@ code is the authority for details.
   milliseconds left, so calls go out with a fresh token instead of waiting for a 401 (#2312).
 - Figure columns on the Order plan, Expedite and Push to ERP now sit at the right of their columns,
   with text columns staying at the left (#2318).
+- Numeric heads and figure cells on the S&OP screen now align right, while row labels, word rows and
+  named text columns stay at the left (#2322).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

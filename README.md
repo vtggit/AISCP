@@ -462,6 +462,13 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   label on the row's CODE · SITE line, beside the codes while both fit and beneath them
   otherwise, and the toolbar's ERP filter narrows the list client-side with the
   Signal filter and "New only"; otherwise the screen shows no tag or filter.
+- The toolbar's Find box, after the Signal filter and the ERP filter (when shown) and before
+  Refresh, narrows the list client-side at every keystroke, keeping focus and caret in the
+  box, by item code, site code, Signal words or detail, trimmed and case-insensitive,
+  combining with "New only", the Signal filter and the ERP filter; a combination with no
+  rows shows "No exceptions match these filters." ("Nothing new today." remains for
+  "New only" alone with the box empty), the text persists through Refresh and "Show snoozed",
+  is cleared on reset, and a new find returns the table to its top.
 - The Signal column shows a row's title as text for a kind the kind map does not name,
   and the Signal filter labels each such kind by the title of its first row; both fall
   back to the raw kind only when the title is missing, empty, or has no text.

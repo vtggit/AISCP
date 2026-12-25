@@ -253,6 +253,8 @@ code is the authority for details.
 - The Exceptions list now shows a medium "Month over budget" row for each of the next six months whose
   projected purchases exceed its stored purchase budget, saying how much is over and whether the
   planned orders can still be deferred (#2189).
+- The Exceptions screen now has a Find box that narrows the table as you type to rows whose item, site,
+  signal or detail matches, alongside the filters already in force (#2302).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the

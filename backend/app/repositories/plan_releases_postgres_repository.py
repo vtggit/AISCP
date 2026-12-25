@@ -549,6 +549,97 @@ class PlanReleasePostgresRepository:
         finally:
             conn.close()
 
+    def list_odoo_readback_releases(self) -> list[dict]:
+        """The Odoo release rows the Odoo readback must read.
+
+        Every stored row whose ``source_system`` is ``'odoo'``,
+        whose outcome is ``created`` or ``exists``, and whose
+        ``order_nbr`` is non-null, oldest first by id.  No stored
+        ``erp_status`` excludes a row: a row stored ``Canceled``
+        may have been merged into an order that now carries its
+        lines, and a row stored ``Missing`` may be back in Odoo.
+        """
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT * FROM plan_releases "
+                "WHERE source_system = 'odoo' "
+                "AND outcome IN ('created', 'exists') "
+                "AND order_nbr IS NOT NULL "
+                "ORDER BY id ASC"
+            )
+            return [_row_to_dict(row) for row in cur.fetchall()]
+
+    def mark_odoo_readback(
+        self,
+        release_id: int,
+        *,
+        status: str | None,
+        lines: list[dict],
+        erp_order_nbr: str | None,
+    ) -> bool:
+        """Store one Odoo readback on its release row; updated?
+
+        Sets ``erp_status`` to the state Odoo holds now, ``erp_lines``
+        to the lines stored for this release, ``erp_order_nbr`` to
+        the number of the order that currently carries them, and
+        ``erp_checked_at`` to now.  ``order_nbr`` is not changed: it
+        stays the number the release was first created with.  Only
+        an Odoo row of a ``created`` or ``exists`` outcome is
+        updated.  Returns True when a row was updated.
+        """
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE plan_releases SET erp_status = %s, "
+                    "erp_lines = %s::jsonb, erp_order_nbr = %s, "
+                    "erp_checked_at = now() WHERE id = %s "
+                    "AND source_system = 'odoo' "
+                    "AND outcome IN ('created', 'exists')",
+                    (
+                        status,
+                        json.dumps(lines),
+                        erp_order_nbr,
+                        release_id,
+                    ),
+                )
+                updated = cur.rowcount > 0
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return updated
+
+    def mark_odoo_readback_missing(self, release_id: int) -> bool:
+        """Store ``Missing`` on one Odoo release row; updated?
+
+        Sets ``erp_status`` to ``MISSING_ERP_STATUS``,
+        ``erp_order_nbr`` to null and ``erp_checked_at`` to now,
+        keeping the row's last-read ``erp_lines``.  Only an Odoo
+        row of a ``created`` or ``exists`` outcome is updated.
+        Returns True when a row was updated.
+        """
+        conn = get_connection()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE plan_releases SET erp_status = %s, "
+                    "erp_order_nbr = NULL, erp_checked_at = now() "
+                    "WHERE id = %s AND source_system = 'odoo' "
+                    "AND outcome IN ('created', 'exists')",
+                    (MISSING_ERP_STATUS, release_id),
+                )
+                updated = cur.rowcount > 0
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return updated
+
     def list_newest(self, source_system: str | None = None) -> list[dict]:
         """Every stored release row, newest first.
 

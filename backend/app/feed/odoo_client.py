@@ -26,11 +26,14 @@ answers the sorted distinct uppercase currency codes of
 ``res.company``, and ``read_released_orders()`` reads the released
 orders named by ``{origin, order_nbr}`` entries, one answer per entry
 in input order (``None`` when no such order stands) in the
-``AcumaticaClient.read_purchase_orders`` shape without the total, in
-at most seven ``search_read`` calls on ``purchase.order``,
-``purchase.order.line``, ``product.product``, ``stock.picking.type``
-and ``stock.warehouse`` (``authenticate`` and ``fields_get`` are not
-counted), and
+``AcumaticaClient.read_purchase_orders`` shape without the total.
+An entry may also carry ``lines`` — the lines the release sent —
+in which case a merged order is followed hop by hop, confirmed by
+those lines, instead of by the lowest id alone; without ``lines``
+the answer takes at most seven ``search_read`` calls on
+``purchase.order``, ``purchase.order.line``, ``product.product``,
+``stock.picking.type`` and ``stock.warehouse`` (``authenticate``
+and ``fields_get`` are not counted), and
 ``create_draft_purchase_order()`` creates one DRAFT ``purchase.order``
 for an item/site/supplier
 triple, idempotent on an origin tag — an order already carrying the
@@ -114,6 +117,7 @@ import math
 import re
 import ssl
 from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import quote
 
@@ -627,8 +631,11 @@ def _validate_released_orders(released: object) -> list[dict[str, Any]]:
 
     ``released`` must be a list of ``{origin, order_nbr}`` dicts, each
     origin and order number a non-empty string, and no origin may be
-    repeated by an earlier entry. Every fault raises ``ValueError``
-    naming ``released[<index>]``.
+    repeated by an earlier entry.  An entry may also carry ``lines``,
+    a list of ``{item_code, quantity}`` dicts with a non-empty string
+    item code and a finite numeric quantity, used to confirm a merged
+    order; ``lines`` of None counts as absent.  Every fault raises
+    ``ValueError`` naming ``released[<index>]``.
     """
     if not isinstance(released, list):
         raise ValueError("released must be a list of {origin, order_nbr} dicts")
@@ -651,7 +658,34 @@ def _validate_released_orders(released: object) -> list[dict[str, Any]]:
                 f"released[{seen_origins[origin]}].origin"
             )
         seen_origins[origin] = index
-        validated.append({"origin": origin, "order_nbr": order_nbr})
+        lines = entry.get("lines")
+        if lines is None:
+            validated.append({"origin": origin, "order_nbr": order_nbr, "lines": None})
+            continue
+        if not isinstance(lines, list):
+            raise ValueError(f"released[{index}].lines must be a list")
+        validated_lines: list[dict[str, Any]] = []
+        for line_index, line in enumerate(lines):
+            if not isinstance(line, dict):
+                raise ValueError(
+                    f"released[{index}].lines[{line_index}] must be a dict"
+                )
+            item_code = line.get("item_code")
+            if not isinstance(item_code, str) or not item_code:
+                raise ValueError(
+                    f"released[{index}].lines[{line_index}].item_code "
+                    "must be a non-empty string"
+                )
+            quantity = line.get("quantity")
+            if isinstance(quantity, bool) or _finite_float(quantity) is None:
+                raise ValueError(
+                    f"released[{index}].lines[{line_index}].quantity "
+                    "must be a finite number"
+                )
+            validated_lines.append({"item_code": item_code, "quantity": quantity})
+        validated.append(
+            {"origin": origin, "order_nbr": order_nbr, "lines": validated_lines}
+        )
     return validated
 
 
@@ -664,6 +698,84 @@ def _released_origin_carries(record_origin: object, tag: str) -> bool:
     """
     return isinstance(record_origin, str) and (
         record_origin == tag or tag in record_origin.split(", ")
+    )
+
+
+def _released_decimal(value: object) -> Decimal | None:
+    """One quantity as an exact decimal, or None when it is unusable."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal):
+        return value if value.is_finite() else None
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _released_line_match_score(
+    release_lines: list[dict[str, Any]] | None,
+    candidate_lines: list[dict[str, Any]],
+) -> int:
+    """How well a candidate order's lines carry a release's lines.
+
+    Answers 2 when the candidate's lines for the release's items
+    are exactly the release's lines, item and quantity for item,
+    1 when every release item's summed ``order_qty`` in the
+    candidate matches the release's summed quantity within the
+    draft-line tolerance, and 0 otherwise.  Lines of other items
+    in the candidate do not count against it: a merged order also
+    carries other releases' lines.  A release without lines
+    scores 0, so it confirms nothing.
+    """
+    if not release_lines:
+        return 0
+    wanted: dict[str, Decimal] = {}
+    wanted_lines: list[tuple[str, Decimal]] = []
+    for line in release_lines:
+        quantity = _released_decimal(line.get("quantity"))
+        if quantity is None:
+            return 0
+        item_code = line.get("item_code")
+        if not isinstance(item_code, str) or not item_code:
+            return 0
+        wanted_lines.append((item_code, quantity))
+        wanted[item_code] = wanted.get(item_code, Decimal(0)) + quantity
+    candidate: dict[str, Decimal] = {}
+    filtered: list[tuple[str, Decimal]] = []
+    for line in candidate_lines:
+        if not isinstance(line, dict):
+            continue
+        item_code = line.get("item_code")
+        if item_code not in wanted:
+            continue
+        quantity = _released_decimal(line.get("order_qty"))
+        if quantity is None:
+            return 0
+        filtered.append((item_code, quantity))
+        candidate[item_code] = candidate.get(item_code, Decimal(0)) + quantity
+    if sorted(filtered) == sorted(wanted_lines):
+        return 2
+    tolerance = Decimal(str(_DRAFT_LINE_QTY_TOLERANCE))
+    if set(candidate) == set(wanted) and all(
+        abs(candidate[item_code] - wanted[item_code]) <= tolerance
+        for item_code in wanted
+    ):
+        return 1
+    return 0
+
+
+def _lowest_id_record(records: list[dict]) -> dict:
+    """The record with the lowest usable id; a missing id sorts last."""
+    return min(
+        records,
+        key=lambda record: (
+            _ref_id(record.get("id"))
+            if _ref_id(record.get("id")) is not None
+            else 1 << 62
+        ),
     )
 
 
@@ -2742,16 +2854,160 @@ class OdooClient:
                     codes.add(code)
         return sorted(codes)
 
+    def _answer_for_order_record(
+        self, entry: dict[str, Any], record: dict
+    ) -> dict[str, Any] | None:
+        """The built answer for one ``purchase.order`` record.
+
+        Reads the record back by its number without the entry's
+        ``lines``, so the batch read below answers it on its own
+        and no confirmation runs again.
+        """
+        name = record.get("name")
+        if not isinstance(name, str) or not name:
+            name = entry["order_nbr"]
+        return self.read_released_orders(
+            [{"origin": entry["origin"], "order_nbr": name}]
+        )[0]
+
+    def _pick_confirmed_candidate(
+        self,
+        entry: dict[str, Any],
+        records: list[dict],
+    ) -> tuple[dict[str, Any] | None, int]:
+        """The best confirmed candidate among non-cancelled records.
+
+        Builds each candidate's answer and scores its lines against
+        the entry's.  Answers ``(answer, score)`` for the highest
+        score, the lowest id among candidates scoring that score;
+        when no candidate carries the entry's lines the score is 0
+        and the answer is the lowest-id candidate's.
+        """
+        built: list[tuple[dict, dict[str, Any], int]] = []
+        for record in records:
+            answer = self._answer_for_order_record(entry, record)
+            if answer is None:
+                continue
+            score = _released_line_match_score(entry.get("lines"), answer["lines"])
+            built.append((record, answer, score))
+        if not built:
+            return None, 0
+        best = max(score for _, _, score in built)
+        winners = [item for item in built if item[2] == best]
+        lowest = _lowest_id_record([item[0] for item in winners])
+        answer = next(item[1] for item in winners if item[0] is lowest)
+        return answer, best
+
+    def _read_released_order_confirmed(
+        self, entry: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """One entry carrying ``lines``, followed hop by hop.
+
+        The order by number answers when it stands.  Otherwise
+        orders are searched by origin tag, including cancelled
+        ones: a cancelled order's other origin parts name the
+        tags of the next hop, so a merge of a merge is followed
+        through the intermediate order even when the terminal
+        order carries only the intermediate's tag.  A
+        non-cancelled candidate answers only when its lines
+        carry the entry's lines, confirmed through
+        :meth:`_pick_confirmed_candidate`; with no confirming
+        candidate the cancelled order by number, else the
+        lowest-id non-cancelled candidate seen, answers, and
+        with neither the answer is ``None``.
+        """
+        order_fields = [
+            "id",
+            "name",
+            "state",
+            "origin",
+            "date_order",
+            "date_approve",
+            "create_date",
+            "picking_type_id",
+        ]
+        by_name = self.search_read(
+            "purchase.order",
+            [["name", "=", entry["order_nbr"]]],
+            order_fields,
+        )
+        standing = [record for record in by_name if record.get("state") != "cancel"]
+        cancelled = [record for record in by_name if record.get("state") == "cancel"]
+        if len(standing) == 1:
+            return self._answer_for_order_record(entry, standing[0])
+        if len(standing) > 1:
+            matches = [
+                record
+                for record in standing
+                if _released_origin_carries(record.get("origin"), entry["origin"])
+            ]
+            if matches:
+                answer, _score = self._pick_confirmed_candidate(entry, matches)
+                if answer is not None:
+                    return answer
+
+        visited_tags = {entry["origin"]}
+        expanded_ids: set[int] = set()
+        current_tags = [entry["origin"]]
+        fallback: dict[str, Any] | None = None
+        while current_tags:
+            domain: list[Any] = []
+            if len(current_tags) > 1:
+                domain.extend(["|"] * (len(current_tags) - 1))
+            domain.extend(["origin", "ilike", tag] for tag in current_tags)
+            records = self.search_read("purchase.order", domain, order_fields)
+            candidates = [
+                record
+                for record in records
+                if any(
+                    _released_origin_carries(record.get("origin"), tag)
+                    for tag in current_tags
+                )
+            ]
+            non_cancelled = [
+                record for record in candidates if record.get("state") != "cancel"
+            ]
+            if non_cancelled:
+                answer, score = self._pick_confirmed_candidate(entry, non_cancelled)
+                if score > 0 and answer is not None:
+                    return answer
+                if answer is not None and fallback is None:
+                    fallback = answer
+            next_tags: list[str] = []
+            for record in candidates:
+                if record.get("state") != "cancel":
+                    continue
+                record_id = _ref_id(record.get("id"))
+                if record_id is not None:
+                    if record_id in expanded_ids:
+                        continue
+                    expanded_ids.add(record_id)
+                origin = record.get("origin")
+                if not isinstance(origin, str):
+                    continue
+                for part in origin.split(", "):
+                    if part and part not in visited_tags and part not in next_tags:
+                        next_tags.append(part)
+            visited_tags.update(next_tags)
+            current_tags = next_tags
+        if cancelled:
+            return self._answer_for_order_record(entry, _lowest_id_record(cancelled))
+        return fallback
+
     def read_released_orders(self, released) -> list[dict[str, Any] | None]:
         """Read the released orders named by ``{origin, order_nbr}`` entries.
 
         ``released`` is a list of dicts, each with a non-empty string
         ``origin`` (the tag the order was created with) and a non-empty
         string ``order_nbr`` (the number it was created with), with no
-        origin repeated. Every entry is validated before the first
-        request: a ``released`` that is not a list, an entry that is
-        not a dict, an origin or number that is not a non-empty
-        string, or an origin an earlier entry has already used raises
+        origin repeated.  An entry may also carry ``lines`` — the
+        lines the release sent, each ``{item_code, quantity}`` — used
+        to confirm a merged order. Every entry is validated before
+        the first request: a ``released`` that is not a list, an
+        entry that is not a dict, an origin or number that is not a
+        non-empty string, an origin an earlier entry has already
+        used, or a ``lines`` entry without a non-empty string
+        ``item_code`` and a finite numeric ``quantity`` raises
         ``ValueError`` naming ``released[<index>]``. An empty list
         returns ``[]`` with no request.
 
@@ -2779,7 +3035,26 @@ class OdooClient:
         order with the entry's number answers, and without one the
         answer is ``None``.
 
-        At most seven reads are made, however many entries there are:
+        An entry carrying ``lines`` follows a merge hop by hop
+        instead of stopping at the first tag carrier: the order by
+        number is read first, then orders are searched by origin
+        tag, and a cancelled order found by a tag search reveals
+        the other tags in its ``origin`` for the next hop, so a
+        second merge is followed through a tag the first order
+        never carried.  A non-cancelled candidate answers only
+        when its lines carry the entry's lines — exactly, or in
+        summed quantity per item — and when several candidates
+        carry them the lowest id is used only among candidates
+        whose matching line sets are identical.  A cancelled
+        order alone never determines its successor: the successor
+        is found by the tag search and confirmed by the lines.
+        When no candidate's lines carry the entry's, the
+        cancelled order by number, else the lowest-id
+        non-cancelled candidate, answers as without ``lines``;
+        with neither, the answer is ``None``.
+
+        Without ``lines``, at most seven reads are made, however
+        many entries there are:
         one ``purchase.order`` read by number, once more by origin
         (the non-cancelled orders whose ``origin`` matches a needed tag
         with ``ilike``, kept only when they carry it exactly) only when
@@ -2796,6 +3071,8 @@ class OdooClient:
         ``purchase.order``, ``purchase.order.line``, ``product.product``,
         ``stock.picking.type`` and ``stock.warehouse``;
         ``authenticate`` and ``fields_get`` are not counted.
+        Entries carrying ``lines`` are read one by one, so the
+        seven-read bound does not apply to them.
 
         ``status`` is ``On Hold`` for ``draft`` and ``sent``,
         ``Pending Approval`` for ``to approve``, ``Canceled`` for
@@ -2833,6 +3110,27 @@ class OdooClient:
         entries = _validate_released_orders(released)
         if not entries:
             return []
+
+        if any(entry.get("lines") for entry in entries):
+            # Entries carrying the release's lines are confirmed one
+            # by one; an entry without lines keeps the batch read
+            # below, made for that entry alone.
+            results: list[dict[str, Any] | None] = []
+            for entry in entries:
+                if entry.get("lines"):
+                    results.append(self._read_released_order_confirmed(entry))
+                else:
+                    results.append(
+                        self.read_released_orders(
+                            [
+                                {
+                                    "origin": entry["origin"],
+                                    "order_nbr": entry["order_nbr"],
+                                }
+                            ]
+                        )[0]
+                    )
+            return results
 
         def lowest_id(records: list[dict]) -> dict:
             return min(

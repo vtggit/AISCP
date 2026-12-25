@@ -54,6 +54,23 @@ compares the whole order.  A null ``erp_lines`` is no lines, an item
 with no such ERP line answers False, and unusable data — an
 ``erp_lines`` that is not a list, a ``quantity`` that is not a
 number — answers False, never an error.
+
+``refresh_odoo_plan_release_readbacks()`` is the Odoo counterpart:
+it reads every Odoo ``plan_releases`` row (``source_system``
+``'odoo'``) whose outcome is ``created`` or ``exists`` and whose
+``order_nbr`` is non-null, one release at a time through
+``OdooClient.read_released_orders``, and stores the state Odoo
+holds now in ``erp_status``, the lines in ``erp_lines``, now in
+``erp_checked_at`` and the number of the order carrying them in
+``erp_order_nbr``, leaving ``order_nbr`` as the number the release
+was created with.  An order Odoo no longer has — an empty search
+for it — gets ``MISSING_ERP_STATUS``, keeping its last-read
+``erp_lines``; a cancelled order present in Odoo is followed for
+a merge instead and is never marked missing on that alone.  A
+release whose lines now sit in a merged order stores only the
+lines originating from that release, so its units are not counted
+twice.  A failed read changes nothing for that release and is
+reported for it alone, while the other releases update.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -204,6 +221,211 @@ def refresh_plan_release_readbacks() -> dict:
         found.update(client.read_purchase_orders(chunk))
     updated = repo.mark_erp_readbacks(found, requested=order_nbrs)
     return {"checked": len(order_nbrs), "updated": updated}
+
+
+def _odoo_release_lines(row: dict) -> list[dict] | None:
+    """The release's stored lines for a confirmed Odoo read, or None.
+
+    Only a non-empty list of dicts with a non-empty string
+    ``item_code`` and a finite numeric ``quantity`` qualifies;
+    anything else confirms nothing, so the read falls back to
+    the unconfirmed read and never raises on stored data.
+    """
+    lines = row.get("lines")
+    if not isinstance(lines, list) or not lines:
+        return None
+    validated: list[dict] = []
+    for line in lines:
+        if not isinstance(line, dict):
+            return None
+        item_code = line.get("item_code")
+        quantity = line.get("quantity")
+        if not isinstance(item_code, str) or not item_code:
+            return None
+        if isinstance(quantity, bool) or not isinstance(
+            quantity, (int, float, Decimal)
+        ):
+            return None
+        try:
+            if not Decimal(str(quantity)).is_finite():
+                return None
+        except (InvalidOperation, ValueError):
+            return None
+        validated.append({"item_code": item_code, "quantity": quantity})
+    return validated
+
+
+def _odoo_lines_for_release(
+    release_lines: list[dict] | None, answer_lines: list
+) -> list:
+    """The answer's lines that originate from one release.
+
+    Quantities are summed per item, so a release split over
+    several lines of one item and an answer split differently
+    still match by their totals.  Each answer line is taken
+    only while the release still holds quantity for its item
+    that the line's ``order_qty`` fits into, or into plus the
+    client's match tolerance in total for that item, so a line
+    the client confirmed within its tolerance is not dropped
+    here; quantity already taken is never taken again, so a
+    line of another release merged into the same order is left
+    out, however many lines the answer holds.  An answer line
+    without a usable item code or quantity is left out.
+    """
+    if not release_lines:
+        return list(answer_lines)
+    from app.feed.odoo_client import _DRAFT_LINE_QTY_TOLERANCE
+
+    tolerance = Decimal(str(_DRAFT_LINE_QTY_TOLERANCE))
+    remaining: dict[str, Decimal] = {}
+    tolerance_left: dict[str, Decimal] = {}
+    for line in release_lines:
+        if not isinstance(line, dict):
+            continue
+        item_code = line.get("item_code")
+        if not isinstance(item_code, str) or not item_code:
+            continue
+        try:
+            quantity = Decimal(str(line["quantity"]))
+        except (InvalidOperation, ValueError, KeyError, TypeError):
+            continue
+        if not quantity.is_finite():
+            continue
+        remaining[item_code] = remaining.get(item_code, Decimal(0)) + quantity
+        tolerance_left.setdefault(item_code, tolerance)
+    kept: list = []
+    for answer_line in answer_lines:
+        if not isinstance(answer_line, dict):
+            continue
+        item_code = answer_line.get("item_code")
+        if not isinstance(item_code, str) or not item_code:
+            continue
+        try:
+            quantity = Decimal(str(answer_line.get("order_qty")))
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if not quantity.is_finite():
+            continue
+        if item_code not in remaining:
+            continue
+        if quantity <= remaining[item_code]:
+            remaining[item_code] -= quantity
+            kept.append(answer_line)
+        elif quantity <= remaining[item_code] + tolerance_left[item_code]:
+            tolerance_left[item_code] -= quantity - remaining[item_code]
+            remaining[item_code] = Decimal(0)
+            kept.append(answer_line)
+    return kept
+
+
+def refresh_odoo_plan_release_readbacks(client=None) -> dict:
+    """Read the stored Odoo release orders back from Odoo.
+
+    Not a route: a maintenance entry point.  Reads every
+    ``plan_releases`` row whose ``source_system`` is ``'odoo'``,
+    whose outcome is ``created`` or ``exists`` and whose
+    ``order_nbr`` is non-null, one release at a time through
+    ``OdooClient.read_released_orders`` with the release's
+    stored lines, so a merged order is followed hop by hop and
+    confirmed by those lines.  For every release Odoo answers,
+    the row gets the answer's ``status`` in ``erp_status``, now
+    in ``erp_checked_at`` and the answer's ``order_nbr`` in
+    ``erp_order_nbr`` — ``order_nbr`` itself, the creation
+    number, is not changed — and the answer's ``lines`` in
+    ``erp_lines`` when the answer is the release's own order,
+    else only the lines originating from that release.  A
+    release Odoo answers with ``None`` — an empty search for
+    its order — gets ``MISSING_ERP_STATUS``, now, and a null
+    ``erp_order_nbr``, keeping its last-read ``erp_lines``.
+
+    ``client`` is the ``OdooClient`` to read through, defaulting
+    to a new one closed before returning.  Returns
+    ``{"checked", "updated", "errors"}`` — the releases attempted,
+    the rows whose readback was stored, missing ones included,
+    and one ``{"id", "origin", "order_nbr", "error"}`` entry per
+    failed read.  A failed read stores nothing for its release,
+    which keeps its previously stored state and lines, and does
+    not stop the other releases; the failure is reported for
+    that release alone.  With no row to read it returns
+    ``{"checked": 0, "updated": 0, "errors": []}`` and makes no
+    call.  When Odoo is not configured it returns
+    ``{"checked": 0, "updated": 0, "skipped": "not configured"}``
+    without raising and without touching a row.
+    """
+    from app.feed.odoo_client import OdooClient, OdooConfigError
+    from app.repositories.plan_releases_postgres_repository import (
+        PlanReleasePostgresRepository,
+    )
+
+    try:
+        OdooClient()._load_config()
+    except OdooConfigError:
+        return {"checked": 0, "updated": 0, "skipped": "not configured"}
+
+    repo = PlanReleasePostgresRepository()
+    rows = repo.list_odoo_readback_releases()
+    if not rows:
+        return {"checked": 0, "updated": 0, "errors": []}
+
+    owns_client = client is None
+    if owns_client:
+        client = OdooClient()
+    errors: list[dict] = []
+    updated = 0
+    try:
+        for row in rows:
+            entry: dict = {
+                "origin": row.get("origin"),
+                "order_nbr": row.get("order_nbr"),
+            }
+            release_lines = _odoo_release_lines(row)
+            if release_lines:
+                entry["lines"] = release_lines
+            try:
+                answers = client.read_released_orders([entry])
+            except Exception as exc:
+                errors.append(
+                    {
+                        "id": row.get("id"),
+                        "origin": row.get("origin"),
+                        "order_nbr": row.get("order_nbr"),
+                        "error": str(exc),
+                    }
+                )
+                continue
+            try:
+                answer = answers[0] if answers else None
+                if answer is None:
+                    stored = repo.mark_odoo_readback_missing(row["id"])
+                else:
+                    if answer.get("order_nbr") == row.get("order_nbr"):
+                        stored_lines = answer.get("lines") or []
+                    else:
+                        stored_lines = _odoo_lines_for_release(
+                            release_lines, answer.get("lines") or []
+                        )
+                    stored = repo.mark_odoo_readback(
+                        row["id"],
+                        status=answer.get("status"),
+                        lines=stored_lines,
+                        erp_order_nbr=answer.get("order_nbr"),
+                    )
+            except Exception as exc:
+                errors.append(
+                    {
+                        "id": row.get("id"),
+                        "origin": row.get("origin"),
+                        "order_nbr": row.get("order_nbr"),
+                        "error": str(exc),
+                    }
+                )
+                continue
+            if stored:
+                updated += 1
+    finally:
+        if owns_client:
+            client.close()
+    return {"checked": len(rows), "updated": updated, "errors": errors}
 
 
 def _quantity(value: object) -> Decimal | None:

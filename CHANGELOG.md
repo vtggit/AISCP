@@ -253,6 +253,8 @@ code is the authority for details.
 - The Exceptions list now shows a medium "Month over budget" row for each of the next six months whose
   projected purchases exceed its stored purchase budget, saying how much is over and whether the
   planned orders can still be deferred (#2189).
+- The Exceptions screen now has a Find box that narrows the table as you type to rows whose item, site,
+  signal or detail matches, alongside the filters already in force (#2302).
 
 **Supply planning and transfers**
 - Supplier ordering terms per item from Acumatica (`POVendorInventory`) and Odoo, shown on the
@@ -422,6 +424,9 @@ code is the authority for details.
   dates never break across lines (#2182).
 - Odoo demand now includes components issued to production as production issues alongside customer
   shipments, so production-only items get demand, daily usage and reorder points (#2195).
+- The Demand chart now has a unit axis with labelled gridlines and a date axis showing the first and
+  last buckets, with a dashed divider and the first forecast date when history and forecast are both
+  shown (#2311).
 
 **Several ERPs**
 - An ERP's sync never overwrites another ERP's item-site or item name: the first holder keeps
@@ -528,6 +533,8 @@ code is the authority for details.
   in its open or closed state across searches and refreshes (#2387).
 - Problem lines on the Demand and S&OP screens now end with a short next-step sentence pointing to what
   to check or do next, in quieter text than the warning itself (#2389).
+- The Settings screen now has a "Find a setting" box that filters rows and cards by description and an
+  index of the cards that show, with a click scrolling to and focusing the card (#2301).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the
@@ -591,6 +598,8 @@ code is the authority for details.
   server's message, each beside a Retry that re-reads the section (#2072).
 - The page now renews its sign-in automatically when the access token expires, so no click or typed
   text is lost to a sign-out (#2212).
+- The Decision log now has a Find box that narrows its rows by list, item, site, decision, outcome or
+  decider, and its Status column is now headed Outcome (#2308).
 
 ### Changed
 - The product is published as AISCP, AI supply chain planning: the planning layer over the ERPs a
@@ -964,6 +973,18 @@ code is the authority for details.
   row labels inside tables keep their existing look (#2395).
 - The Exceptions inbox now shows unacknowledged answered rows as "Answered" — with the snooze date when
   snoozed — and lists unanswered rows before answered rows (#2297).
+- Numeric figures and their heads on the Suppliers screen now stand right, while text columns stay left
+  (#2321).
+- Figure columns in Across ERPs, the Demand screen's signals and the Overview's value by class now
+  align to the right, while the text columns stay at the left (#2323).
+- A call now renews the sign-in ahead of its first send when the stored token has under 30,000
+  milliseconds left, so calls go out with a fresh token instead of waiting for a 401 (#2312).
+- Figure columns on the Order plan, Expedite and Push to ERP now sit at the right of their columns,
+  with text columns staying at the left (#2318).
+- Numeric heads and figure cells on the S&OP screen now align right, while row labels, word rows and
+  named text columns stay at the left (#2322).
+- The Buffers table now right-aligns the Net flow, Order, On hand and Priority figures, with the
+  on-hand figures lining up across rows regardless of their status badges (#2324).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

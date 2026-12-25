@@ -235,6 +235,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   when it carries one, and a Retry button that reads the failed read again (`app/js/demand.js`).
 - The Demand view's realised accuracy load errors show the failure's message, when it carries
   one, and a Retry button that restarts the failed line's reads (`app/js/demand-realised.js`).
+- The Demand chart has a unit axis and a date axis: unit labels at 1, 2 or 5 steps of a power of
+  ten up to an axis top holding the largest bar, with dotted gridlines and "Units", and the first
+  bucket's start and last bucket's end below the bars, with a dashed history/forecast divider and,
+  when it stands at least 100 units from both ends of the plot, the first forecast date
+  (`app/js/demand.js`, `app/css/demand.css`).
 - Planner overrides of a forecast period, with a required reason, and withdrawals
   (`backend/app/forecast/overrides.py`).
 - Each forecast override keeps the correction proposed for its period when it was stored, if one
@@ -433,6 +438,10 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
 - Each buffer row's zone tops line spells out TOR, TOY and TOG on hover as "Top of red", "Top of yellow"
   and "Top of green" in dotted-underlined abbreviations with the help cursor, keeping the numbers
   outside and the line's text unchanged (`app/js/buffers.js`, `app/css/buffers.css`).
+- The Buffers table's Net flow, Order, On hand and Priority heads and cells align right, while
+  the Item and Site, Zones and Zone heads and cells stay at the left; a badge in a figure cell
+  takes a common width, centred, so the on-hand figures end at the same place in every row
+  (`app/js/buffers.js`, `app/css/buffers.css`).
 
 ### Exceptions
 
@@ -462,6 +471,13 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   label on the row's CODE · SITE line, beside the codes while both fit and beneath them
   otherwise, and the toolbar's ERP filter narrows the list client-side with the
   Signal filter and "New only"; otherwise the screen shows no tag or filter.
+- The toolbar's Find box, after the Signal filter and the ERP filter (when shown) and before
+  Refresh, narrows the list client-side at every keystroke, keeping focus and caret in the
+  box, by item code, site code, Signal words or detail, trimmed and case-insensitive,
+  combining with "New only", the Signal filter and the ERP filter; a combination with no
+  rows shows "No exceptions match these filters." ("Nothing new today." remains for
+  "New only" alone with the box empty), the text persists through Refresh and "Show snoozed",
+  is cleared on reset, and a new find returns the table to its top.
 - The Signal column shows a row's title as text for a kind the kind map does not name,
   and the Signal filter labels each such kind by the title of its first row; both fall
   back to the raw kind only when the title is missing, empty, or has no text.
@@ -540,6 +556,11 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   as the residual after that count — with no note when every receipt counts, the figure reads "No
   promised dates", or the counts do not add up, leaving the figure and its column width unchanged
   (`app/js/suppliers.js`).
+- On the Suppliers screen, the figure heads and cells under them sit right: Receipts, Late, Avg days
+  late, Max days late, Avg lead time (d) and P90 lead time (d) in the performance table, On time and
+  Lead-time variation in the risk table, Minimum in the order minimums table, and Minimum, Lot size,
+  Maximum and Lead time (d) in the terms table; the other heads and cells, including every column of
+  the second-sources table, stay left (`app/css/suppliers.css`).
 
 ### Several ERPs
 
@@ -782,7 +803,9 @@ views are:
   suggested buffers, planned adjustments with proposed adjustment factors an admin can use to
   fill the add form, how often admins save a proposed adjustment factor, and buffer
   performance; the Add buffer and planned adjustment forms keep their typed values across
-  rebuilds. The zone tops line spells out TOR, TOY and TOG on hover. A redraw keeps the scroll
+  rebuilds. The Net flow, Order, On hand and Priority figure columns align right, and the
+  on-hand figures line up across rows. The zone tops line spells out TOR, TOY and TOG on hover.
+  A redraw keeps the scroll
   positions and the focused control, including a text
   field's caret, with a pressed filter chip moving the table to the top and sign-out
   resetting the place. A failed main-list load shows the server's message, when there is one,
@@ -791,7 +814,10 @@ views are:
   designated it shows the shared empty state alone, with no link.
   A proposal with a numeric uncorrected forecast shows it as corrected from that figure, in its
   line and in the note its Use button types.
-- **Decision log**: every recorded decision across the three lists, newest first.
+- **Decision log**: every recorded decision across the three lists, newest first, with an
+  Outcome column and, when there are rows, a find box that narrows the table as typed by
+  list, item, site, decision, outcome or decider, without re-reading the lists, and shows
+  a "No decisions match" block when nothing matches.
 - **Settings**: system and personal settings, ERP code mappings with suggested matches,
   purchase budgets, the intermittent and lumpy items with their adoption, and the cost of
   each service level.
@@ -808,7 +834,7 @@ The sidebar says when the feed last synced, and the header the date the data run
 Sign-in uses an OpenID Connect provider such as Keycloak, with the authorization-code flow
 and PKCE (`app/js/auth.js`). In development mode the screen asks for a development token
 instead. When a user-started call is refused with 401, the page first tries to renew the
-sign-in with the refresh token and, if that succeeds, retries the call once. A production
+sign-in with the refresh token and, if that succeeds, retries the call once. The page keeps the stored token's expiry from `expires_in` in memory and, before a non-background call is first sent, renews the sign-in when under 30,000 milliseconds remain. A production
 sign-in stores the address before leaving for the identity provider and restores it, query
 and all, only after the callback's state and code exchange succeed, reloads keep the whole
 address, and sign-out cuts it back to the screen so the next sign-in starts on the Overview.

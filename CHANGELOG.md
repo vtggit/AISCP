@@ -526,6 +526,8 @@ code is the authority for details.
 - The Guidance screen now has a collapsible "Terms and abbreviations" panel above the rules, closed by
   default, that explains the terms and abbreviations used on the planner screens and stays visible and
   in its open or closed state across searches and refreshes (#2387).
+- Problem lines on the Demand and S&OP screens now end with a short next-step sentence pointing to what
+  to check or do next, in quieter text than the warning itself (#2389).
 
 **Documentation and CI**
 - Backend line coverage in CI, reported and not enforced: the total, each package and the

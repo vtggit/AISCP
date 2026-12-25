@@ -209,7 +209,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   or "No correction proposed." (`app/js/demand.js`).
 - The Demand screen shows how the proposed corrections would have done, in a line under the
   demand signals line: the periods with a proposal, the error as forecast and if corrected, and the
-  difference in points. The line appears once a corrected period has completed
+  difference in points. When following them would have made the forecast worse, the line ends with
+  "Do not follow them for now; keep the forecast as it is." in quiet ink. The line appears once a
+  corrected period has completed
   (`app/js/demand-realised.js`).
 - On a screen 900 pixels wide or less, the shell scrolls: the forecast list keeps a fixed
   height with its rows scrolling inside it, and the chosen item-site's detail follows below it at
@@ -309,7 +311,9 @@ The full product intent is in [docs/PRODUCT-VISION.md](docs/PRODUCT-VISION.md).
   month off when no value figure moved more than a set change since the last sign-off (the
   `sop.signoff_proposal_max_change` setting, 5% by default). The S&OP screen's status card
   shows the proposal, or which value figure moved most since the last sign-off
-  (`app/js/sop.js`).
+  (`app/js/sop.js`). When the month is not proposed and the person can sign off, the line ends
+  with one short next-step sentence in quiet ink, fitted to the reason given and naming only
+  what the screen shows at that moment.
 - `GET /api/sop/signoffs/proposals` reports the stored sign-off proposal of the latest sign-off of each
   signed month, counting the months as proposed, not proposed, or without a proposal
   (`backend/app/api/sop.py`).

@@ -2297,6 +2297,13 @@ input {
   outline-offset: -1px;
 }
 
+/* The Download CSV button: at the bar's right end, after the find
+   box, pushed right by the bar's auto margin. */
+.log-download {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 @media (max-width: 600px) {
   .log-find {
     flex: 1 1 100%;

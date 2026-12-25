@@ -665,8 +665,8 @@ test('issue263 freeform', async ({ page }) => {
   expect(await page.locator('#view-log img').count()).toBe(0);
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
 
-  // --- read-only: no controls at all, nothing posted ------------------
-  expect(await page.locator('#view-log button').count()).toBe(0);
+  // --- read-only: no button but the CSV download, nothing posted -----
+  expect(await page.locator('#view-log button:not([data-testid="log-download"])').count()).toBe(0);
   expect(api.postCount).toBe(0);
 
   // --- 300 decisions: no vertical page scroll at 1440x900 -------------
@@ -825,7 +825,7 @@ test('issue263 freeform', async ({ page }) => {
   await expect(rows).toHaveCount(7);
   await expect(rows.nth(0).locator('.badge')).toHaveText('Accepted');
   // ... and the admin-only decision controls are absent: the view is
-  // read-only, with no controls at all and nothing posted.
-  expect(await page.locator('#view-log button').count()).toBe(0);
+  // read-only, with no button but the CSV download, and nothing posted.
+  expect(await page.locator('#view-log button:not([data-testid="log-download"])').count()).toBe(0);
   expect(api.postCount).toBe(0);
 });

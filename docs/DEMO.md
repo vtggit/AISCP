@@ -47,7 +47,7 @@ Under the realised accuracy, a **Demand signals** line says whether people's sig
 
 ### Order plan: what to buy, from whom, by when
 
-- One block per supplier, each line fitted to that supplier's minimum, lot size and maximum. The **Why** column shows the arithmetic, for example "raw 329 (shortfall below reorder point): 329".
+- One block per supplier, each line fitted to that supplier's minimum, lot size and maximum. The **Why** column says in words what set the quantity, for example "The economic order quantity (EOQ) set the quantity to 24,885.", then each step that fitted it to the supplier's terms.
 - **Download CSV** hands the plan to a buyer.
 - **Release to Acumatica** (admin) previews the draft purchase orders, then **Confirm** creates them **on hold** in the ERP for a buyer to approve.
 - Orders already released but not yet approved count as on order, so tomorrow's plan does not buy them again.

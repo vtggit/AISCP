@@ -27,8 +27,47 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.auth.models import AuthUser
+from app.numeric import finite_number
 
 _NUL = chr(0)
+
+
+def format_thousands(value) -> str:
+    """A finite number with thousands separators, or "0".
+
+    The integer part is grouped in threes with commas from 1,000
+    upward, grouped by hand and never through a locale: a whole
+    number reads without a decimal point (2500.0 reads "2,500"),
+    a fractional number keeps its fractional part (1234.6 reads
+    "1,234.6"). Anything that is not a finite number — None, a
+    string, a bool, NaN, an infinity — reads "0", the way a
+    missing number reads in the text this formats for.
+    """
+    number = finite_number(value)
+    if number is None:
+        return "0"
+    if number.is_integer():
+        digits = str(int(number))
+        sign = ""
+        if digits.startswith("-"):
+            sign, digits = "-", digits[1:]
+        grouped = ""
+        while len(digits) > 3:
+            grouped = "," + digits[-3:] + grouped
+            digits = digits[:-3]
+        return sign + digits + grouped
+    text = str(number)
+    if "e" in text or "E" in text:
+        return text  # exponent form: no integer part to group
+    sign, rest = "", text
+    if rest.startswith("-"):
+        sign, rest = "-", rest[1:]
+    integer, _, fraction = rest.partition(".")
+    grouped = ""
+    while len(integer) > 3:
+        grouped = "," + integer[-3:] + grouped
+        integer = integer[:-3]
+    return sign + integer + grouped + ("." + fraction if fraction else "")
 
 
 def echoable(value):

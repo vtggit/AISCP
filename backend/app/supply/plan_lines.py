@@ -18,7 +18,9 @@ import math
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.api.validation import format_thousands
 from app.numeric import finite_number as _number
+from app.recommend.order_quantity import MAX_COVER_DAYS, MIN_COVER_DAYS
 from app.supply.terms import fit_to_terms, pick_terms_row
 from app.units import ceil_units
 
@@ -33,16 +35,28 @@ BASIS_LABELS = {
     "assumed_30_days": "assumed 30 days",
 }
 
+# The recommended order quantity stays between 7 and 365 days of
+# demand; the label says so when one of the two limits set it.
+LIMIT_LABELS = {
+    "min_cover": f"held at the {MIN_COVER_DAYS}-day minimum",
+    "max_cover": f"held at the {MAX_COVER_DAYS}-day maximum",
+}
+
+
+def basis_label(order_quantity: dict) -> str:
+    """What set the recommended order quantity: its basis, and the
+    limit that held it when one did, e.g. "EOQ" or "EOQ, held at the
+    365-day maximum"."""
+    label = BASIS_LABELS.get(order_quantity.get("basis"), "recommended")
+    limit = LIMIT_LABELS.get(order_quantity.get("clamped"))
+    return label if limit is None else f"{label}, {limit}"
+
 
 def format_number(value: float | None) -> str:
     """A term value for the arithmetic line: whole numbers without a
-    decimal point (25.0 reads "25", 2.5 reads "2.5")."""
-    number = _number(value)
-    if number is None:
-        return "0"
-    if number.is_integer():
-        return str(int(number))
-    return str(number)
+    decimal point (25.0 reads "25", 2.5 reads "2.5"), grouped with
+    thousands separators from 1,000 upward (2500.0 reads "2,500")."""
+    return format_thousands(value)
 
 
 def arithmetic(
@@ -409,7 +423,7 @@ def plan_line(
     label = (
         "shortfall below reorder point"
         if suggested is not None and suggested > raw_units
-        else BASIS_LABELS.get(order_quantity.get("basis"), "recommended")
+        else basis_label(order_quantity)
     )
     return {
         "item_code": item_code,

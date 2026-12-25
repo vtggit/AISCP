@@ -601,7 +601,8 @@ test('issue352 freeform', async ({ page }) => {
   await expect(bChart.locator('rect[data-series="forecast"]')).toHaveCount(11);
   const bOverrideBar = bChart.locator('rect[data-series="override"]');
   await expect(bOverrideBar).toHaveCount(1);
-  await expect(bOverrideBar).toHaveAttribute('height', '140.0');
+  // The axis top is 2,000, so the full plot height is 126, not 140.
+  await expect(bOverrideBar).toHaveAttribute('height', '126.0');
   expect(
     await bOverrideBar.locator('title').textContent(),
   ).toBe('2026-12-09 ' + EN_DASH + ' 2027-01-07: statistical 1,560.5, effective 2,000');

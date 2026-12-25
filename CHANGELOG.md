@@ -972,6 +972,8 @@ code is the authority for details.
   snoozed — and lists unanswered rows before answered rows (#2297).
 - Numeric figures and their heads on the Suppliers screen now stand right, while text columns stay left
   (#2321).
+- Figure columns in Across ERPs, the Demand screen's signals and the Overview's value by class now
+  align to the right, while the text columns stay at the left (#2323).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

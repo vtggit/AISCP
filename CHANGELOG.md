@@ -959,6 +959,9 @@ code is the authority for details.
 - Order plan lines now explain each quantity in plain words, naming what set it, each fitting step that
   changed it with the quantity after each step, and the result, with large numbers carrying thousands
   separators (#2393).
+- Table heads on the planner screens now use the same size, weight, colour, capitals and letter spacing
+  as the screen design, except where that would make a table scroll sideways at a 1024px viewport, and
+  row labels inside tables keep their existing look (#2395).
 
 ### Removed
 - The unused CORS_ORIGINS setting, AUTH_ALGORITHM setting, get_current_user dependency, and

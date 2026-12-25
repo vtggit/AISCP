@@ -295,8 +295,8 @@
           '<th scope="col">Supplier</th>' +
           '<th scope="col">Risk</th>' +
           '<th scope="col">Why</th>' +
-          '<th scope="col">On time</th>' +
-          '<th scope="col">Lead-time variation</th>' +
+          '<th scope="col" class="sp-th-num">On time</th>' +
+          '<th scope="col" class="sp-th-num">Lead-time variation</th>' +
           '</tr></thead>' +
           '<tbody>' +
           rows.join('') +

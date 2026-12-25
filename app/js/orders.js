@@ -23,9 +23,13 @@
 // quantity, a note per adjustment — "raised to minimum", "rounded to
 // lot", "capped at maximum" — and "short of need" on a line whose
 // short_of_need is true, which also carries data-short="true"), Value
-// (whole dollars, an em dash when null) and Why (the arithmetic, as
-// text — and, after it, the line's supplier reason when the plan
-// carries one, see below). The group without supplier terms (null
+// (whole dollars, an em dash when null) and Why (the line's
+// quantity in plain words — what set it, each fitting step that
+// changed it and the result, each with its number, built from the
+// line's arithmetic and terms by Shared.quantityExplanation; the
+// arithmetic itself when that cannot be built — and, after it, the
+// line's supplier reason when the plan carries one, see below). The
+// group without supplier terms (null
 // supplier_code) is headed "No supplier terms" and comes last, as
 // the answer orders it.
 //
@@ -344,6 +348,22 @@
   // Whole dollars with separators (18720.4 -> "$18,720"); an em dash
   // when the server carries no usable figure.
   var wholeDollars = window.Shared.parsedMoneyLabel;
+
+  // The plain-words explanation of a line's quantity, or null
+  // when the line's arithmetic is not the plan's own form; the
+  // Why cell and the CSV fall back to the arithmetic itself.
+  var quantityExplanation = window.Shared.quantityExplanation;
+
+  // The Why text of one plan line: its plain-words quantity
+  // explanation when one can be built from the line, else its
+  // arithmetic as carried.
+  function whyText(line) {
+    var explanation =
+      typeof quantityExplanation === 'function' ? quantityExplanation(line) : null;
+    return typeof explanation === 'string' && explanation !== ''
+      ? explanation
+      : line.arithmetic;
+  }
 
   // Whole units (12 -> "12"); an em dash without a usable figure.
   var wholeNumber = window.Shared.parsedWholeNumber;
@@ -1358,7 +1378,7 @@
       '<td class="op-cell-date">' + esc(dateText(line.arrives_on)) + '</td>' +
       '<td class="op-cell-qty">' + quantityHtml(line, transfer) + '</td>' +
       '<td class="op-cell-money">' + esc(wholeDollars(line.value)) + '</td>' +
-      '<td class="op-cell-why">' + esc(line.arithmetic) + supplierReasonHtml(line) + '</td>' +
+      '<td class="op-cell-why">' + esc(whyText(line)) + supplierReasonHtml(line) + '</td>' +
       '</tr>'
     );
   }
@@ -1529,7 +1549,7 @@
             csvNumber(line.unit_cost),
             csvNumber(line.value),
             line.short_of_need === true ? 'yes' : 'no',
-            csvTextField(line.arithmetic),
+            csvTextField(whyText(line)),
           ].join(',')
         );
       }
